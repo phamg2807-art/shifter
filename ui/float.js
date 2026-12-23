@@ -1,0 +1,72 @@
+// What floats above everything: panels, menus, messages, forms and tooltips.
+import { icon } from './icons.js';
+import { post, $, h, clamp } from './base.js';
+import { exam } from './state.js';
+import { focusPage } from './tabs.js';
+import { over } from './hull.js';
+import { ctx, arrows } from './extra.js';
+
+/** The engine keeps a page waiting while its menu is open, so every way of closing the menu says so. */
+const endCtx = () => { if (ctx.open) { ctx.open = false; post('ctx'); } };
+export function closeLayer() { endCtx(); if (!$('#layer').firstChild) return; $('#layer').replaceChildren(); over(); }
+export function float(e, at, { focus = true } = {}) {
+  const old = document.activeElement;
+  endCtx();
+  $('#layer').replaceChildren(h('div', { class: 'veil', onpointerdown: () => { closeLayer(); focusPage(); } }), e);
+  if (at) {
+    const r = at.getBoundingClientRect?.() ?? { left: at.clientX, right: at.clientX, top: at.clientY, bottom: at.clientY - 6 };
+    const w = e.offsetWidth, z = e.offsetHeight;
+    e.style.left = `${clamp(r.left + (at.getBoundingClientRect ? r.width / 2 - w / 2 : 0), 10, innerWidth - w - 10)}px`;
+    e.style.top = `${r.bottom + 8 + z > innerHeight - 10 ? Math.max(10, r.top - z - 8) : r.bottom + 8}px`;
+  }
+  post('win', { a: 'ui' });
+  if (focus) (e.querySelector('input,textarea,button') ?? e).focus?.({ preventScroll: true });
+  e.addEventListener('keydown', k => { if (k.key === 'Escape') { k.stopPropagation(); closeLayer(); old?.isConnected ? old.focus() : focusPage(); } });
+  over();
+  return e;
+}
+export function menu(items, at) {
+  const e = h('div', { class: 'glass menu', role: 'menu' }, items.filter(Boolean).map(i => i === '-' ? h('hr') : i instanceof Node ? i : h('button', { role: 'menuitem', class: i.warn ? 'warn' : '', onclick: () => { closeLayer(); i.run(); } }, icon(i.icon ?? 'chev'), i.text, i.key ? h('span', { class: 'k' }, i.key) : null)));
+  arrows(e);
+  return float(e, at);
+}
+export function toast(text, act, run, force) {
+  if (exam.on && !force) return void exam.held.push([text, act, run]);
+  const e = h('div', { class: 'glass toast' }, text, act ? h('button', { onclick: () => { run(); bye(); } }, act) : null);
+  const bye = () => { e.classList.add('bye'); setTimeout(() => { e.remove(); over(); }, 220); };
+  $('#toasts').append(e);
+  setTimeout(over, 20);
+  setTimeout(bye, act ? 8000 : 3600);
+}
+/** Puts text on the clipboard and says so. */
+export const copied = (text, say) => { navigator.clipboard.writeText(text); toast(say); };
+export function form(heading, fields, ok, done) {
+  const get = {}, body = fields.map(f => {
+    const e = f.opts ? h('select', { class: 'field' }, f.opts.map(([v, t]) => h('option', { value: v, selected: v === f.val }, t))) : f.area ? h('textarea', { class: 'field', value: f.val ?? '', placeholder: f.hint ?? '', rows: f.area }) : h('input', { class: 'field', value: f.val ?? '', placeholder: f.hint ?? '', type: f.type ?? 'text' });
+    get[f.k] = () => e.value.trim();
+    return h('label', { class: 'f' }, f.label, e);
+  });
+  const e = h('form', { class: 'glass modal', onsubmit: v => { v.preventDefault(); const o = Object.fromEntries(Object.entries(get).map(([k, g]) => [k, g()])); const err = done(o); if (err) return toast(err); closeLayer(); } }, h('h3', {}, heading), body,
+    h('div', { class: 'row', style: 'justify-content:flex-end' }, h('button', { type: 'button', class: 'btn', onclick: closeLayer }, 'Huỷ'), h('button', { class: 'btn go' }, ok)));
+  return float(e);
+}
+
+let tipE, tipOf, tipT, tipSeen = 0;
+const noTip = () => { clearTimeout(tipT); if (tipE) { tipE.remove(); tipE = null; tipSeen = Date.now(); } };
+document.addEventListener('pointerover', e => {
+  const t = e.target.closest?.('[title],[data-tip]');
+  if (t === tipOf) return;
+  noTip(); tipOf = t;
+  if (!t) return;
+  if (t.title) { t.dataset.tip = t.title; if (!t.hasAttribute('aria-label') && !t.textContent.trim()) t.setAttribute('aria-label', t.title); t.removeAttribute('title'); }
+  tipT = setTimeout(() => {
+    if (!t.isConnected || !t.dataset.tip) return;
+    const [, name, key] = /^(.*?)(?: \(((?:Ctrl|Alt|Shift|Esc|Enter|F\d)[^()]*)\))?$/s.exec(t.dataset.tip) ?? [, t.dataset.tip], r = t.getBoundingClientRect();
+    tipE = document.body.appendChild(h('div', { class: 'tip', role: 'tooltip' }, h('span', {}, name), key ? h('kbd', {}, key) : null));
+    const w = tipE.offsetWidth, z = tipE.offsetHeight, beside = t.closest('#side.rail');
+    tipE.style.left = `${beside ? r.right + 10 : clamp(r.left + r.width / 2 - w / 2, 8, innerWidth - w - 8)}px`;
+    tipE.style.top = `${beside ? clamp(r.top + r.height / 2 - z / 2, 8, innerHeight - z - 8) : r.bottom + 8 + z > innerHeight - 8 ? r.top - z - 8 : r.bottom + 8}px`;
+  }, Date.now() - tipSeen < 400 ? 60 : 480);
+});
+for (const k of ['pointerdown', 'wheel', 'keydown']) document.addEventListener(k, noTip, { capture: true, passive: true });
+document.documentElement.addEventListener('pointerleave', () => { noTip(); tipOf = null; });

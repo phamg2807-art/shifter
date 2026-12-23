@@ -1,0 +1,60 @@
+# Nhật ký thay đổi
+
+## 0.4.1
+
+- Shifter tự báo khi có bản mới, bạn chọn cập nhật hoặc bỏ qua. Bản mới được kiểm tra chữ ký trước khi cài, các tab mở lại như cũ, và Shifter tự quay về bản trước nếu bản mới không chạy được.
+- Kéo tab mượt và chắc tay: thẻ tab bám theo chuột, các tab khác nhường chỗ, thả ra thì về đúng ô. Nhấn Esc để thôi. Danh sách dài tự cuộn khi kéo tới mép.
+- Tab đang mở hoà màu với trang và đổi màu cùng lúc với trang, cả khi cạnh trang là ảnh hay đèn nền YouTube.
+- Cột nút trên YouTube Shorts trượt cùng video khi mở bình luận.
+- Rê chuột vào khối nhạc ở thanh bên để mở bảng điều khiển: tua, đổi âm lượng, lùi, sang bài và chọn bài tiếp theo của YouTube mà không rời trang đang xem.
+- Tìm bản mới bất cứ lúc nào ở Cài đặt, Giới thiệu. Tắt được phần tự tìm.
+
+## 0.4.0
+
+- Thư viện: dấu trang, lịch sử, tải xuống và tiện ích nằm chung một trang, một tab, dưới bầu trời của trang chủ. Lịch sử và tải xuống chia theo hôm nay, hôm qua, từng ngày. Tìm được file đã tải.
+- 69 icon đều có chuyển động riêng khi rê chuột, nói lên việc nút đó làm. Đã bắt đầu thì chạy hết, không giật khi chuột rời đi. Tắt được trong Cài đặt.
+- Ô đang chọn trượt sang lựa chọn mới. Trang trống có hình tự vẽ nét và chỉ việc cần làm tiếp.
+- Cài đặt xếp lại theo nhóm, chọn nền bằng hình. Menu Shifter xếp theo thứ tự của thư viện.
+- Thanh địa chỉ chỉ gợi ý lệnh khi gõ từ hai chữ và đúng đầu một từ. Danh sách không còn bị cắt dòng cuối.
+- Tìm kiếm, phép tính, giờ ngủ của tab, giờ chạy workflow, ghép câu trả lời và luật an toàn của AI chuyển sang Rust. Giao diện có thêm chính sách nội dung (CSP).
+- AI điều khiển trình duyệt khi được phép: nhìn trang, chụp ảnh có đánh số, bấm, điền, cuộn, đổi địa chỉ, tự ghi kế hoạch và hỏi lại khi thiếu thông tin. Có nút Dừng trên mọi trang. Nút gửi, xoá, đăng hỏi từng lần. Mật khẩu, thẻ và thanh toán luôn để người dùng tự làm.
+- Cài tiện ích thẳng từ Chrome Web Store và Edge Add-ons, có kiểm tra chữ ký, hiện quyền trước khi cài và tự cập nhật.
+- Lab AI, YouTube nâng cao, Xem phim, Học tập, Dev Tools thành các gói thêm hoặc gỡ được ở trang Tiện ích.
+- Giao diện Shifter tách khỏi hồ sơ của trang web, nên tiện ích không chạm tới được.
+- Nhiều cửa sổ (Ctrl+N), kéo tab ra ngoài để tách, chuyển tab giữa các cửa sổ. Dấu trang, ghi chú và cài đặt đồng bộ giữa các cửa sổ.
+- Hồ sơ riêng: mỗi người có tài khoản, dấu trang, lịch sử, tiện ích và cài đặt riêng.
+- Bộ cài không cần quyền quản trị, chọn được ổ đĩa, gỡ được và hỏi giữ hay xoá dữ liệu.
+- Nhóm tab có màu. Trang dấu trang có tìm, sửa, thư mục, kéo thả và xuất file.
+- Lịch sử xem theo ngày, tìm không dấu, có cả tab đang mở và tab vừa đóng.
+- Thông báo của trang web hiện qua Shifter, bấm vào thì tới đúng tab.
+- Tải xuống tạm dừng và tải tiếp được. Trang lỗi mạng nói rõ lý do.
+- Chế độ đọc (F9): chỉ còn bài viết, đổi cỡ chữ và nền, đọc thành tiếng.
+- Xem nhanh liên kết: giữ Alt rồi bấm, trang hiện nổi phía trên và mở thành tab được mà không tải lại.
+- Bảng web bên cạnh (Ctrl+Shift+B): giữ một trang ở bên phải khi đổi tab.
+- Lab có nút thử từng máy chủ AI. Trang chủ khi để yên gần như không tốn CPU.
+- Sửa lỗi đổi địa chỉ khi trang đang được tạo thì vẫn mở trang cũ.
+- Cử chỉ chuột phải (tắt sẵn), luật mở trang ở không gian đã chọn, đổi được phím của mọi lệnh.
+- YouTube: làm mượt chuyển động lên 60, 120 fps hoặc theo màn hình (thử nghiệm, tắt sẵn). Nghe nhạc có lời nhẹ hơn.
+- Phần chào làm lại: một cửa sổ Shifter thu nhỏ đổi theo từng lựa chọn, thử được ngay, rồi phóng to thành trình duyệt thật.
+- Chặn trang lừa đảo và phát tán mã độc bằng danh sách nằm trên máy. Địa chỉ bạn vào không gửi đi đâu.
+- Mọi tab bỏ mã theo dõi khỏi liên kết, ưu tiên kết nối mã hoá, báo trang đừng bán dữ liệu. Trang gọi video không thấy địa chỉ mạng nội bộ.
+- Sửa: đóng trang đang toàn màn hình làm mất giao diện, tìm trong cài đặt, tắt máy bị coi là sập, cookie từ Firefox vào sai hồ sơ.
+- Mã YouTube chỉ nạp ở tab có YouTube. Đọc card đồ hoạ không còn phải mở chương trình khác.
+- Sao lưu mỗi ngày, tự lấy lại dữ liệu khi hỏng, tự mở lại khi nhân web sập.
+
+## 0.3.0
+
+- Chat AI làm lại: ô nhập luôn ở đáy, chữ hiện dần, danh sách cuộc chat theo ngày, tìm được và tự đặt tên.
+- AI có công cụ: xem và đọc tab, tìm web, đọc trang, tìm trong dữ liệu đã lưu, mở tab, tạo ghi chú, thêm việc. Đọc dữ liệu phải xin phép, thứ vừa tạo hoàn tác được.
+- Đính kèm ảnh và file chữ, sửa câu đã gửi, xem lại các bản trả lời, đổi model khi trả lời lại.
+- Nút Dừng có tác dụng ngay. Tab ẩn danh không bao giờ được AI đọc.
+
+## 0.2.0
+
+- Đổi tên từ Ship thành Shifter. Dữ liệu, cài đặt và phiên đăng nhập giữ nguyên.
+- Sửa lỗi sập khi đóng tab ẩn danh cuối cùng.
+- Nút thu nhỏ, phóng to và đóng nhận chuột tới sát góc màn hình. Rê vào nút phóng to hiện bảng chia cửa sổ của Windows 11.
+
+## 0.1.0
+
+- Bản Ship cuối cùng trước khi đổi tên.

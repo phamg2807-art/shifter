@@ -1,0 +1,35 @@
+name: check
+on:
+  push: { branches: [main] }
+  pull_request:
+  schedule: [{ cron: '0 3 * * 1' }] # a new hole in a library shows up without a new commit
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: node tests/wires.test.mjs
+      - run: node tests/talk.test.mjs
+      - run: node tests/tree.test.mjs
+      - run: node tests/youtube.test.mjs
+      - run: node tests/licences.mjs --check
+      - run: cargo test --release --locked
+      - run: cargo build --release --locked
+      # tests/live.mjs is not here: it drives a real window and has only been tried on a desktop computer.
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: cargo install cargo-audit --locked
+      - run: cargo audit

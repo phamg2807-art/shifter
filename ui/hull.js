@@ -1,0 +1,194 @@
+// Geometry: the white sheet, the holes pages show through, and where everything sits.
+import { $, clamp, isWeb, post, uid } from './base.js';
+import { mode, space, S, set, lite, exam, cur, intro, win, live, atHome } from './state.js';
+import { dir } from './tabs.js';
+import { skin } from './skin.js';
+import { docked, dockWide, dock, dockRect, drawDock } from './dock.js';
+import { peek, peekRect, drawPeek } from './peek.js';
+import { PRIV } from './extra.js';
+
+export const TOP = 46, EDGE = 8, PAD = 5, RAIL = 60, HIDE = 12;
+export const SIDES = { full: 'Đầy đủ', rail: 'Thu gọn', hide: 'Tự ẩn' };
+/** Cinema workspaces keep their own choice, hidden at first; the others share one. */
+export const sideKind = () => mode() === 'cinema' ? space().side ?? 'hide' : S.hide ? 'hide' : S.rail ? 'rail' : 'full';
+export function setSide(v) { if (mode() === 'cinema') space().side = v; else { S.hide = v === 'hide'; S.rail = v === 'rail'; } }
+export const sideW = () => ({ full: S.side, rail: RAIL, hide: HIDE })[sideKind()];
+/** A hidden sidebar floats in over the page while the pointer is at the left edge. */
+let peekT;
+function slideSide(on) {
+  const e = $('#side'), was = e.classList.contains('peek');
+  clearTimeout(peekT);
+  if (on && !was) { e.classList.add('peek', 'glass'); over(); setTimeout(over, 380); }
+  if (!on && was) peekT = setTimeout(() => { if ($('#layer').firstChild || drag.on) return; e.classList.remove('peek', 'glass'); over(); }, 260);
+}
+addEventListener('pointermove', e => { if (sideKind() === 'hide') slideSide((e.clientX <= HIDE && e.clientY > TOP) || !!e.target.closest?.('#side,#layer,.nowcard')); });
+document.documentElement.addEventListener('pointerleave', () => slideSide(false));
+export const geo = { barL: 150, barR: 250, side: 236, lift: 0, ty: 0, th: 0, ton: 0 };
+/** Same curve and time as the host's page animation, so holes and pages move together. */
+const bez = (x1, y1, x2, y2) => x => { let t = x; for (let i = 0; i < 6; i++) { const u = 1 - t, X = 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t - x; t -= X / Math.max(1e-4, 3 * u * u * x1 + 6 * u * t * (x2 - x1) + 3 * t * t * (1 - x2)); } const u = 1 - t; return 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t; };
+const glide = bez(.2, .85, .2, 1);
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const tweens = new Map();
+let raf = 0;
+function tween(o, k, to, ms = 320) {
+  if (set.motion === 'calm' || lite()) ms = Math.min(ms, 170);
+  const id = tweens.get(o)?.[k];
+  if (id?.to === to || (!id && o[k] === to)) return;
+  if (!ms || calm.matches || set.motion === 'off') { if (tweens.has(o)) delete tweens.get(o)[k]; o[k] = to; raf ||= requestAnimationFrame(frame); return; }
+  if (!tweens.has(o)) tweens.set(o, {});
+  tweens.get(o)[k] = { from: o[k], to, t: performance.now(), ms };
+  raf ||= requestAnimationFrame(frame);
+}
+function frame(now) {
+  raf = 0;
+  for (const [o, ks] of tweens) {
+    for (const k in ks) { const a = ks[k], x = clamp((now - a.t) / a.ms, 0, 1); o[k] = a.from + (a.to - a.from) * glide(x); if (x === 1) delete ks[k]; }
+    if (!Object.keys(ks).length) tweens.delete(o);
+  }
+  drawHull();
+  if (tweens.size) raf ||= requestAnimationFrame(frame);
+}
+
+const holes = new Map(); // pane id -> animated rect
+/** The hole for a page. Its corners stop a little short of the page's own, or both soft edges would leave a dotted dark line. */
+const rr = (x, y, w, z, r) => {
+  const i = Math.min(1.5, r), q = r - i, a = w - 2 * r, b = z - 2 * r;
+  return `M${x + r} ${y}h${a}v${i}a${q} ${q} 0 0 1 ${q} ${q}h${i}v${b}h${-i}a${q} ${q} 0 0 1 ${-q} ${q}v${i}h${-a}v${-i}a${q} ${q} 0 0 1 ${-q} ${-q}h${-i}v${-b}h${i}a${q} ${q} 0 0 1 ${q} ${-q}z`;
+};
+/** The white sheet: rounded page area, a tongue around the open tab, and dips for the bar on the start page. */
+function outline(g, tongue = true) {
+  const W = innerWidth, H = innerHeight, x = g.side, r = set.round, f = Math.min(14, r), right = W - EDGE, bottom = H - EDGE;
+  const top = TOP + (EDGE + 2 - TOP) * g.lift, d = TOP - top;
+  // Next to the first or last tab the corner and the tongue's curve share what room there is.
+  const fit = room => { const k = clamp(room / (r + f), 0, 1); return 1 - (1 - k) * g.ton; };
+  const a = fit(g.ty - TOP), b = fit(bottom - g.ty - g.th), rt = r * a, ft = f * a, rb = r * b, fb = f * b;
+  let p = `M${x + rt} ${TOP}`;
+  if (d > 1) {
+    const c = Math.min(r, d / 2);
+    p += `H${x + g.barL}a${c} ${c} 0 0 0 ${c} ${-c}V${top + c}a${c} ${c} 0 0 1 ${c} ${-c}H${W - g.barR - 2 * c}a${c} ${c} 0 0 1 ${c} ${c}V${TOP - c}a${c} ${c} 0 0 0 ${c} ${c}`;
+  }
+  p += `H${right - r}a${r} ${r} 0 0 1 ${r} ${r}V${bottom - r}a${r} ${r} 0 0 1 ${-r} ${r}H${x + rb}a${rb} ${rb} 0 0 1 ${-rb} ${-rb}`;
+  const reach = (x - EDGE) * g.ton, y0 = Math.max(g.ty, TOP + rt + ft), y1 = Math.min(g.ty + g.th, bottom - rb - fb), q = 12;
+  if (tongue && reach > f * 2 && y1 - y0 > 24) p += `V${y1 + fb}a${fb} ${fb} 0 0 0 ${-fb} ${-fb}H${x - reach + q}a${q} ${q} 0 0 1 ${-q} ${-q}V${y0 + q}a${q} ${q} 0 0 1 ${q} ${-q}H${x - ft}a${ft} ${ft} 0 0 0 ${ft} ${-ft}`;
+  return p + `V${TOP + rt}a${rt} ${rt} 0 0 1 ${rt} ${-rt}z`;
+}
+export const addrBox = () => { const b = $('#bar .addr').getBoundingClientRect(); return [b.x, b.width]; };
+export function drawHull() {
+  const line = outline(geo);
+  let cut = '';
+  for (const [id, r] of holes) if (r.web && r.w > 30 && r.h > 30) cut += rr(r.x, r.y, r.w, r.h, r.r);
+  $('#hull .sheet').setAttribute('d', line + cut);
+  for (const s of ['.s1', '.s2']) $('#shade ' + s).setAttribute('d', line);
+  $('#side').style.width = `${sideKind() === 'hide' ? S.side : geo.side}px`;
+  $('#bar').style.left = `${geo.side}px`;
+  for (const e of document.querySelectorAll('.pg')) {
+    const r = holes.get(e.dataset.id);
+    if (!r) continue;
+    e.style.cssText = `left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px;border-radius:${r.r}px`;
+    e.classList.toggle('slim', r.w < 700);
+    // The start page fills the whole sheet, so it takes the sheet's own outline.
+    if (e.classList.contains('start') && holes.size === 1) {
+      e.style.left = e.style.top = 0; e.style.width = '100%'; e.style.height = '100%'; e.style.borderRadius = 0;
+      e.style.clipPath = `path("${line}")`;
+      e.style.setProperty('--l', `${geo.side}px`); e.style.setProperty('--t', `${TOP}px`); e.style.setProperty('--e', `${EDGE}px`);
+    }
+  }
+  const z = $('#sizer'); if (z) z.style.left = `${geo.side - 3}px`;
+  for (const e of document.querySelectorAll('.ring')) { const r = holes.get(e.dataset.id); if (r) e.style.cssText = `left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px;border-radius:${r.r}px`; }
+  // The soft edge is drawn outside the sheet only, so it never dims a page.
+  $('#shade').style.clipPath = `path(evenodd,"M0 0H${innerWidth}V${innerHeight}H0z${line}")`;
+}
+
+/** The room inside the sheet, which the open tab shares with the panel beside it. */
+const sheet = () => { const x = sideW() + PAD, y = TOP + PAD; return { x, y, w: innerWidth - EDGE - PAD - x, h: innerHeight - EDGE - PAD - y }; };
+/** Rects of every pane of a tab. Two sit side by side, three are one plus two, four a grid. */
+export function rects(t) {
+  if (exam.on || t.panes[0].url === 'ship:hello' && t.panes.length === 1) return t.panes.map(() => ({ x: 0, y: 0, w: innerWidth, h: innerHeight }));
+  const { x, y, w: all, h: z } = sheet(), side = docked(), g = 7, w = side ? all - dockWide(all) - g : all, n = t.panes.length;
+  if (n === 1 && side) return [{ x, y, w, h: z }];
+  if (n === 1) return [{ x: x - PAD, y: y - PAD, w: w + 2 * PAD, h: z + 2 * PAD }];
+  const a = Math.round((w - g) * t.x), b = w - g - a, c = Math.round((z - g) * t.y), d = z - g - c, x2 = x + a + g, y2 = y + c + g;
+  if (n === 2) return t.rows ? [{ x, y, w, h: c }, { x, y: y2, w, h: d }] : [{ x, y, w: a, h: z }, { x: x2, y, w: b, h: z }];
+  if (n === 3) return [{ x, y, w: a, h: z }, { x: x2, y, w: b, h: c }, { x: x2, y: y2, w: b, h: d }];
+  return [{ x, y, w: a, h: c }, { x: x2, y, w: b, h: c }, { x, y: y2, w: a, h: d }, { x: x2, y: y2, w: b, h: d }];
+}
+
+/** Where a page of the open tab sits. */
+export const paneRect = id => { if (peek?.panes[0].id === id) return peekRect(paneRect(peek.from)); if (dock?.panes[0].id === id) return docked() ? dockRect(sheet()) : null; const t = cur(), i = t.panes.findIndex(p => p.id === id); return i < 0 ? null : rects(t)[i]; };
+let shownTab;
+/** The next layout starts afresh, without moving pages from where they were. */
+export const forgetTab = () => { shownTab = null; };
+export function layout(anim = true) {
+  const t = cur();
+  if (!t) return;
+  const same = shownTab === t.id, ms = anim ? 320 : 0, rs = rects(t), out = [];
+  shownTab = t.id;
+  for (const id of [...holes.keys()]) if (!t.panes.some(p => p.id === id) && !(docked() && dock.panes[0].id === id)) holes.delete(id);
+  t.panes.forEach((p, i) => {
+    const r = rs[i], web = isWeb(p.url);
+    if (exam.on && i !== t.focus) return void holes.delete(p.id);
+    let o = holes.get(p.id);
+    if (!o) holes.set(p.id, o = same && holes.size ? { ...r, x: r.x + r.w * .12, w: r.w * .88 } : { ...r });
+    o.web = web; o.r = exam.on || intro() ? 0 : t.panes.length === 1 && !docked() ? set.round : Math.max(6, set.round - PAD);
+    for (const k of ['x', 'y', 'w', 'h']) tween(o, k, r[k], ms);
+    if (web && win.awake) {
+      if (!live.has(p.id)) { live.set(p.id, { load: true }); post('open', { id: p.id, url: p.url, priv: t.ws === PRIV }); }
+      Object.assign(live.get(p.id), { asleep: false, seen: Date.now() });
+      out.push({ id: p.id, ...r, r: o.r });
+    }
+  });
+  if (docked() && win.awake) {
+    const p = dock.panes[0], r = dockRect(sheet());
+    if (!live.has(p.id)) { live.set(p.id, { load: true }); post('open', { id: p.id, url: p.url, priv: false }); }
+    live.get(p.id).seen = Date.now();
+    holes.set(p.id, Object.assign(holes.get(p.id) ?? {}, r, { web: true, r: Math.max(6, set.round - PAD) }));
+    out.push({ id: p.id, ...r, r: Math.max(6, set.round - PAD) });
+  }
+  drawDock(sheet());
+  const area = peek && paneRect(peek.from);
+  if (peek && win.awake) {
+    const p = peek.panes[0];
+    if (!live.has(p.id)) { live.set(p.id, { load: true }); post('open', { id: p.id, url: p.url, priv: peek.ws === PRIV }); }
+    live.get(p.id).seen = Date.now();
+    out.push({ id: p.id, ...peekRect(area), r: 14 });
+  }
+  drawPeek(area, holes.get(peek?.from)?.r ?? 0);
+  tween(geo, 'side', sideW(), ms);
+  tween(geo, 'lift', atHome() ? 1 : 0, ms);
+  tongue(ms);
+  post('layout', { front: peek?.panes[0].id, panes: out, anim: anim && same, dir: same ? 0 : dir });
+  raf ||= requestAnimationFrame(frame);
+  requestAnimationFrame(over);
+}
+export function tongue(ms = 320) {
+  const e = $('#tabs .tab.on'), box = $('#tabs').getBoundingClientRect();
+  const y = e ? box.top + e.offsetTop - $('#tabs').offsetTop - $('#tabs').scrollTop : 0;
+  const on = e && sideKind() !== 'hide' && y > box.top - 20 && y + 20 < box.bottom;
+  const z = e?.offsetHeight ?? 36;
+  if (on && geo.ton < .05) { geo.ty = y; geo.th = z; }
+  if (on) { tween(geo, 'ty', y, ms); tween(geo, 'th', z, ms); }
+  tween(geo, 'ton', on ? 1 : 0, ms);
+  skin(y + z / 2);
+}
+
+/** Tells the host which pieces float above pages, so clicks and blur land in the right place. */
+export function over() {
+  const box = (e, i) => { const r = e.getBoundingClientRect(); return { k: e.dataset.k ??= uid(), x: r.x, y: r.y, w: r.width, h: r.height, r: parseFloat(getComputedStyle(e).borderRadius) || 0 }; };
+  // Measured as it will rest: each entrance is held at its end for the measuring and then put back where it was.
+  const still = e => {
+    const l = e.getAnimations().map(a => [a, a.currentTime]);
+    l.forEach(([a]) => { a.currentTime = a.effect.getComputedTiming().endTime; });
+    const b = box(e);
+    l.forEach(([a, t]) => { a.currentTime = t; });
+    return b;
+  };
+  // A blur drawn on see-through ground leaves the sharp original under it, so what lies below the glass is cut away.
+  const panes = [...document.querySelectorAll('.glass')];
+  for (const bar of [$('#side'), $('#bar'), $('#hull')]) {
+    const o = bar.getBoundingClientRect(), under = sideKind() === 'hide' && bar.id === 'side' ? [] : panes.filter(e => !bar.contains(e)).map(still).filter(b => b.x < o.right && b.x + b.w > o.left && b.y < o.bottom && b.y + b.h > o.top);
+    bar.style.clipPath = under.length ? `path(evenodd,"M-40 -40H${o.width + 40}V${o.height + 40}H-40z${under.map(b => rr(b.x - o.x, b.y - o.y, b.w, b.h, Math.min(b.r, b.h / 2, b.w / 2))).join('')}")` : '';
+  }
+  post('over', { cover: !!$('#layer .veil') || drag.on, glass: panes.map(still), solid: [...document.querySelectorAll('.float,.toast,.renew')].map(still) });
+}
+/** A tab is being dragged. */
+export const drag = { on: false };

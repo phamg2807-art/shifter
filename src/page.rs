@@ -1,0 +1,665 @@
+//! Pages: where they sit, how they come and go, and everything they report.
+use crate::{
+    block,
+    comp::Rect,
+    dev, emit, extra, host,
+    prefs::{backdrop, private_prefs, BLACK_ON, CLEAN, DARK, OLED},
+    shell::resized,
+    web::{create, flag, later, light, read, Home, Pane},
+    App,
+};
+use serde_json::{json, Value};
+use std::{cell::Cell, rc::Rc, sync::atomic::Ordering, time::{Duration, Instant}};
+use webview2_com::{Microsoft::Web::WebView2::Win32::*, *};
+use windows::{
+    core::{h, w, Interface, Result, HSTRING},
+    Win32::{Foundation::*, UI::Input::KeyboardAndMouse::*},
+};
+use windows_numerics::{Vector2, Vector3};
+
+const ERROR_JS: &str = include_str!("../ui/error.js");
+const PAGE_JS: &str = include_str!("../ui/page.js");
+const YOUTUBE_JS: &str = concat!(include_str!("../ui/smooth.js"), "\n", include_str!("../ui/youtube.js"));
+
+pub fn round(p: &Pane, r: f32) -> Result<()> {
+    p.shape.SetCornerRadius(Vector2 { X: r, Y: r })
+}
+
+pub fn place(a: &App, p: &Pane, r: RECT, anim: bool) -> Result<()> {
+    let old = p.view.rect.replace(r);
+    if old == r {
+        return Ok(());
+    }
+    let (at, size) = (Vector3 { X: r.left as f32, Y: r.top as f32, Z: 0.0 }, Vector2 { X: (r.right - r.left) as f32, Y: (r.bottom - r.top) as f32 });
+    unsafe { p.view.base.SetBounds(r)? };
+    if anim && p.shown.get() {
+        a.comp.slide(&p.holder, None, at, 320)?;
+        a.comp.grow(&p.holder, size, 320)
+    } else {
+        p.holder.StopAnimation(h!("Offset"))?;
+        p.holder.StopAnimation(h!("Size"))?;
+        p.holder.SetOffset(at)?;
+        p.holder.SetSize(size)
+    }
+}
+
+/// Whether the page is playing sound.
+pub fn loud(p: &Pane) -> bool { p.view.wv.cast::<ICoreWebView2_8>().is_ok_and(|w| flag(|b| unsafe { w.IsDocumentPlayingAudio(b) })) }
+
+/// Shows or hides a page with a short glide; `dir` is the side it comes from.
+fn show(a: &'static App, id: &str, p: &Rc<Pane>, on: bool, dir: f32) -> Result<()> {
+    if p.shown.replace(on) == on {
+        return Ok(());
+    }
+    p.seen.set(std::time::Instant::now());
+    p.asleep.set(false);
+    let epoch = p.epoch.get() + 1;
+    p.epoch.set(epoch);
+    let memory = p.view.wv.cast::<ICoreWebView2_19>();
+    unsafe {
+        if on {
+            p.view.base.SetIsVisible(true)?;
+            if let Ok(m) = memory {
+                let _ = m.SetMemoryUsageTargetLevel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL);
+            }
+            p.holder.SetIsVisible(true)?;
+            let kids = a.comp.pages.Children()?;
+            kids.Remove(&p.holder)?;
+            kids.InsertAtTop(&p.holder)?;
+            a.comp.fade(&p.inner, Some(0.0), 1.0, 200)?;
+            a.comp.slide(&p.inner, Some(Vector3 { X: 0.0, Y: dir * 28.0, Z: 0.0 }), Vector3::default(), 340)?;
+        } else {
+            a.comp.fade(&p.inner, None, 0.0, 130)?;
+            let id = id.to_string();
+            later(140, move |app| {
+                let Some(p) = app.panes.borrow().get(&id).cloned() else { return };
+                if p.epoch.get() != epoch {
+                    return;
+                }
+                let _ = p.holder.SetIsVisible(false);
+                let _ = p.view.base.SetIsVisible(false);
+                if !loud(&p) {
+                    if let Ok(m) = p.view.wv.cast::<ICoreWebView2_19>() {
+                        let _ = m.SetMemoryUsageTargetLevel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW);
+                    }
+                }
+            });
+        }
+    }
+    Ok(())
+}
+
+pub fn open(a: &'static App, id: String, url: String, private: bool, then: Option<Box<dyn FnOnce(&Rc<Pane>)>>) -> Result<()> {
+    let (holder, inner, shape) = a.comp.page_visual()?;
+    let target = inner.clone();
+    create(a, target, if private { Home::Private } else { Home::Usual }, Box::new(move |view| unsafe {
+        let p = Rc::new(Pane {
+            view,
+            holder,
+            inner,
+            shape,
+            shown: Cell::new(false),
+            epoch: Cell::new(0),
+            nav: Default::default(),
+            script: Default::default(),
+            tube: Cell::new(false),
+            blocked: Cell::new(0),
+            private,
+            plain: Default::default(),
+            raised: Cell::new(false),
+            seen: Cell::new(std::time::Instant::now()),
+            busy: Cell::new(false),
+            asleep: Cell::new(false),
+        });
+        events(a, &id, &p)?;
+        if private {
+            private_prefs(a, &p)?;
+        }
+        let zoom = a.db.get("prefs").and_then(|v| v["zoom"].as_f64()).unwrap_or(1.0);
+        if zoom != 1.0 {
+            p.view.base.SetZoomFactor(zoom)?;
+        }
+        p.view.base.SetIsVisible(false)?;
+        backdrop(&p.view.base, DARK.load(Ordering::Relaxed))?;
+        let size = a.client();
+        p.view.base.SetBounds(RECT { left: 0, top: 0, right: size.right.max(800), bottom: size.bottom.max(600) })?;
+        a.panes.borrow_mut().insert(id.clone(), p.clone());
+        if let Some(f) = then {
+            f(&p);
+        }
+        if !url.is_empty() {
+            let _ = p.view.wv.Navigate(&HSTRING::from(url));
+        }
+        emit(json!({"t": "opened", "id": id}));
+        Ok(())
+    }))
+}
+
+/// The page that fills the screen, or none.
+pub fn whole(a: &'static App, id: Option<String>) -> Result<()> {
+    let on = id.is_some();
+    *a.full.borrow_mut() = id;
+    a.comp.ui.SetIsVisible(!on)?;
+    a.fullscreen(2, on);
+    resized(a);
+    emit(json!({"t": "full", "on": on}));
+    Ok(())
+}
+
+pub fn shut(a: &'static App, id: &str, p: &Pane) {
+    // A page that goes while it fills the screen never says that it stopped filling it.
+    if a.full.borrow().as_deref() == Some(id) { let _ = whole(a, None); }
+    a.forget(&p.view);
+    dev::forget(id);
+    unsafe { let _ = p.view.base.Close(); }
+    let _ = a.comp.pages.Children().and_then(|k| k.Remove(&p.holder));
+}
+
+fn px(v: &Value, s: f64) -> RECT {
+    let n = |k: &str| v[k].as_f64().unwrap_or(0.0);
+    RECT { left: (n("x") * s).round() as i32, top: (n("y") * s).round() as i32, right: ((n("x") + n("w")) * s).round() as i32, bottom: ((n("y") + n("h")) * s).round() as i32 }
+}
+
+/// `panes` lists every page on screen; all others are hidden.
+pub fn layout(a: &'static App, m: &Value) {
+    *a.front.borrow_mut() = m["front"].as_str().map(String::from);
+    let s = a.scale();
+    let want = m["panes"].as_array().cloned().unwrap_or_default();
+    let dir = m["dir"].as_f64().unwrap_or(0.0) as f32;
+    let full = a.full.borrow().clone();
+    let panes: Vec<_> = a.panes.borrow().iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+    for (id, p) in panes {
+        let w = want.iter().find(|w| w["id"] == id.as_str());
+        if let Some(w) = w {
+            if full.as_deref() != Some(&id) {
+                let _ = round(&p, (w["r"].as_f64().unwrap_or(0.0) * s) as f32);
+                let _ = place(a, &p, px(w, s), m["anim"] == true);
+            }
+        }
+        let _ = show(a, &id, &p, w.is_some(), dir);
+    }
+}
+
+/// What floats above pages: `cover` for menus, `solid` for small pieces, `glass` for blurred panels.
+pub fn over(a: &App, m: &Value) {
+    let s = a.scale();
+    let list = |k: &str| m[k].as_array().cloned().unwrap_or_default();
+    a.cover.set(m["cover"] == true);
+    *a.solid.borrow_mut() = list("solid").iter().map(|v| px(v, s)).collect();
+    let glass = list("glass").into_iter().map(|v| {
+        let r = px(&v, s);
+        let rect = Rect { x: r.left as f32, y: r.top as f32, w: (r.right - r.left) as f32, h: (r.bottom - r.top) as f32, r: (v["r"].as_f64().unwrap_or(0.0) * s) as f32 };
+        (v["k"].as_str().unwrap_or("").to_string(), rect)
+    });
+    let _ = a.comp.set_glass(glass.collect());
+}
+
+// ---------------------------------------------------------------- what pages report
+
+fn kind(c: COREWEBVIEW2_WEB_RESOURCE_CONTEXT) -> &'static str {
+    match c {
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT => "sub_frame",
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT => "script",
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET => "stylesheet",
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FONT => "font",
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_MEDIA => "media",
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE => "image",
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST | COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FETCH => "xmlhttprequest",
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_PING => "ping",
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_WEBSOCKET => "websocket",
+        _ => "other",
+    }
+}
+
+fn is_trusted(a: &App, url: &str) -> bool {
+    host(url).is_some_and(|h| a.trusted.borrow().iter().any(|t| t == h))
+}
+
+/// Whether a pack of Shifter's own features is added. Before anyone chose, all of them are.
+fn packed(a: &App, k: &str) -> bool {
+    a.db.get("settings").and_then(|s| s["packs"].as_array().map(|l| l.iter().any(|x| x == k))).unwrap_or(true)
+}
+/// The tools for YouTube are most of the code Shifter adds to pages, so a tab only gets them once it meets YouTube.
+fn tube(a: &App, p: &Pane, url: &str) -> Result<()> {
+    if p.tube.get() || !host(url).is_some_and(is_tube) || !packed(a, "youtube") { return Ok(()) }
+    p.tube.set(true);
+    let js = format!("(()=>{{const SHIP_LITE={},SHIP_PRIV={};{YOUTUBE_JS}\n}})()", light(a), p.private);
+    unsafe { p.view.wv.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(js), None) }
+}
+/// Every address the first line of youtube.js accepts.
+fn is_tube(h: &str) -> bool {
+    ["youtube.com", "youtube-nocookie.com"].iter().any(|t| h.strip_suffix(t).is_some_and(|rest| rest.is_empty() || rest.ends_with('.')))
+}
+
+fn events(a: &'static App, id: &str, p: &Rc<Pane>) -> Result<()> {
+    unsafe {
+        let wv = &p.view.wv;
+        let s = wv.Settings()?;
+        s.SetIsStatusBarEnabled(true)?;
+        s.cast::<ICoreWebView2Settings6>()?.SetIsSwipeNavigationEnabled(true)?;
+        let private = p.private;
+        let boot = format!("(()=>{{{}\n{PAGE_JS}\n}})()", if private || CLEAN.load(Ordering::Relaxed) { "Object.defineProperty(Navigator.prototype,'globalPrivacyControl',{get:()=>true,configurable:true});\n" } else { "" });
+        wv.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(boot), None)?;
+    }
+    // Each reports one side of the page.
+    for part in [blocking, moving, arrived, facts, state, windows, posts, asks, downloads] { part(a, id, p)?; }
+    Ok(())
+}
+
+/// Ads, trackers and dangerous sites are answered here instead of by the network.
+fn blocking(a: &'static App, id: &str, p: &Rc<Pane>) -> Result<()> {
+    unsafe {
+        let t = &mut 0i64;
+        let wv = &p.view.wv;
+        let private = p.private;
+        // One filter for everything: registering contexts one by one makes WebView2 raise no event at all.
+        wv.AddWebResourceRequestedFilter(w!("*"), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL)?;
+        let w = Rc::downgrade(p);
+        let id2 = id.to_string();
+        wv.add_WebResourceRequested(&WebResourceRequestedEventHandler::create(Box::new(move |_, args| {
+            let (Some(p), Some(args)) = (w.upgrade(), args) else { return Ok(()) };
+            if private || CLEAN.load(Ordering::Relaxed) {
+                let _ = args.Request()?.Headers()?.SetHeader(w!("Sec-GPC"), w!("1"));
+            }
+            let url = read(|x| args.Request()?.Uri(x));
+            let page = p.nav.borrow();
+            if url == *page {
+                return Ok(());
+            }
+            let refuse = || args.SetResponse(&a.env.get().unwrap().CreateWebResourceResponse(None, 403, w!("Blocked"), w!(""))?);
+            // Dangerous parts stay out even of sites whose ads the user allows.
+            if host(&url).is_some_and(|h| a.danger.borrow().has(h)) {
+                return refuse();
+            }
+            let engine = a.engine.borrow();
+            let Some(e) = engine.as_ref().filter(|_| !is_trusted(a, &page)) else { return Ok(()) };
+            let mut c = COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL;
+            args.ResourceContext(&mut c)?;
+            if block::blocks(e, &url, &page, kind(c)) {
+                refuse()?;
+                p.blocked.set(p.blocked.get() + 1);
+                a.blocked.set(a.blocked.get() + 1);
+                // Busy pages block dozens at once: tell the interface on the first and then every fifth.
+                if p.blocked.get() % 5 == 1 {
+                    emit(json!({"t": "blocked", "id": id2, "n": p.blocked.get(), "all": a.blocked.get()}));
+                }
+            }
+            Ok(())
+        })), t)?;
+
+        // Sites without a background of their own count on white, so the dark one only covers the first load.
+        let base = p.view.base.clone();
+        wv.cast::<ICoreWebView2_2>()?.add_DOMContentLoaded(&DOMContentLoadedEventHandler::create(Box::new(move |_, _| backdrop(&base, false))), t)?;
+        Ok(())
+    }
+}
+
+/// Going from address to address.
+fn moving(a: &'static App, id: &str, p: &Rc<Pane>) -> Result<()> {
+    unsafe {
+        let t = &mut 0i64;
+        let wv = &p.view.wv;
+        let private = p.private;
+        let (w, i) = (Rc::downgrade(p), id.to_string());
+        wv.add_NavigationStarting(&NavigationStartingEventHandler::create(Box::new(move |wv, args| {
+            let (Some(p), Some(args), Some(wv)) = (w.upgrade(), args, wv) else { return Ok(()) };
+            let url = read(|x| args.Uri(x));
+            if host(&url).is_some_and(|h| a.danger.borrow().has(h)) {
+                args.SetCancel(true)?;
+                emit(json!({"t": "danger", "id": i, "url": url}));
+                return Ok(());
+            }
+            if (private || CLEAN.load(Ordering::Relaxed)) && !flag(|b| args.IsRedirected(b)) {
+                let form = args.RequestHeaders().is_ok_and(|h| flag(|b| h.Contains(w!("Content-Type"), b)));
+                if let Some(better) = extra::tidy(&url, &p.plain.borrow()).filter(|_| !form) {
+                    args.SetCancel(true)?;
+                    p.raised.set(url.starts_with("http:") && better.starts_with("https:"));
+                    return wv.Navigate(&HSTRING::from(better));
+                }
+            }
+            emit(json!({"t": "load", "id": i, "url": url}));
+            *p.nav.borrow_mut() = url.clone();
+            p.busy.set(true);
+            p.blocked.set(0);
+            tube(a, &p, &url)?;
+            if let Some(old) = p.script.take() {
+                let _ = wv.RemoveScriptToExecuteOnDocumentCreated(&HSTRING::from(old));
+            }
+            let css = match a.engine.borrow().as_ref() {
+                Some(e) if !is_trusted(a, &url) => block::page_css(e, &url),
+                _ => String::new(),
+            };
+            let black = OLED.load(Ordering::Relaxed) && host(&url).is_some_and(|h| h.ends_with("youtube.com"));
+            if !css.is_empty() || black {
+                // Registered before the document exists, so ads never flash up.
+                let js = format!("if(window===top){{window.__shipCss&&__shipCss({});{}}}", Value::from(css), if black { BLACK_ON } else { "" });
+                let w = Rc::downgrade(&p);
+                wv.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(js), &AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(move |_, id| {
+                    let Some(p) = w.upgrade() else { return Ok(()) };
+                    // The id comes late: by now the page may be on its way to another site, which must not get these rules.
+                    let old = if *p.nav.borrow() == url { p.script.replace(Some(id)) } else { Some(id) };
+                    if let Some(old) = old {
+                        let _ = p.view.wv.RemoveScriptToExecuteOnDocumentCreated(&HSTRING::from(old));
+                    }
+                    Ok(())
+                })))?;
+            }
+            Ok(())
+        })), t)?;
+        // Videos of YouTube inside other sites.
+        let w = Rc::downgrade(p);
+        wv.add_FrameNavigationStarting(&NavigationStartingEventHandler::create(Box::new(move |_, args| {
+            if let (Some(p), Some(args)) = (w.upgrade(), args) { tube(a, &p, &read(|x| args.Uri(x)))?; }
+            Ok(())
+        })), t)?;
+        Ok(())
+    }
+}
+
+/// Where a page has got to: its address, its history, and whether it loaded.
+fn arrived(a: &'static App, id: &str, p: &Rc<Pane>) -> Result<()> {
+    unsafe {
+        let t = &mut 0i64;
+        let wv = &p.view.wv;
+        let private = p.private;
+        let i = id.to_string();
+        wv.add_SourceChanged(&SourceChangedEventHandler::create(Box::new(move |wv, _| {
+            if let Some(wv) = wv {
+                let url = read(|x| wv.Source(x));
+                if url.starts_with("http") && !private {
+                    a.db.visit(&url, "");
+                }
+                emit(json!({"t": "url", "id": i, "url": url, "back": flag(|b| wv.CanGoBack(b)), "fwd": flag(|b| wv.CanGoForward(b))}));
+            }
+            Ok(())
+        })), t)?;
+        let i = id.to_string();
+        wv.add_HistoryChanged(&HistoryChangedEventHandler::create(Box::new(move |wv, _| {
+            if let Some(wv) = wv {
+                emit(json!({"t": "nav", "id": i, "back": flag(|b| wv.CanGoBack(b)), "fwd": flag(|b| wv.CanGoForward(b))}));
+            }
+            Ok(())
+        })), t)?;
+        let (w, i) = (Rc::downgrade(p), id.to_string());
+        wv.add_NavigationCompleted(&NavigationCompletedEventHandler::create(Box::new(move |_, args| {
+            let ok = args.is_some_and(|x| flag(|b| x.IsSuccess(b)));
+            if let Some(p) = w.upgrade() {
+                p.busy.set(false);
+                p.seen.set(std::time::Instant::now());
+                if p.raised.replace(false) && !ok {
+                    emit(json!({"t": "nohttps", "id": i, "url": *p.nav.borrow()}));
+                }
+            }
+            if let (false, Some(p)) = (ok, w.upgrade()) {
+                let _ = p.view.wv.ExecuteScript(&HSTRING::from(ERROR_JS), None);
+            }
+            let n = w.upgrade().map_or(0, |p| p.blocked.get());
+            let title = w.upgrade().map_or(String::new(), |p| read(|x| p.view.wv.DocumentTitle(x)));
+            emit(json!({"t": "done", "id": i, "ok": ok, "n": n, "all": a.blocked.get(), "title": title}));
+            Ok(())
+        })), t)?;
+        Ok(())
+    }
+}
+
+/// What the interface shows about a page: its title and icon.
+fn facts(a: &'static App, id: &str, p: &Rc<Pane>) -> Result<()> {
+    unsafe {
+        let t = &mut 0i64;
+        let wv = &p.view.wv;
+        let private = p.private;
+        let i = id.to_string();
+        wv.add_DocumentTitleChanged(&DocumentTitleChangedEventHandler::create(Box::new(move |wv, _| {
+            if let Some(wv) = wv {
+                let title = read(|x| wv.DocumentTitle(x));
+                if !private { a.db.retitle(&read(|x| wv.Source(x)), &title); }
+                emit(json!({"t": "title", "id": i, "title": title}));
+            }
+            Ok(())
+        })), t)?;
+        let i = id.to_string();
+        wv.cast::<ICoreWebView2_15>()?.add_FaviconChanged(&FaviconChangedEventHandler::create(Box::new(move |wv, _| {
+            let Some(wv) = wv else { return Ok(()) };
+            let (i, page) = (i.clone(), read(|x| wv.Source(x)));
+            wv.cast::<ICoreWebView2_15>()?.GetFavicon(COREWEBVIEW2_FAVICON_IMAGE_FORMAT_PNG, &GetFaviconCompletedHandler::create(Box::new(move |r, s| {
+                r?;
+                let (Some(s), Some(h)) = (s, host(&page)) else { return Ok(()) };
+                let (mut png, mut buf) = (vec![], [0u8; 4096]);
+                loop {
+                    let mut n = 0;
+                    s.Read(buf.as_mut_ptr() as _, buf.len() as u32, Some(&mut n)).ok()?;
+                    if n == 0 { break; }
+                    png.extend_from_slice(&buf[..n as usize]);
+                }
+                if !png.is_empty() {
+                    if private { extra::ICONS.with_borrow_mut(|m| m.insert(h.into(), png)); } else { a.db.set_icon(h, &png); }
+                    emit(json!({"t": "icon", "id": i, "host": h}));
+                }
+                Ok(())
+            })))
+        })), t)?;
+        Ok(())
+    }
+}
+
+/// Sound, search and zoom.
+fn state(_: &'static App, id: &str, p: &Rc<Pane>) -> Result<()> {
+    unsafe {
+        let t = &mut 0i64;
+        let wv = &p.view.wv;
+        let i = id.to_string();
+        wv.cast::<ICoreWebView2_8>()?.add_IsDocumentPlayingAudioChanged(&IsDocumentPlayingAudioChangedEventHandler::create(Box::new(move |wv, _| {
+            if let Some(w) = wv.and_then(|w| w.cast::<ICoreWebView2_8>().ok()) {
+                emit(json!({"t": "audio", "id": i, "on": flag(|b| w.IsDocumentPlayingAudio(b))}));
+            }
+            Ok(())
+        })), t)?;
+
+        // Find in page: Shifter draws the box, the engine marks the matches.
+        if let Ok(f) = wv.cast::<ICoreWebView2_28>().and_then(|w| w.Find()) {
+            let i = id.to_string();
+            let tell = move |f: Option<ICoreWebView2Find>| {
+                let f = f.ok_or(E_POINTER)?;
+                let (mut n, mut at) = (0, 0);
+                f.MatchCount(&mut n)?;
+                f.ActiveMatchIndex(&mut at)?;
+                emit(json!({"t": "found", "id": i, "n": n, "i": at}));
+                Ok(())
+            };
+            let again = tell.clone();
+            f.add_MatchCountChanged(&FindMatchCountChangedEventHandler::create(Box::new(move |f, _| tell(f))), t)?;
+            f.add_ActiveMatchIndexChanged(&FindActiveMatchIndexChangedEventHandler::create(Box::new(move |f, _| again(f))), t)?;
+        }
+
+        let i = id.to_string();
+        p.view.base.add_ZoomFactorChanged(&ZoomFactorChangedEventHandler::create(Box::new(move |c, _| {
+            let mut z = 1.0;
+            if let Some(c) = c { c.ZoomFactor(&mut z)?; }
+            emit(json!({"t": "zoom", "id": i, "z": z}));
+            Ok(())
+        })), t)?;
+        Ok(())
+    }
+}
+
+/// Windows a page opens or closes.
+fn windows(a: &'static App, id: &str, p: &Rc<Pane>) -> Result<()> {
+    unsafe {
+        let t = &mut 0i64;
+        let wv = &p.view.wv;
+        let private = p.private;
+        let i = id.to_string();
+        wv.add_NewWindowRequested(&NewWindowRequestedEventHandler::create(Box::new(move |_, args| {
+            let args = args.ok_or(E_POINTER)?;
+            args.SetHandled(true)?;
+            let url = read(|x| args.Uri(x));
+            if !flag(|b| args.IsUserInitiated(b)) {
+                emit(json!({"t": "popup", "id": i, "url": url}));
+                return Ok(());
+            }
+            let back = GetKeyState(VK_CONTROL.0 as i32) < 0 || GetKeyState(VK_MBUTTON.0 as i32) < 0;
+            // The new page keeps its link to this one, which sign-in windows depend on.
+            let hold = args.GetDeferral()?;
+            let n = a.next.replace(a.next.get() + 1);
+            let new = format!("w{}-{n}", crate::db::now());
+            emit(json!({"t": "child", "id": new, "from": i, "url": url, "back": back}));
+            open(a, new, String::new(), private, Some(Box::new(move |p| {
+                let _ = args.SetNewWindow(&p.view.wv);
+                let _ = hold.Complete();
+            })))
+        })), t)?;
+        let i = id.to_string();
+        wv.add_WindowCloseRequested(&WindowCloseRequestedEventHandler::create(Box::new(move |_, _| {
+            emit(json!({"t": "closeme", "id": i}));
+            Ok(())
+        })), t)?;
+        Ok(())
+    }
+}
+
+/// Anything a page posts is untrusted: it can ask for hiding rules and tell its edge colours, nothing else.
+fn posts(a: &'static App, id: &str, p: &Rc<Pane>) -> Result<()> {
+    unsafe {
+        let t = &mut 0i64;
+        let wv = &p.view.wv;
+        let (w, from) = (Rc::downgrade(p), id.to_string());
+        wv.add_WebMessageReceived(&WebMessageReceivedEventHandler::create(Box::new(move |wv, args| {
+            let (Some(p), Some(wv), Some(args)) = (w.upgrade(), wv, args) else { return Ok(()) };
+            let Ok(m) = serde_json::from_str::<Value>(&read(|x| args.WebMessageAsJson(x))) else { return Ok(()) };
+            // The colours along the page's left edge, which the open tab wears. Numbers only, whatever the page sends.
+            if let Some(l) = m["shipEdge"].as_array() {
+                let v: Vec<i64> = l.iter().take(16).map(|x| x.as_i64().unwrap_or(-1).clamp(-1, 0xff_ffff)).collect();
+                emit(json!({"t": "edge", "id": from, "v": v}));
+                return Ok(());
+            }
+            // A link clicked with Alt. The key is looked at here as well, so a page cannot open one by itself.
+            if let Some(url) = m["shipPeek"].as_str() {
+                if GetAsyncKeyState(VK_MENU.0 as i32) < 0 && url.starts_with("http") && p.shown.get() {
+                    emit(json!({"t": "peek", "id": from, "url": url}));
+                }
+                return Ok(());
+            }
+            if m["shipStore"] == true {
+                emit(json!({"t": "store", "id": from}));
+                return Ok(());
+            }
+            let list = |k: &str| -> Vec<String> { m[k].as_array().into_iter().flatten().filter_map(|v| v.as_str()).take(4000).map(String::from).collect() };
+            let page = p.nav.borrow().clone();
+            if let (Some(e), false) = (a.engine.borrow().as_ref(), is_trusted(a, &page)) {
+                let css = block::class_css(e, &page, &list("shipClasses"), &list("shipIds"));
+                if !css.is_empty() {
+                    wv.ExecuteScript(&HSTRING::from(format!("window.__shipCss&&__shipCss({})", Value::from(css))), None)?;
+                }
+            }
+            Ok(())
+        })), t)?;
+        Ok(())
+    }
+}
+
+/// Full screen, crashes, notifications, the menu and file choosers.
+fn asks(a: &'static App, id: &str, p: &Rc<Pane>) -> Result<()> {
+    unsafe {
+        let t = &mut 0i64;
+        let wv = &p.view.wv;
+        let i = id.to_string();
+        wv.add_ContainsFullScreenElementChanged(&ContainsFullScreenElementChangedEventHandler::create(Box::new(move |wv, _| {
+            let on = wv.is_some_and(|w| flag(|b| w.ContainsFullScreenElement(b)));
+            whole(a, on.then(|| i.clone()))
+        })), t)?;
+        let i = id.to_string();
+        wv.add_ProcessFailed(&ProcessFailedEventHandler::create(Box::new(move |_, args| {
+            let mut k = Default::default();
+            if let Some(x) = args { x.ProcessFailedKind(&mut k)?; }
+            if k == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED {
+                emit(json!({"t": "crash", "id": i}));
+            } else if k == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE {
+                emit(json!({"t": "stuck", "id": i}));
+            }
+            Ok(())
+        })), t)?;
+        // Shown by Shifter, so a click leads to the right tab. The engine has already asked for the permission.
+        if let Ok(w) = wv.cast::<ICoreWebView2_24>() {
+            let i = id.to_string();
+            w.add_NotificationReceived(&NotificationReceivedEventHandler::create(Box::new(move |_, args| {
+                let args = args.ok_or(E_POINTER)?;
+                let n = args.Notification()?;
+                args.SetHandled(true)?;
+                let from = read(|p| args.SenderOrigin(p));
+                let site = from.split("//").last().unwrap_or("").trim_end_matches('/');
+                let (title, body) = (read(|p| n.Title(p)), read(|p| n.Body(p)));
+                crate::system::notify(a, &title, &if body.is_empty() { site.to_string() } else { format!("{body}\n{site}") });
+                n.ReportShown()?;
+                a.noted.replace(Some((i.clone(), n)));
+                Ok(())
+            })), t)?;
+        }
+        let i = id.to_string();
+        wv.cast::<ICoreWebView2_11>()?.add_ContextMenuRequested(&ContextMenuRequestedEventHandler::create(Box::new(move |_, args| {
+            // A page filling the screen hides the interface, so there the engine shows its own menu.
+            if a.full.borrow().is_some() { Ok(()) } else { extra::menu(&i, args.ok_or(E_POINTER)?) }
+        })), t)?;
+        if a.db.get("settings").is_none_or(|s| s["pick"] != false) {
+            let _ = extra::watch_choosers(id, wv);
+        }
+        Ok(())
+    }
+}
+
+/// Downloads, which Shifter lists itself.
+fn downloads(a: &'static App, _: &str, p: &Rc<Pane>) -> Result<()> {
+    unsafe {
+        let t = &mut 0i64;
+        let wv = &p.view.wv;
+        let private = p.private;
+        wv.cast::<ICoreWebView2_4>()?.add_DownloadStarting(&DownloadStartingEventHandler::create(Box::new(move |_, args| {
+            let args = args.ok_or(E_POINTER)?;
+            args.SetHandled(true)?;
+            let op = args.DownloadOperation()?;
+            let key = a.next.replace(a.next.get() + 1);
+            let path = read(|x| args.ResultFilePath(x));
+            let url = read(|x| op.Uri(x));
+            a.downloads.borrow_mut().insert(key, op.clone());
+            let from_url = url.clone();
+            let report = move |op: &ICoreWebView2DownloadOperation| {
+                let (mut got, mut all, mut st) = (0i64, 0i64, COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS);
+                let _ = op.BytesReceived(&mut got);
+                let _ = op.TotalBytesToReceive(&mut all);
+                let _ = op.State(&mut st);
+                let mut why = Default::default();
+                let _ = op.InterruptReason(&mut why);
+                emit(json!({"t": "dl", "key": key, "priv": private, "path": path, "url": from_url, "got": got, "all": all, "state": st.0, "why": why.0, "more": flag(|b| op.CanResume(b))}));
+                (st, path.clone(), got)
+            };
+            report(&op);
+            let (r1, last) = (report.clone(), Cell::new(Instant::now()));
+            let mut tok = 0;
+            op.add_BytesReceivedChanged(&BytesReceivedChangedEventHandler::create(Box::new(move |op, _| {
+                if let Some(op) = op.filter(|_| last.get().elapsed() > Duration::from_millis(200)) {
+                    last.set(Instant::now());
+                    r1(&op);
+                }
+                Ok(())
+            })), &mut tok)?;
+            op.add_StateChanged(&StateChangedEventHandler::create(Box::new(move |op, _| {
+                if let Some(op) = op {
+                    let (st, path, got) = report(&op);
+                    if st == COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED || st == COREWEBVIEW2_DOWNLOAD_STATE_INTERRUPTED && !flag(|b| op.CanResume(b)) {
+                        a.downloads.borrow_mut().remove(&key);
+                    }
+                    if st == COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED && !private {
+                        a.db.add_download(&path, &url, got);
+                    }
+                }
+                Ok(())
+            })), &mut tok)
+        })), t)?;
+        Ok(())
+    }
+}
+
+#[test]
+fn knows_youtube() {
+    assert!(["youtube.com", "m.youtube.com", "www.youtube-nocookie.com"].iter().all(|h| is_tube(h)));
+    assert!(!["notyoutube.com", "youtube.com.vn", "google.com"].iter().any(|h| is_tube(h)));
+}

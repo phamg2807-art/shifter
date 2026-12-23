@@ -1,0 +1,232 @@
+// The sidebar: spaces, pins, tabs and groups, with their menus and dragging.
+import { icon, mark } from './icons.js';
+import { $, h, ib, uid, hostOf, clamp, isWeb, pressed } from './base.js';
+import { S, accent, space, dark, oled, cur, title, paneOf, live, set, save, TINTS, SPACE_ICONS, MODES, has } from './state.js';
+import { newTab, goSpace, activate, closeTab, kill, undoable, act, openTab } from './tabs.js';
+import { sideKind, tongue, sideW, setSide, layout, drag, geo, rects, over } from './hull.js';
+import { fav, wear } from './skin.js';
+import { toggleRail, drawBar } from './bar.js';
+import { closeLayer, menu, toast, copied } from './float.js';
+import { render, redraw } from './pages.js';
+import { overview, tabCard, dropCard } from './quick.js';
+import { nowPlaying } from './player.js';
+import { shipMenu, PRIV, outside, pausePrivate, endPrivate } from './extra.js';
+import { gather, groupAt } from './tree.js';
+import { moveOut, giveMenu } from './many.js';
+import { addDock } from './dock.js';
+
+const els = new Map(); // tab id -> element, kept so moves can be animated
+export function drawSide() {
+  const side = $('#side');
+  const kind = sideKind();
+  side.classList.toggle('rail', kind === 'rail'); side.classList.toggle('hide', kind === 'hide');
+  if (kind !== 'hide') side.classList.remove('peek', 'glass');
+  if (!side.firstChild) {
+    side.append(h('div', { class: 'top' }), h('div', { class: 'pins' }), h('div', { id: 'tabs', role: 'tablist', onscroll: () => tongue(0) }),
+      h('div', { class: 'newrow' }, h('button', { class: 'new', title: 'Tab mới (Ctrl+T)', onclick: newTab }, icon('plus'), h('span', { class: 't' }, 'Tab mới')), ib('grid', 'Toàn cảnh các tab (Ctrl+Shift+O)', overview)), h('div', { class: 'gap', ondblclick: newTab }), h('div', { class: 'dock', role: 'group', 'aria-label': 'Không gian' }));
+    document.body.append(h('div', { id: 'sizer', title: 'Kéo để đổi độ rộng, bấm đúp để thu gọn', ondblclick: toggleRail, onpointerdown: resizeSide }));
+  }
+  const [top, pins, list] = side.children, dock = $('.dock', side);
+  const chip = w => { const on = w.id === S.cur; return h('button', { class: `space${on ? ' on' : ''}`, title: `${w.name} (Alt+${S.ws.indexOf(w) + 1})`, 'aria-label': `Không gian ${w.name}`, 'aria-pressed': on, style: `--c:${accent(w.tint)}`, onclick: e => on ? chipMenu(w, e.currentTarget) : goSpace(w), oncontextmenu: e => { e.preventDefault(); chipMenu(w, e.currentTarget); } }, icon(w.icon)); };
+  if (!top.firstChild) top.append(h('button', { class: 'lg', title: 'Menu Shifter', 'aria-label': 'Menu Shifter', onclick: e => shipMenu(e.currentTarget) }, mark()),
+    h('button', { class: 'wsname', title: 'Đổi tên, biểu tượng, màu của không gian', onclick: e => chipMenu(space(), e.currentTarget) }), ib('side', 'Thu gọn thanh bên (Ctrl+B)', toggleRail));
+  const sig = JSON.stringify([S.ws, S.cur, dark(), oled()]);
+  if (dock.dataset.sig !== sig) { dock.dataset.sig = sig; top.children[1].textContent = space().name; dock.replaceChildren(...S.ws.map(chip), ib('plus', 'Thêm không gian làm việc', e => spaceMenu(null, e.currentTarget), 'add')); }
+
+  S.tabs = gather(S.tabs);
+  const mine = S.tabs.filter(t => t.ws === S.cur);
+  pins.replaceChildren(...mine.filter(t => t.pin).map(t => h('button', { class: `pin${t === cur() ? ' on' : ''}`, title: title(paneOf(t)), 'aria-label': title(paneOf(t)), onclick: () => activate(t), onauxclick: e => e.button === 1 && closeTab(t), oncontextmenu: e => { e.preventDefault(); tabMenu(t, e); } }, fav(paneOf(t).url, live.get(paneOf(t).id)?.load))));
+  pins.hidden = !pins.children.length;
+
+  const before = new Map([...list.children].map(e => [e, e.offsetTop]));
+  const tabs = [];
+  let last = null;
+  for (const t of mine.filter(t => !t.pin)) {
+    const g = groupOf(t);
+    if (g && g !== last) tabs.push(drawGroup(g, mine.filter(x => x.g === g.id && !x.pin)));
+    last = g;
+    if (g?.shut && t !== cur()) continue; // a folded group still shows the open tab
+    const e = drawTab(t); tabs.push(e);
+    e.classList.toggle('ing', !!g); if (g) e.style.setProperty('--g', accent(g.tint));
+  }
+  for (const [id] of els) if (!S.tabs.some(t => t.id === id)) els.delete(id);
+  [...list.children].filter(e => !tabs.includes(e)).forEach(e => e.remove());
+  tabs.forEach((e, i) => { if (list.children[i] !== e) list.insertBefore(e, list.children[i] ?? null); });
+  if (set.motion !== 'off') for (const e of tabs) {
+    const y = before.get(e);
+    if (y == null) e.animate([{ opacity: 0, transform: 'translateX(-14px)' }, { opacity: 1, transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.2,.85,.2,1)' });
+    else if (y !== e.offsetTop) e.animate([{ transform: `translateY(${y - e.offsetTop}px)` }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2,.85,.2,1)' });
+  }
+  nowPlaying();
+}
+const groupOf = t => t.g && !t.pin ? S.groups?.find(g => g.id === t.g) ?? null : null, heads = new Map();
+function drawGroup(g, l) {
+  for (const k of heads.keys()) if (!S.groups.some(x => x.id === k)) heads.delete(k);
+  let e = heads.get(g.id);
+  const flip = () => { g.shut = !g.shut; render(); };
+  if (!e) heads.set(g.id, e = h('button', { class: 'group', onclick: flip, oncontextmenu: ev => { ev.preventDefault(); groupMenu(g, ev); } }));
+  e.dataset.g = g.id; e.style.setProperty('--g', accent(g.tint));
+  e.title = `${g.name}, ${l.length} tab`; e.setAttribute('aria-expanded', !g.shut);
+  e.replaceChildren(h('i'), h('span', { class: 't' }, g.name), h('small', { class: 'num' }, l.length), icon('chev'));
+  return e;
+}
+function groupMenu(g, at) {
+  const mine = () => S.tabs.filter(t => t.g === g.id), name = h('input', { class: 'field', value: g.name, 'aria-label': 'Tên nhóm', style: 'margin:4px 6px;width:calc(100% - 12px)' });
+  name.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) closeLayer(); };
+  name.oninput = () => { g.name = name.value.trim() || 'Nhóm'; drawSide(); save(); };
+  menu([name, h('div', { class: 'grid' }, Object.entries(TINTS).map(([k, t]) => h('button', { type: 'button', title: t[0], 'aria-label': `Màu ${t[0]}`, 'aria-pressed': g.tint === k, style: `--c:${accent(k)}`, onclick: b => { g.tint = k; pressed(b); drawSide(); save(); } }, h('i', { class: 'swatch' })))),
+    { text: g.shut ? 'Mở nhóm' : 'Gập nhóm', icon: 'chev', run: () => { g.shut = !g.shut; render(); } }, { text: 'Cho cả nhóm ngủ', icon: 'moon', run: () => { mine().filter(t => t !== cur()).forEach(t => t.panes.forEach(kill)); render(); } },
+    { text: 'Bỏ nhóm, giữ các tab', icon: 'out', run: () => { mine().forEach(t => delete t.g); render(); } }, '-', { text: 'Đóng cả nhóm', icon: 'x', warn: true, run: () => undoable(n => `Đã đóng ${n} tab`, () => mine().forEach(closeTab)) }], at);
+  name.select();
+}
+function newGroup(t, at) {
+  const used = new Set((S.groups ?? []).map(g => g.tint)), g = { id: uid(), name: /^([a-z][a-z\d-]*)\.[^\d]/.test(hostOf(paneOf(t).url)) ? hostOf(paneOf(t).url).split('.').at(-2) : 'Nhóm', tint: Object.keys(TINTS).find(k => !used.has(k)) ?? 'sea' };
+  (S.groups = (S.groups ?? []).filter(x => S.tabs.some(t => t.g === x.id))).push(g);
+  t.g = g.id; render();
+  groupMenu(g, heads.get(g.id) ?? at);
+}
+function resizeSide(d) {
+  const e = d.currentTarget, x0 = d.clientX, from = sideW();
+  e.setPointerCapture(d.pointerId); e.classList.add('on');
+  e.onpointermove = m => {
+    const w = from + m.clientX - x0, rail = w < 150;
+    if (rail !== (sideKind() === 'rail')) { setSide(rail ? 'rail' : 'full'); drawSide(); }
+    if (!rail) S.side = clamp(w, 196, 400);
+    layout(false); drawBar();
+  };
+  e.onpointerup = e.onpointercancel = () => { e.onpointermove = null; e.classList.remove('on'); save(); };
+}
+function drawTab(t) {
+  let e = els.get(t.id);
+  if (!e) els.set(t.id, e = h('div', { role: 'tab', tabIndex: 0, onpointerenter: () => tabCard(t, e), onpointerleave: () => tabCard(null), onpointerdown: ev => { dropCard(); dragTab(t, e, ev); }, onauxclick: ev => ev.button === 1 && closeTab(t), oncontextmenu: ev => { ev.preventDefault(); tabMenu(t, ev); }, onkeydown: ev => { if (ev.key === 'Enter') activate(t); if (ev.key === 'Delete') closeTab(t); } }));
+  const p = paneOf(t), on = t === cur(), n = t.panes.length, loud = t.panes.find(p => live.get(p.id)?.audio || live.get(p.id)?.muted);
+  const rest = q => isWeb(q.url) && (!live.has(q.id) || live.get(q.id).asleep);
+  e.className = `tab${on ? ' on' : ''}${n > 1 ? ' multi' : ''}`;
+  e.setAttribute('aria-label', t.panes.map(title).join(', '));
+  e.setAttribute('aria-selected', on);
+  // A split tab shows every page it holds, side by side like the panes themselves.
+  e.replaceChildren(...t.panes.map((q, i) => h('span', { class: `half${q === p && n > 1 ? ' at' : ''}${!on && rest(q) ? ' asleep' : ''}`, 'data-i': i }, fav(q.url, live.get(q.id)?.load), n < 3 || q === p ? h('span', { class: 't' }, title(q)) : null)),
+    ...[loud && h('button', { class: 'snd', title: live.get(loud.id).muted ? 'Bật tiếng' : 'Tắt tiếng', 'aria-label': 'Âm thanh', onclick: () => mute(loud) }, icon(live.get(loud.id).muted ? 'mute' : 'sound')),
+      h('button', { class: 'x', title: n > 1 ? 'Đóng cả nhóm' : 'Đóng tab', 'aria-label': 'Đóng tab', onclick: () => closeTab(t) }, icon('x'))].filter(Boolean));
+  return e;
+}
+export const mute = p => { const l = live.get(p.id); l.muted = !l.muted; act(l.muted ? 'mute' : 'unmute', p); drawSide(); };
+
+/** Dragging a tab: the card is lifted and glides after the pointer, the others make room, and on release it settles into its place. */
+function dragTab(t, e, d) {
+  if (d.button || d.target.closest('button')) return;
+  const side = $('#side'), list = $('#tabs'), x0 = d.clientX, y0 = d.clientY, still = set.motion === 'off';
+  const was = { tabs: [...S.tabs], g: t.g };
+  let ghost, zone, spot = null, at = [x0, y0], grab, pos, raf = 0, done = false;
+  // The sidebar holds the pointer, not the tab: a tab that moves in the list would let go of it.
+  side.setPointerCapture(d.pointerId);
+  const inside = () => at[0] <= (sideKind() === 'hide' ? S.side : geo.side) + 10;
+  /** Where a tab rests, whatever it is doing on the way there. */
+  const rest = x => { const b = list.getBoundingClientRect(); return b.top + x.offsetTop - list.offsetTop - list.scrollTop; };
+  const lift = () => {
+    const r = e.getBoundingClientRect();
+    grab = [x0 - r.left, y0 - r.top]; pos = [r.left, r.top];
+    drag.on = true;
+    ghost = e.cloneNode(true);
+    ghost.className = `tab ghost${t.panes.length > 1 ? ' multi' : ''}`;
+    ghost.style.width = `${r.width}px`;
+    document.body.append(ghost);
+    e.classList.add('drag');
+    over();
+    raf = requestAnimationFrame(glide);
+  };
+  /** Inside the sidebar the card keeps to its column; outside it is free. */
+  const want = () => {
+    if (!inside()) return [at[0] - grab[0], at[1] - grab[1]];
+    const b = list.getBoundingClientRect(), slot = e.offsetLeft - list.offsetLeft + b.left;
+    return [slot + clamp((at[0] - x0) * .12, -8, 8), clamp(at[1] - grab[1], b.top - 6, b.bottom - e.offsetHeight + 6)];
+  };
+  const glide = () => {
+    const w = want(), k = still ? 1 : .38;
+    pos = pos.map((p, i) => p + (w[i] - p) * k);
+    ghost.style.transform = `translate(${pos[0]}px,${pos[1]}px)`;
+    // Held near an end of a long list, the list comes along.
+    const b = list.getBoundingClientRect(), y = at[1], push = !inside() ? 0 : y < b.top + 26 ? y - b.top - 26 : y > b.bottom - 26 ? y - b.bottom + 26 : 0;
+    if (push && list.scrollHeight > list.clientHeight) { const s = list.scrollTop; list.scrollTop += clamp(push * .3, -12, 12); if (s !== list.scrollTop) sort(); }
+    raf = requestAnimationFrame(glide);
+  };
+  const sort = () => {
+    const mid = at[1] - grab[1] + e.offsetHeight / 2, l = [...list.children].filter(x => x !== e), i = l.findIndex(x => mid < rest(x) + x.offsetHeight / 2);
+    const id = i < 0 ? null : [...els].find(([, x]) => x === l[i])?.[0], mine = S.tabs.filter(x => x.ws === t.ws && !x.pin);
+    const next = id ? S.tabs.find(x => x.id === id) : l[i]?.dataset.g ? mine.find(x => x.g === l[i].dataset.g && x !== t) : null;
+    if (mine[mine.indexOf(t) + 1] === (next ?? undefined)) return;
+    S.tabs.splice(S.tabs.indexOf(t), 1);
+    next ? S.tabs.splice(S.tabs.indexOf(next), 0, t) : S.tabs.push(t);
+    const now = S.tabs.filter(x => x.ws === t.ws && !x.pin), j = now.indexOf(t), g = groupAt(t, now[j - 1], now[j + 1], !now.some(x => x !== t && x.g === t.g));
+    g ? t.g = g : delete t.g;
+    drawSide();
+    els.get(t.id).classList.add('drag');
+    tongue();
+  };
+  const move = m => {
+    at = [m.clientX, m.clientY];
+    if (!ghost) { if (Math.hypot(at[0] - x0, at[1] - y0) < 6) return; lift(); }
+    const target = cur();
+    spot = null;
+    if (!inside() && target !== t && target.panes.length + t.panes.length <= 4) {
+      const a = rects({ ...target, panes: [0] })[0], left = at[0] < a.x + a.w / 2;
+      spot = left ? 'left' : 'right';
+      zone ??= document.body.appendChild(h('div', { class: 'drop' }));
+      zone.style.cssText = `left:${left ? a.x : a.x + a.w / 2}px;top:${a.y}px;width:${a.w / 2}px;height:${a.h}px`;
+    } else { zone?.remove(); zone = null; if (inside()) sort(); }
+  };
+  /** Ends the drag once, whichever way it ends. `keep` is false when it was called off. */
+  const end = (v, keep) => {
+    if (done) return;
+    done = true;
+    for (const [k, f] of on) (k === 'keydown' ? window : side).removeEventListener(k, f, true);
+    if (side.hasPointerCapture(d.pointerId)) side.releasePointerCapture(d.pointerId);
+    cancelAnimationFrame(raf); zone?.remove();
+    if (!ghost) { if (keep) { const i = d.target.closest('.half')?.dataset.i; if (i && t.panes[i]) t.focus = +i; activate(t); } return; }
+    drag.on = false;
+    const out = keep && !spot && (at[0] < -12 || at[1] < -12 || at[0] > innerWidth + 12 || at[1] > innerHeight + 12);
+    if (!keep) { S.tabs.splice(0, S.tabs.length, ...was.tabs); was.g ? t.g = was.g : delete t.g; }
+    else if (spot) {
+      const target = cur();
+      S.tabs.splice(S.tabs.indexOf(t), 1);
+      target.panes[spot === 'left' ? 'unshift' : 'push'](...t.panes);
+      target.focus = spot === 'left' ? 0 : target.panes.length - 1;
+    }
+    render(); over();
+    const home = !spot && !out && els.get(t.id), land = () => { ghost.remove(); home && home.classList.remove('drag'); };
+    if (still || !home?.isConnected) { land(); if (out) moveOut(t, at); return; }
+    home.classList.add('drag');
+    ghost.animate([{ transform: ghost.style.transform }, { transform: `translate(${home.offsetLeft - list.offsetLeft + list.getBoundingClientRect().left}px,${rest(home)}px)` }], { duration: 220, easing: 'cubic-bezier(.2,.85,.2,1)', fill: 'forwards' }).finished.then(land, land);
+  };
+  const on = [['pointermove', move], ['pointerup', v => { at = [v.clientX, v.clientY]; end(v, true); }], ['pointercancel', v => end(v, false)], ['lostpointercapture', v => end(v, false)], ['keydown', v => { if (v.key === 'Escape' && ghost) { v.preventDefault(); v.stopPropagation(); end(v, false); } }]];
+  for (const [k, f] of on) (k === 'keydown' ? window : side).addEventListener(k, f, true);
+}
+
+const chipMenu = (w, at) => w.id === PRIV ? menu([{ text: `Quay lại ${outside().name}`, icon: 'back', run: pausePrivate }, { text: 'Tab ẩn danh mới', icon: 'plus', key: 'Ctrl+T', run: newTab }, { text: 'Đóng hết và xoá phiên', icon: 'x', warn: true, run: endPrivate }], at) : spaceMenu(w, at);
+function spaceMenu(w, at) {
+  const make = !w;
+  w ??= { id: uid(), icon: SPACE_ICONS.find(f => !S.ws.some(x => x.icon === f)) ?? 'globe', tint: Object.keys(TINTS).find(k => !S.ws.some(x => x.tint === k)) ?? 'sea', name: '' };
+  const name = h('input', { class: 'field', value: w.name, placeholder: 'Tên không gian', style: 'margin:4px 6px;width:calc(100% - 12px)' });
+  w.mode ??= 'web';
+  const keep = () => { w.name = name.value.trim() || 'Không gian mới'; if (make && !S.ws.includes(w)) S.ws.push(w); if (make) S.cur = w.id; closeLayer(); render(); };
+  name.onkeydown = e => e.key === 'Enter' && keep();
+  const pick = (kids, on, act) => h('div', { class: 'grid' }, kids.map(([k, t, body, style]) => h('button', { type: 'button', title: t, 'aria-label': t, 'aria-pressed': on() === k, style, onclick: b => { act(k); pressed(b); if (!make) { wear(); drawSide(); save(); } } }, body)));
+  const modes = h('div', { class: 'modes', role: 'group', 'aria-label': 'Kiểu không gian' }, Object.entries(MODES).filter(([k]) => has(k)).map(([k, [n, i, s]]) => h('button', { type: 'button', title: s, 'aria-pressed': w.mode === k, onclick: b => { w.mode = k; pressed(b); if (!make) redraw(); } }, icon(i), n)));
+  const m = menu([name, modes, pick(SPACE_ICONS.map(k => [k, `Biểu tượng ${k}`, icon(k)]), () => w.icon, k => { w.icon = k; }), pick(Object.entries(TINTS).map(([k, t]) => [k, `Màu ${t[0]}`, h('i', { class: 'swatch' }), `--c:${accent(k)}`]), () => w.tint, k => { w.tint = k; }),
+    { text: make ? 'Tạo không gian' : 'Xong', icon: 'check', run: keep }, !make && S.ws.filter(x => x.id !== PRIV).length > 1 && { text: 'Xoá không gian và các tab', icon: 'x', warn: true, run: () => undoable(n => `Đã xoá ${w.name} và ${n} tab`, () => { S.tabs.filter(t => t.ws === w.id).forEach(t => t.panes.forEach(kill)); S.tabs = S.tabs.filter(t => t.ws !== w.id); S.ws.splice(S.ws.indexOf(w), 1); if (S.cur === w.id) S.cur = S.ws[0].id; render(); }) }], at);
+  name.focus();
+  return m;
+}
+function tabMenu(t, at) {
+  const p = paneOf(t), web = isWeb(p.url), c = cur(), priv = t.ws === PRIV, others = () => S.tabs.filter(x => x.ws === t.ws && x !== t && !x.pin).forEach(closeTab), away = S.ws.filter(w => w.id !== t.ws && w.id !== PRIV && !priv);
+  menu([
+    { text: t.pin ? 'Bỏ ghim' : 'Ghim tab', icon: 'pin', run: () => { t.pin = !t.pin; delete t.g; render(); } },
+    ...(t.pin || priv ? [] : groupOf(t) ? [{ text: 'Rời nhóm', icon: 'out', run: () => { delete t.g; const l = S.tabs.filter(x => x !== t), e = l.findLastIndex(x => x.ws === t.ws); l.splice(e + 1, 0, t); S.tabs = l; render(); } }] : [{ text: 'Cho vào nhóm mới', icon: 'folder', run: () => newGroup(t, at) }, ...(S.groups ?? []).filter(g => S.tabs.some(x => x.g === g.id && x.ws === t.ws)).slice(0, 6).map(g => ({ text: `Thêm vào ${g.name}`, icon: 'folder', run: () => { t.g = g.id; S.tabs.push(...S.tabs.splice(S.tabs.indexOf(t), 1)); render(); } }))]),
+    t !== c && c.panes.length + t.panes.length <= 4 && { text: 'Đặt cạnh trang đang xem', icon: 'split', run: () => { S.tabs.splice(S.tabs.indexOf(t), 1); c.panes.push(...t.panes); c.focus = c.panes.length - 1; render(); } },
+    web && !priv && { text: 'Giữ ở bảng bên cạnh', icon: 'side', run: () => addDock(p.url) }, web && { text: 'Nhân đôi tab', icon: 'copy', run: () => openTab(p.url) }, web && { text: 'Sao chép địa chỉ', icon: 'copy', run: () => { copied(p.url, 'Đã sao chép địa chỉ'); } },
+    web && live.has(p.id) && { text: live.get(p.id).muted ? 'Bật tiếng' : 'Tắt tiếng', icon: 'mute', run: () => mute(p) }, t !== c && !priv && { text: 'Cho tab ngủ để giảm RAM', icon: 'moon', run: () => { t.panes.forEach(kill); render(); } },
+    ...giveMenu(t, at), away.length > 0 && '-', ...away.map(w => ({ text: `Chuyển sang ${w.name}`, icon: 'out', run: () => { t.ws = w.id; delete t.g; if (S.active[S.cur] === t.id) delete S.active[S.cur]; render(); } })), '-',
+    web && !priv && S.ws.filter(w => w.id !== PRIV).length > 1 && (set.rules?.[hostOf(p.url)] === t.ws ? { text: `Thôi mở ${hostOf(p.url)} ở đây`, icon: 'x', run: () => { delete set.rules[hostOf(p.url)]; save('settings'); toast('Trang này lại mở ở không gian đang dùng'); } } : { text: `Luôn mở ${hostOf(p.url)} ở không gian này`, icon: 'pin', run: () => { (set.rules ??= {})[hostOf(p.url)] = t.ws; save('settings'); toast(`${hostOf(p.url)} sẽ luôn mở ở ${S.ws.find(w => w.id === t.ws)?.name}`); } }),
+    { text: 'Đóng các tab khác', icon: 'x', run: () => priv ? others() : undoable(n => `Đã đóng ${n} tab`, others) }, { text: 'Đóng tab', icon: 'x', key: 'Ctrl+W', warn: true, run: () => closeTab(t) },
+  ], at);
+}

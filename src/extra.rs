@@ -1,0 +1,235 @@
+//! Private pages, pictures for uploads and captures, and the page menu Shifter draws itself.
+use crate::{browsers::unbase64, emit, web::{every, flag, read}, App};
+use serde_json::{json, Value};
+use std::{
+    cell::RefCell,
+    collections::HashMap,
+    path::{Path, PathBuf},
+    time::UNIX_EPOCH,
+};
+use webview2_com::{Microsoft::Web::WebView2::Win32::*, *};
+use windows::{
+    core::{Interface, Result, PWSTR},
+    Win32::Foundation::{E_POINTER, POINT},
+};
+
+
+// ---------------------------------------------------------------- private pages
+
+thread_local! {
+    /// Site icons seen in private pages. They never reach the database.
+    pub static ICONS: RefCell<HashMap<String, Vec<u8>>> = Default::default();
+    static MENU: RefCell<Option<(ICoreWebView2ContextMenuRequestedEventArgs, ICoreWebView2Deferral, String)>> = Default::default();
+}
+
+/// Everything private that Shifter itself holds, dropped with the last private page.
+pub fn forget_private(home: &Path) {
+    ICONS.with_borrow_mut(|i| i.clear());
+    let _ = std::fs::remove_dir_all(home.join("captures").join("an-danh"));
+}
+
+const TRACKERS: [&str; 24] = [
+    "fbclid", "gclid", "gclsrc", "dclid", "gbraid", "wbraid", "gad_source", "gad_campaignid", "msclkid", "yclid", "twclid", "ttclid", "igshid", "igsh", "li_fat_id", "mc_eid", "mc_cid", "_hsenc", "_hsmi",
+    "vero_id", "oly_anon_id", "oly_enc_id", "wickedid", "srsltid",
+];
+
+/// A better address for a private page: encrypted, and without the tags that tell who sent the visitor.
+/// `plain` is a host the user chose to open without encryption.
+pub fn tidy(url: &str, plain: &str) -> Option<String> {
+    if !url.starts_with("http") {
+        return None;
+    }
+    let (rest, hash) = url.split_once('#').map_or((url, None), |(a, b)| (a, Some(b)));
+    let (base, query) = rest.split_once('?').map_or((rest, None), |(a, b)| (a, Some(b)));
+    let mut out = base.to_string();
+    if let Some(r) = base.strip_prefix("http://") {
+        let h = crate::host(url).unwrap_or("");
+        let name = h.split(':').next().unwrap_or("");
+        let local = h.contains(':') || !name.contains('.') || name.parse::<std::net::Ipv4Addr>().is_ok() || name.ends_with(".local") || name.ends_with(".test");
+        if !local && h != plain {
+            out = format!("https://{r}");
+        }
+    }
+    if let Some(q) = query {
+        let keep: Vec<&str> = q.split('&').filter(|p| { let k = p.split('=').next().unwrap_or(""); !k.starts_with("utm_") && !TRACKERS.contains(&k) }).collect();
+        if !keep.is_empty() {
+            out = format!("{out}?{}", keep.join("&"));
+        }
+    }
+    if let Some(h) = hash {
+        out = format!("{out}#{h}");
+    }
+    // An empty query says nothing and is no reason to load again.
+    (out != url && out != url.replacen("?#", "#", 1) && format!("{out}?") != url).then_some(out)
+}
+
+// ---------------------------------------------------------------- the page menu
+
+fn items(list: &ICoreWebView2ContextMenuItemCollection, deep: bool) -> Result<Vec<Value>> {
+    unsafe {
+        let mut out = vec![];
+        for x in every!(list) {
+            let (mut id, mut kind) = (0, COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_COMMAND);
+            x.CommandId(&mut id)?;
+            x.Kind(&mut kind)?;
+            if kind == COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_SEPARATOR {
+                out.push(json!({"sep": true}));
+                continue;
+            }
+            let kids = if deep && kind == COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_SUBMENU { items(&x.Children()?, false)? } else { vec![] };
+            out.push(json!({"id": id, "name": read(|p| x.Name(p)), "label": read(|p| x.Label(p)).replace('&', ""), "key": read(|p| x.ShortcutKeyDescription(p)), "on": flag(|b| x.IsEnabled(b)), "check": flag(|b| x.IsChecked(b)), "kids": kids}));
+        }
+        Ok(out)
+    }
+}
+
+/// Holds the engine's menu back and lets the interface draw it. One of its own commands may be chosen later.
+pub fn menu(id: &str, args: ICoreWebView2ContextMenuRequestedEventArgs) -> Result<()> {
+    unsafe {
+        menu_done(None);
+        // The engine keeps its spelling suggestions to itself, so a misspelt word gets the engine's own menu.
+        let list = items(&args.MenuItems()?, true)?;
+        if list.iter().any(|x| x["name"] == "spellcheck" && x["label"] == "") {
+            return Ok(());
+        }
+        let t = args.ContextMenuTarget()?;
+        let some = |has: bool, f: &dyn Fn(*mut PWSTR) -> Result<()>| if has { Value::from(read(f)) } else { Value::Null };
+        let mut at = POINT::default();
+        args.Location(&mut at)?;
+        let mut kind = Default::default();
+        t.Kind(&mut kind)?;
+        let v = json!({"t": "ctx", "id": id, "x": at.x, "y": at.y, "kind": kind.0, "edit": flag(|b| t.IsEditable(b)),
+            "link": some(flag(|b| t.HasLinkUri(b)), &|p| t.LinkUri(p)), "linkText": some(flag(|b| t.HasLinkText(b)), &|p| t.LinkText(p)),
+            "src": some(flag(|b| t.HasSourceUri(b)), &|p| t.SourceUri(p)), "sel": some(flag(|b| t.HasSelection(b)), &|p| t.SelectionText(p)),
+            "items": list});
+        args.SetHandled(true)?;
+        let hold = args.GetDeferral()?;
+        MENU.set(Some((args, hold, id.into())));
+        emit(v);
+    }
+    Ok(())
+}
+
+/// Ends the held menu, running one of the engine's commands when the user picked it.
+pub fn menu_done(pick: Option<(&App, i32)>) {
+    if let Some((args, hold, id)) = MENU.take() {
+        unsafe {
+            if let Some((a, cmd)) = pick {
+                let view = a.panes.borrow().get(&id).map(|p| p.view.clone());
+                if let Some(v) = view {
+                    a.focus_on(&v);
+                }
+                let _ = args.SetSelectedCommandId(cmd);
+            }
+            let _ = hold.Complete();
+        }
+    }
+}
+
+// ---------------------------------------------------------------- pictures
+
+const SHOWN: [&str; 7] = ["png", "jpg", "jpeg", "webp", "gif", "avif", "bmp"];
+
+pub fn mime(p: &Path) -> Option<&'static str> {
+    Some(match p.extension()?.to_str()?.to_ascii_lowercase().as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "webp" => "image/webp",
+        "gif" => "image/gif",
+        "avif" => "image/avif",
+        "bmp" => "image/bmp",
+        _ => return None,
+    })
+}
+
+/// The newest pictures in the given folders, newest first.
+pub fn recent(dirs: &[PathBuf]) -> Vec<(PathBuf, u64, u64)> {
+    let mut l: Vec<_> = dirs
+        .iter()
+        .filter_map(|d| std::fs::read_dir(d).ok())
+        .flat_map(|d| d.flatten())
+        .filter(|e| e.path().extension().and_then(|x| x.to_str()).is_some_and(|x| SHOWN.contains(&x.to_ascii_lowercase().as_str())))
+        .filter_map(|e| { let m = e.metadata().ok()?; let at = m.modified().ok()?.duration_since(UNIX_EPOCH).ok()?.as_secs(); (m.is_file() && m.len() < 30_000_000).then(|| (e.path(), m.len(), at)) })
+        .collect();
+    l.sort_by_key(|x| std::cmp::Reverse(x.2));
+    l.truncate(23);
+    l
+}
+
+
+/// Writes a capture into Shifter's own folder and gives its path back.
+pub fn keep(home: &Path, name: &str, data: &str, private: bool) -> std::result::Result<PathBuf, String> {
+    let bytes = unbase64(data).ok_or("Ảnh bị hỏng")?;
+    let mut dir = home.join("captures");
+    if private { dir = dir.join("an-danh"); }
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let name = Path::new(name).file_name().ok_or("Tên file không hợp lệ")?;
+    if mime(Path::new(name)).is_none() { return Err("Chỉ lưu được ảnh".into()); }
+    let mut to = dir.join(name);
+    for n in 2.. {
+        if !to.exists() { break; }
+        to = dir.join(format!("{} ({n}).{}", Path::new(name).file_stem().unwrap_or_default().to_string_lossy(), Path::new(name).extension().unwrap_or_default().to_string_lossy()));
+    }
+    std::fs::write(&to, bytes).map_err(|e| e.to_string())?;
+    Ok(to)
+}
+
+/// File choosers of a page come to Shifter first, which can offer a crop, the clipboard or recent pictures.
+pub fn watch_choosers(id: &str, wv: &ICoreWebView2) -> Result<()> {
+    use windows::core::{w, HSTRING};
+    unsafe {
+        let i = id.to_string();
+        let mut tok = 0;
+        wv.GetDevToolsProtocolEventReceiver(w!("Page.fileChooserOpened"))?.add_DevToolsProtocolEventReceived(
+            &DevToolsProtocolEventReceivedEventHandler::create(Box::new(move |_, args| {
+                let args = args.ok_or(E_POINTER)?;
+                let p: Value = serde_json::from_str(&read(|x| args.ParameterObjectAsJson(x))).unwrap_or(Value::Null);
+                emit(json!({"t": "pick", "id": i, "p": p}));
+                Ok(())
+            })),
+            &mut tok,
+        )?;
+        wv.CallDevToolsProtocolMethod(w!("Page.enable"), w!("{}"), None)?;
+        wv.CallDevToolsProtocolMethod(w!("Page.setInterceptFileChooserDialog"), &HSTRING::from("{\"enabled\":true}"), None)
+    }
+}
+
+pub fn own_controller(env: &ICoreWebView2Environment3, private: bool) -> Result<(ICoreWebView2Environment10, ICoreWebView2ControllerOptions)> {
+    use windows::core::w;
+    unsafe {
+        let env: ICoreWebView2Environment10 = env.cast()?;
+        let o = env.CreateCoreWebView2ControllerOptions()?;
+        // A profile of its own: no saved passwords, permissions or cookies of the normal one can show up here.
+        o.SetProfileName(if private { w!("an-danh") } else { w!("shifter") })?;
+        o.SetIsInPrivateModeEnabled(private)?;
+        Ok((env, o))
+    }
+}
+
+#[test]
+fn tidies_private_addresses() {
+    let t = |u: &str| tidy(u, "");
+    assert_eq!(t("http://a.vn/x?utm_source=z&id=3&fbclid=9#h").as_deref(), Some("https://a.vn/x?id=3#h"));
+    assert_eq!(t("https://a.vn/x?utm_source=z").as_deref(), Some("https://a.vn/x"));
+    for same in ["https://a.vn/x?id=3", "https://a.vn/?", "https://a.vn/?#x", "http://localhost/a", "http://192.168.1.4/a", "http://a.vn:8080/", "about:blank"] {
+        assert_eq!(t(same), None, "{same}");
+    }
+    assert_eq!(tidy("http://a.vn/", "a.vn"), None);
+    // Doing it twice must change nothing, or the page would load for ever.
+    assert_eq!(t(&t("http://a.vn/?gclid=1&b=2").unwrap()), None);
+}
+
+#[test]
+fn keeps_pictures_inside_its_folder() {
+    assert_eq!(unbase64("U2hpcA==").as_deref(), Some(&b"Ship"[..]));
+    assert_eq!(unbase64("a$"), None);
+    let d = std::env::temp_dir().join(format!("ship-test-pic-{}", std::process::id()));
+    let p = keep(&d, "..\\..\\a.png", "U2hpcA==", false).unwrap();
+    assert_eq!(p, d.join("captures").join("a.png"));
+    assert_eq!(keep(&d, "a.png", "U2hpcA==", false).unwrap(), d.join("captures").join("a (2).png"));
+    assert!(keep(&d, "a.exe", "U2hpcA==", false).is_err());
+    assert!(keep(&d, "b.png", "U2hpcA==", true).unwrap().starts_with(d.join("captures").join("an-danh")));
+    forget_private(&d);
+    assert!(!d.join("captures").join("an-danh").exists() && d.join("captures").join("a.png").exists());
+    let _ = std::fs::remove_dir_all(&d);
+}

@@ -1,0 +1,20 @@
+name: Báo lỗi
+description: Có gì đó không chạy đúng (Bug report)
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Lỗ hổng bảo mật thì đừng ghi ở đây, hãy xem SECURITY.md. Nhớ che thông tin riêng trong ảnh chụp.
+  - type: textarea
+    attributes: { label: Các bước làm lại, placeholder: "1. Mở…\n2. Bấm…" }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: Điều đã xảy ra và điều bạn mong đợi }
+    validations: { required: true }
+  - type: input
+    attributes: { label: Phiên bản, description: "Cài đặt, Giới thiệu: phiên bản Shifter và nhân web", placeholder: "Shifter 0.4.0, WebView2 159" }
+    validations: { required: true }
+  - type: input
+    attributes: { label: Windows, placeholder: "Windows 11, 25H2" }
+  - type: textarea
+    attributes: { label: Báo cáo lỗi, description: "Cài đặt, Giới thiệu, Báo cáo lỗi. Đọc lại trước khi dán.", render: text }

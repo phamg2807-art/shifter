@@ -1,0 +1,63 @@
+// Several windows, and a separate Shifter for each person ("hồ sơ").
+import { h, ask, S, save, icon, ib, menu, form, toast, title, paneOf, render, kill, accent, TINTS, openPage } from './app.js';
+import { PRIV } from './extra.js';
+
+const why = e => toast(String(e));
+/** A further window with these tabs. It gets the workspace the tabs came from, so colours and mode stay. */
+async function openWindow(tabs, at) {
+  const w = { ...(S.ws.find(x => x.id === (tabs[0]?.ws ?? S.cur) && x.id !== PRIV) ?? S.ws.find(x => x.id !== PRIV)) }, list = tabs.map(t => { const n = { ...structuredClone(t), ws: w.id }; delete n.g; delete n.from; return n; });
+  await ask('window', { state: { ws: [w], cur: w.id, tabs: list, active: { [w.id]: list[0]?.id }, rail: S.rail, hide: S.hide, side: S.side }, x: at?.[0], y: at?.[1] });
+}
+export const newWindow = () => openWindow([]).catch(why);
+
+/** Takes a tab away from this window without counting it as closed. */
+function letGo(t) {
+  const l = S.tabs.filter(x => x.ws === t.ws && !x.pin), i = l.indexOf(t);
+  t.panes.forEach(kill);
+  S.tabs.splice(S.tabs.indexOf(t), 1);
+  if (S.active[t.ws] === t.id) S.active[t.ws] = (l[i + 1] ?? l[i - 1] ?? S.tabs.find(x => x.ws === t.ws))?.id;
+  render(); save();
+}
+const alone = t => !S.tabs.some(x => x !== t && x.ws === t.ws);
+export async function moveOut(t, at) {
+  if (t.ws === PRIV) return toast('Tab ẩn danh không chuyển sang cửa sổ khác được');
+  if (alone(t)) return toast('Không gian này chỉ có một tab');
+  try { await openWindow([t], at); letGo(t); } catch (e) { why(e); }
+}
+async function give(t, n) {
+  if (alone(t)) return toast('Không gian này chỉ có một tab');
+  try { await ask('give', { n, tabs: [structuredClone(t)] }); letGo(t); } catch (e) { why(e); }
+}
+const label = w => { const s = w.state, t = s?.tabs?.find(t => t.id === s.active?.[s.cur]); return `${w.n ? `Cửa sổ ${w.n}` : 'Cửa sổ đầu'}${t ? `: ${title(paneOf(t)).slice(0, 28)}` : ''}`; };
+export const giveMenu = (t, at) => t.ws === PRIV || alone(t) ? [] : [{ text: 'Chuyển sang cửa sổ', icon: 'out', run: async () => {
+  const l = await ask('windows');
+  if (!l.length) return moveOut(t);
+  menu([{ text: 'Cửa sổ mới', icon: 'plus', run: () => moveOut(t) }, '-', ...l.map(w => ({ text: label(w), icon: 'copy', run: () => give(t, w.n) }))], at);
+} }];
+
+// ---------------------------------------------------------------- people
+const dot = (p, o) => h('i', { class: 'face', style: `--g:${accent(p.tint)}`, ...o }, (p.name || '?').trim()[0].toUpperCase());
+const enter = id => ask('person', { do: 'open', id }).catch(why);
+function add(done) {
+  form('Hồ sơ mới', [{ k: 'name', label: 'Tên' }, { k: 'tint', label: 'Màu', val: 'iris', opts: Object.entries(TINTS).map(([k, t]) => [k, t[0]]) }], 'Tạo và mở', v => {
+    if (!v.name) return 'Hồ sơ cần có tên';
+    ask('person', { do: 'add', ...v }).then(() => done?.()).catch(why);
+  });
+}
+export async function manyMenu(at) {
+  const { now, list } = await ask('people');
+  menu([...list.map(p => ({ text: p.id === now ? `${p.name} (đang dùng)` : p.name, icon: 'user', run: () => p.id === now || enter(p.id) })), '-', { text: 'Hồ sơ mới', icon: 'plus', run: () => add() }, { text: 'Quản lý hồ sơ', icon: 'gear', run: () => openPage('settings') }], at);
+}
+export function peopleView() {
+  const e = h('div', { class: 'people' });
+  const draw = async () => {
+    const { now, list } = await ask('people');
+    const edit = p => form('Sửa hồ sơ', [{ k: 'name', label: 'Tên', val: p.name }, { k: 'tint', label: 'Màu', val: p.tint, opts: Object.entries(TINTS).map(([k, t]) => [k, t[0]]) }], 'Lưu', v => { if (!v.name) return 'Hồ sơ cần có tên'; ask('person', { do: 'name', id: p.id, ...v }).then(draw).catch(why); });
+    const drop = p => form(`Xoá hồ sơ ${p.name}?`, [{ k: 'ok', label: `Dấu trang, mật khẩu, lịch sử và mọi dữ liệu của hồ sơ này sẽ vào Thùng rác của Windows. Gõ ${p.name} để xác nhận.` }], 'Xoá hồ sơ', v => { if (v.ok !== p.name) return 'Tên chưa khớp'; ask('person', { do: 'drop', id: p.id }).then(() => { toast('Đã chuyển hồ sơ vào Thùng rác'); draw(); }).catch(why); });
+    e.replaceChildren(h('p', { class: 's' }, 'Mỗi hồ sơ có tài khoản, dấu trang, lịch sử, tiện ích và cài đặt riêng, và chạy như một Shifter riêng nên dùng thêm RAM. Hồ sơ không có khoá: ai dùng tài khoản Windows này cũng mở được.'),
+      ...list.map(p => h('div', { class: 'li' }, dot(p), h('span', { class: 'm' }, p.name, h('small', {}, p.id === now ? 'Đang dùng' : p.open ? 'Đang mở' : '')), p.id === now ? null : h('button', { class: 'btn', onclick: () => enter(p.id) }, 'Mở'), p.id ? ib('edit', `Sửa hồ sơ ${p.name}`, () => edit(p)) : null, p.id && p.id !== now ? ib('x', `Xoá hồ sơ ${p.name}`, () => drop(p)) : null)),
+      h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn go', onclick: () => add(draw) }, 'Hồ sơ mới')));
+  };
+  draw();
+  return e;
+}

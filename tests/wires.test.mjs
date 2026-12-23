@@ -1,0 +1,27 @@
+// node tests/wires.test.mjs : everything the interface sends has a receiver in Rust, everything Rust sends has one in the interface,
+// and every file and import of the interface exists.
+import fs from 'node:fs'; import assert from 'node:assert/strict';
+const at = p => new URL(`../${p}`, import.meta.url), read = p => fs.readFileSync(at(p), 'utf8');
+const rust = fs.readdirSync(at('src')).map(f => read(`src/${f}`)).join('\n'), names = fs.readdirSync(at('ui')).filter(f => f.endsWith('.js')), js = names.map(f => read(`ui/${f}`));
+const all = (t, r) => new Set([...t.matchAll(r)].map(m => m[1])), lack = (a, b) => [...a].filter(x => !b.has(x));
+
+// Commands: arms of the groups in command.rs, all at one depth, and `ready`.
+const body = read('src/command.rs'), arms = new Set(['ready', ...body.matchAll(/^ {8}((?:"\w+"(?: \| )?)+) =>/gm)].flatMap(m => m === 'ready' ? m : m[1].match(/\w+/g)));
+const page = new Set(['page.js', 'youtube.js', 'smooth.js', 'error.js']), ui = js.filter((_, i) => !page.has(names[i])).join('\n'), sent = all(ui, /\b(?:post|ask)\('(\w+)'/g);
+assert(arms.size > 60 && sent.size > 60, 'the way commands are written changed: adjust this test');
+assert.deepEqual(lack(sent, arms), [], 'sent by the interface, unknown to Rust');
+assert.deepEqual(lack(arms, new Set([...sent, ...all(ui, /'(\w+)'/g)])), [], 'known to Rust, never sent');
+
+// Events: `EV` for an open page, `HOST` for the rest.
+const app = read('ui/events.js'), part = n => app.split(`const ${n} = {`)[1].split('\n};')[0], heard = new Set([...all(part('EV'), /^ {2}(\w+)\(m/gm), ...all(part('HOST'), /(?:^|[ ,])(\w+): m =>/gm)]);
+const told = all(rust, /"t": "(\w+)"/g);
+assert.deepEqual(lack(told, heard), [], 'sent by Rust, unheard');
+assert.deepEqual(lack(heard, told), [], 'heard, never sent by Rust');
+
+// Files: each is built in, and each import names something that is exported.
+for (const f of [...names, 'app.css', 'motion.css', 'library.css', 'index.html']) assert(rust.includes(`"../ui/${f}"`) || read('src/shell.rs').split('ui!(').at(-1).includes(`"${f}"`), `${f} is not built in`);
+const out = Object.fromEntries(names.map((f, i) => [f, new Set([...all(js[i], /export (?:async )?(?:const|let|function\*?|class) ([\w$]+)/g), ...[...js[i].matchAll(/^export const (\w+ = \d+(?:, \w+ = \d+)+);/gm)].flatMap(m => m[1].match(/[A-Z]\w*/g)), ...[...js[i].matchAll(/export \{([^}]*)\}/g)].flatMap(m => m[1].split(',').map(x => x.trim().split(' as ').at(-1)))])]));
+// app.js hands on all its parts.
+for (const f of all(js[names.indexOf('app.js')], /export \* from '\.\/([\w.]+)'/g)) out[f].forEach(x => out['app.js'].add(x));
+names.forEach((f, i) => { for (const [, l, from] of js[i].matchAll(/import \{([^}]*)\} from '\.\/([\w.]+)'/g)) for (const x of l.split(',').map(x => x.trim().split(' as ')[0]).filter(Boolean)) assert(out[from]?.has(x), `${f} imports ${x}, which ${from} does not export`); });
+console.log('ok', arms.size, 'commands,', told.size, 'events,', names.length, 'files');
