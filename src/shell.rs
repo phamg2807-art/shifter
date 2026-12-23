@@ -15,12 +15,14 @@ static FILES: &[(&str, &str, &[u8])] = {
         ("", "text/html; charset=utf-8", include_bytes!("../ui/index.html")),
         ("app.css", "text/css; charset=utf-8", include_bytes!("../ui/app.css")),
         ("motion.css", "text/css; charset=utf-8", include_bytes!("../ui/motion.css")),
+        ("home.css", "text/css; charset=utf-8", include_bytes!("../ui/home.css")),
         ("library.css", "text/css; charset=utf-8", include_bytes!("../ui/library.css")),
         $(($name, "text/javascript; charset=utf-8", include_bytes!(concat!("../ui/", $name))),)*
-        font!("text"), font!("text-vi"), font!("art"), font!("art-vi"),
+        font!("text"), font!("text-vi"), cloud!("far"), cloud!("mid"), cloud!("near"),
     ] } }
+    macro_rules! cloud { ($name:literal) => { (concat!("sky/", $name), "image/webp", include_bytes!(concat!("../ui/sky/", $name, ".webp"))) } }
     macro_rules! font { ($name:literal) => { (concat!("font/", $name), "font/woff2", include_bytes!(concat!("../ui/font/", $name, ".woff2"))) } }
-    ui!("app.js", "bar.js", "base.js", "board.js", "chat.js", "crop.js", "dev.js", "dock.js", "down.js", "events.js", "ext.js", "extra.js", "float.js", "flow.js", "hands.js", "hello.js", "history.js", "home.js", "hull.js", "icons.js", "keys.js", "lab.js", "library.js", "many.js", "marks.js", "move.js", "omni.js", "pages.js", "peek.js", "player.js", "quick.js", "read.js", "renew.js", "settings.js", "side.js", "skin.js", "sky.js", "state.js", "study.js", "tabs.js", "talk.js", "tools.js", "tree.js", "vi.js", "weather.js", "words.js")
+    ui!("app.js", "bar.js", "base.js", "board.js", "chat.js", "crop.js", "dev.js", "dock.js", "down.js", "events.js", "ext.js", "extra.js", "float.js", "flow.js", "hands.js", "hello.js", "history.js", "home.js", "hue.js", "hull.js", "icons.js", "keys.js", "lab.js", "library.js", "many.js", "marks.js", "move.js", "omni.js", "pages.js", "peek.js", "player.js", "quick.js", "read.js", "renew.js", "settings.js", "side.js", "skin.js", "sky.js", "songs.js", "state.js", "studio.js", "study.js", "tabs.js", "talk.js", "tools.js", "tree.js", "vi.js", "weather.js", "widgets.js", "words.js")
 };
 
 /// The page the interface starts from: its language, the ground it stands on, and the welcome of a new run. All of it is
@@ -43,12 +45,17 @@ fn asset(a: &App, path: &str) -> Option<(Cow<'static, [u8]>, &'static str)> {
         return Some((std::fs::read(a.home.join("wall")).ok()?.into(), "image/jpeg"));
     }
     if let Some(h) = path.strip_prefix("icon/") {
-        return Some((extra::ICONS.with_borrow(|i| i.get(h).cloned()).or_else(|| a.db.icon(h))?.into(), "image/png"));
+        let b = extra::ICONS.with_borrow(|i| i.get(h).cloned()).or_else(|| a.db.icon(h))?;
+        let kind = extra::picture(&b).unwrap_or("image/png");
+        return Some((b.into(), kind));
     }
     // Only pictures the host itself listed can be shown, by number.
     let p = a.pics.borrow().get(path.strip_prefix("pic/")?.parse::<usize>().ok()?)?.clone();
     Some((std::fs::read(&p).ok()?.into(), extra::mime(&p)?))
 }
+
+/// Under the data folder: what the user brought for the home page.
+pub const MEDIA: &str = "media";
 
 pub fn interface(a: &'static App, v: Rc<View>, url: String) -> Result<()> {
     unsafe {
@@ -61,6 +68,10 @@ pub fn interface(a: &'static App, v: Rc<View>, url: String) -> Result<()> {
         s.SetIsZoomControlEnabled(false)?;
         s.cast::<ICoreWebView2Settings3>()?.SetAreBrowserAcceleratorKeysEnabled(false)?;
         s.cast::<ICoreWebView2Settings9>()?.SetIsNonClientRegionSupportEnabled(true)?;
+        // The user's own pictures, films and songs. The engine reads them itself, piece by piece, so a long 4K film costs no memory here.
+        let media = a.home.join(MEDIA);
+        let _ = std::fs::create_dir_all(&media);
+        v.wv.cast::<ICoreWebView2_3>()?.SetVirtualHostNameToFolderMapping(w!("media.ship.local"), &HSTRING::from(media.as_path()), COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_DENY_CORS)?;
         v.wv.AddWebResourceRequestedFilter(w!("https://ship.local/*"), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL)?;
         v.wv.add_WebResourceRequested(&WebResourceRequestedEventHandler::create(Box::new(move |_, args| {
             let args = args.ok_or(E_POINTER)?;
@@ -70,7 +81,7 @@ pub fn interface(a: &'static App, v: Rc<View>, url: String) -> Result<()> {
             let res = match asset(a, path) {
                 Some((b, mime)) => {
                     // The interface commands this computer: nothing written by a page or a model may ever run in it.
-                    let only = if path.is_empty() { "\r\nContent-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: http: data: blob:; media-src 'self' blob: data:; connect-src 'self' data:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'" } else { "" };
+                    let only = if path.is_empty() { "\r\nContent-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: http: data: blob:; media-src 'self' https://media.ship.local blob: data:; connect-src 'self' data:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'" } else { "" };
                     let head = format!("Content-Type: {mime}{only}\r\nCache-Control: {}", if path.starts_with("icon/") && extra::ICONS.with_borrow(|i| i.is_empty()) { "max-age=600" } else if path.starts_with("pic/") { "no-store" } else { "no-cache" });
                     env.CreateWebResourceResponse(stream(&b).as_ref(), 200, w!("OK"), &HSTRING::from(head))?
                 }
@@ -139,9 +150,9 @@ pub fn resized(a: &App) {
         let _ = ui.base.cast::<ICoreWebView2Controller3>().and_then(|c| c.SetRasterizationScale(s));
         ui.rect.set(r);
         let _ = ui.base.SetBounds(r);
-        if let Some(p) = a.full.borrow().as_ref().and_then(|id| a.panes.borrow().get(id).cloned()) {
+        if let Some((id, p)) = a.full.borrow().as_ref().and_then(|id| Some((id.clone(), a.panes.borrow().get(id)?.clone()))) {
             let _ = round(&p, 0.0);
-            let _ = place(a, &p, r, false);
+            let _ = place(a, &id, &p, r, 0);
         }
     }
 }
@@ -182,6 +193,10 @@ pub fn events(a: &'static App, v: &Rc<View>) -> Result<()> {
             let down = |k: VIRTUAL_KEY| GetKeyState(k.0 as i32) < 0;
             if let Some(k) = combo(vk as u16, down(VK_CONTROL), down(VK_SHIFT), down(VK_MENU)).filter(|k| known(k) || a.keys.borrow().contains(k)) {
                 args.SetHandled(true)?;
+                // A key held down counts once, except where going on and on is the point.
+                let mut now = COREWEBVIEW2_PHYSICAL_KEY_STATUS::default();
+                args.PhysicalKeyStatus(&mut now)?;
+                if now.WasKeyDown.as_bool() && !matches!(k.as_str(), "ctrl+tab" | "ctrl+shift+tab" | "f3") { return Ok(()); }
                 // During an exam a slip of the hand must not reload, close or change the page.
                 if !a.exam.get() || k == "ctrl+shift+e" {
                     emit(json!({"t": "key", "k": k}));

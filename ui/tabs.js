@@ -5,7 +5,7 @@ import { S, closed, set, cur, curPane, paneOf, live, ENGINES, has, win } from '.
 import { toast } from './float.js';
 import { render } from './pages.js';
 import { PRIV, leavePrivate } from './extra.js';
-import { dropCard } from './quick.js';
+import { dropCard, snapSoon } from './quick.js';
 import { dock, closeDock } from './dock.js';
 import { peek, endPeek } from './peek.js';
 import { inLibrary } from './library.js';
@@ -48,6 +48,23 @@ export function openPage(name) {
   if (curPane()?.url === 'ship:start' && cur().panes.length === 1) return go(curPane(), url);
   openTab(url);
 }
+let came = null; // how the page in front was reached by its shortcut: { t, from, url, old }
+/** The shortcut of a page: opens it, and pressed again on it goes back to what was there. */
+export function flipPage(name) {
+  const p = curPane(), c = cur();
+  if (p?.url !== `ship:${name}`) {
+    const url = p?.url, had = new Set(S.tabs);
+    openPage(name);
+    came = { t: cur(), from: c, url, old: had.has(cur()) };
+    return;
+  }
+  const k = came?.t === c ? came : null, back = k && k.from !== c && S.tabs.includes(k.from) ? k.from : null;
+  came = null;
+  if (k?.from === c && !isWeb(k.url)) return go(p, k.url);
+  if (back && k.old) return activate(back);
+  if (back) c.from = back.id;
+  closePane(c, p);
+}
 export let dir = 1;
 export function activate(t) {
   dropCard();
@@ -57,6 +74,7 @@ export function activate(t) {
   S.active[t.ws] = t.id;
   render();
   focusPage();
+  t.panes.forEach(snapSoon);
 }
 export function closeTab(t) {
   const list = S.tabs.filter(x => x.ws === t.ws && !x.pin), i = list.indexOf(t);
@@ -129,7 +147,7 @@ export function toUrl(q) {
 }
 export function goSpace(w) { if (w.id === S.cur) return; dir = S.ws.indexOf(w) > S.ws.findIndex(x => x.id === S.cur) ? 1 : -1; S.cur = w.id; render(); focusPage(); }
 export const splitNew = () => { if (cur().panes.length >= 4) return toast(tr('A tab holds up to 4 panes')); openTab('ship:start', { beside: true }); focusPage(); };
-export const labBeside = () => { if (!has('lab')) return openPage('exts'); const t = cur(), i = t.panes.findIndex(p => p.url === 'ship:lab'); if (i >= 0) return closePane(t, t.panes[i]); if (t.panes.length < 4) openTab('ship:lab', { beside: true }); };
+export const labBeside = () => { if (!has('lab')) return flipPage('exts'); const t = cur(), i = t.panes.findIndex(p => p.url === 'ship:lab'); if (i >= 0) return closePane(t, t.panes[i]); if (t.panes.length < 4) openTab('ship:lab', { beside: true }); };
 /** Opens the developer tools next to the page being looked at. */
 export function devBeside() {
   if (!has('dev')) return act('dev');

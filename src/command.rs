@@ -5,6 +5,7 @@ use crate::{
     prefs::{self, profile},
     renew,
     sum,
+    shell::MEDIA,
     system::{self, NO_WINDOW},
     web::{every, flag, light, load_filters, read, Pane},
     App,
@@ -92,7 +93,7 @@ unsafe fn ready(q: &Ask, url: &str) {
     q.reply(json!({
         "kv": kv, "url": if first { url } else { "" }, "blocked": a.blocked.get(), "trusted": *a.trusted.borrow(), "filters": a.engine.borrow().is_some(),
         "sources": browsers::sources().iter().map(|s| json!({"id": s.id, "name": s.name, "fox": s.fox})).collect::<Vec<_>>(), "wall": a.home.join("wall").exists(), "home": a.home, "win": a.who.win, "who": many::name(a), "shut": shut,
-        "died": if first { a.died.0 } else { 0 }, "told": a.died.1.as_ref().filter(|_| first), "hidden": a.hidden.get(), "autorun": system::autorun(None), "light": light(a), "weak": lab::machine(),
+        "version": env!("CARGO_PKG_VERSION"), "died": if first { a.died.0 } else { 0 }, "told": a.died.1.as_ref().filter(|_| first), "hidden": a.hidden.get(), "autorun": system::autorun(None), "light": light(a), "weak": lab::machine(),
         "dark": system::os_dark(), "max": IsZoomed(a.hwnd).as_bool(),
     }));
 }
@@ -295,6 +296,20 @@ unsafe fn stored(q: &Ask, c: &str) -> bool {
                 Some(p) => std::fs::copy(p, to).map(|_| json!(true)).map_err(|e| e.to_string()),
                 None => Ok(Value::Null),
             });
+        }
+        // Pictures, videos and songs for the home page are copied, so they stay when the original moves away.
+        "media" => {
+            let song = m["song"] == true;
+            let kinds = if song { [(tr("Music", "Nhạc"), "*.mp3;*.m4a;*.aac;*.flac;*.wav;*.ogg;*.opus")] } else { [(tr("Pictures and videos", "Ảnh và video"), "*.jpg;*.jpeg;*.png;*.webp;*.avif;*.gif;*.mp4;*.webm;*.m4v;*.mov;*.mkv")] };
+            let (l, to) = (system::pick(a, false, song, &kinds), a.home.join(MEDIA));
+            outcome(r, move || l.iter().enumerate().map(|(i, p)| extra::take_in(&to, Path::new(p), i)).collect::<std::result::Result<Vec<_>, String>>().map(|v| json!(v)));
+        }
+        // Copies no look and no song list holds any more.
+        "sweep" => {
+            let keep: Vec<String> = m["keep"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(String::from)).collect();
+            for f in std::fs::read_dir(a.home.join(MEDIA)).into_iter().flatten().flatten() {
+                if !keep.iter().any(|k| f.file_name() == k.as_str()) { let _ = std::fs::remove_file(f.path()); }
+            }
         }
         "folder" => {
             let d = system::pick(a, true, false, &[]).pop();

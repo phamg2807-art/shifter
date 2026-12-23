@@ -3,7 +3,7 @@ import { tr } from './words.js';
 import { icon } from './icons.js';
 import { post, hostOf, h, uid, $, listen } from './base.js';
 import { info, timers, set, store, held, cur, curPane, has, live, save, intro, S, findPane, paneOf, title, secret, win } from './state.js';
-import { newTab, closePane, act, openPage, step, reopen, labBeside, splitNew, devBeside, toggleFull, focusPage, activate, goSpace, openTab, takeTabs, kill } from './tabs.js';
+import { newTab, closePane, act, openPage, flipPage, step, reopen, labBeside, splitNew, devBeside, toggleFull, focusPage, activate, goSpace, openTab, takeTabs, kill } from './tabs.js';
 import { drawHull, over, layout, forgetTab, tongue, drag } from './hull.js';
 import { iconRev, tones, skin } from './skin.js';
 import { mute, drawSide } from './side.js';
@@ -38,8 +38,8 @@ function sync(k, v) {
 }
 const KEYS = {
   'ctrl+t': newTab, 'ctrl+n': () => newWindow(), 'ctrl+f': find, f3: findNext, f9: () => read(), 'ctrl+shift+o': overview, 'ctrl+shift+c': copyUrl, 'ctrl+w': () => closePane(cur(), curPane()), 'ctrl+l': () => omni(), 'alt+d': () => omni(), 'ctrl+e': () => omni('', true), f2: () => omni('', true), 'ctrl+r': () => act('reload'), f5: () => act('reload'), 'ctrl+shift+r': () => act('hard'),
-  'ctrl+d': () => toggleMark(), 'ctrl+h': () => openPage('history'), 'ctrl+j': () => openPage('downloads'), 'ctrl+b': toggleRail, 'ctrl+tab': () => step(1), 'ctrl+shift+tab': () => step(-1), 'ctrl+shift+t': reopen, 'ctrl+shift+a': labBeside, 'ctrl+shift+b': toggleDock, 'ctrl+shift+n': () => goPrivate(), 'ctrl+shift+s': () => capture(), 'ctrl+shift+e': () => has('study') ? examPanel() : openPage('exts'), 'ctrl+/': keySheet, 'ctrl+shift+m': () => live.has(curPane().id) && mute(curPane()),
-  'ctrl+\\': splitNew, 'ctrl+shift+i': () => devBeside(), 'ctrl+shift+\\': () => { const t = cur(); if (t.panes.length === 2) { t.rows = !t.rows; render(); } }, 'ctrl+,': () => openPage('settings'), 'alt+left': () => act('back'), 'alt+right': () => act('fwd'), f11: toggleFull, f6: () => { const t = cur(); t.focus = (t.focus + 1) % t.panes.length; render(); focusPage(); },
+  'ctrl+d': () => toggleMark(), 'ctrl+h': () => flipPage('history'), 'ctrl+j': () => flipPage('downloads'), 'ctrl+b': toggleRail, 'ctrl+tab': () => step(1), 'ctrl+shift+tab': () => step(-1), 'ctrl+shift+t': reopen, 'ctrl+shift+a': labBeside, 'ctrl+shift+b': toggleDock, 'ctrl+shift+n': () => goPrivate(), 'ctrl+shift+s': () => capture(), 'ctrl+shift+e': () => has('study') ? examPanel() : flipPage('exts'), 'ctrl+/': keySheet, 'ctrl+shift+m': () => live.has(curPane().id) && mute(curPane()),
+  'ctrl+\\': splitNew, 'ctrl+shift+i': () => devBeside(), 'ctrl+shift+\\': () => { const t = cur(); if (t.panes.length === 2) { t.rows = !t.rows; render(); } }, 'ctrl+,': () => flipPage('settings'), 'alt+left': () => act('back'), 'alt+right': () => act('fwd'), f11: toggleFull, f6: () => { const t = cur(); t.focus = (t.focus + 1) % t.panes.length; render(); focusPage(); },
 };
 const EV = {
   // The page exists now; the layout sent earlier missed it, and so did an address given meanwhile.
@@ -64,11 +64,20 @@ export const paneDone = (id, ms) => new Promise((ok, no) => {
   const t = setTimeout(() => { paneWaits.delete(id); no(tr('The page took too long to load')); }, ms);
   paneWaits.set(id, good => { clearTimeout(t); paneWaits.delete(id); good ? ok() : no(tr("Couldn't open the page")); });
 });
-let paint = 0;
+let paint = 0, opener = null;
+/** Runs a shortcut. One whose panel is still open only closes it, so holding or tapping it never opens it over and over. */
+function press(k) {
+  const up = $('#layer').children[1], same = up && opener?.k === k && (!opener.e || opener.e === up);
+  if (k !== 'ctrl+tab' && k !== 'ctrl+shift+tab') closeLayer();
+  opener = null;
+  if (same) return focusPage();
+  if (!moved(k)) KEYS[k] ? KEYS[k]() : devKey(k);
+  opener = { k, e: $('#layer').children[1] };
+}
 /** What the host says that is not about one open page. */
 const HOST = {
   peek: m => openPeek(m.url), stroke: m => stroke(m.d, m.end),
-  key: m => { if (recording(m.k)) return; if (m.k === 'esc' && drag.on) return void dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); if (m.k === 'esc') return void (peek ? endPeek() : 0); if (intro()) return void document.dispatchEvent(new CustomEvent('playkey', { detail: m.k })); if (/^(ctrl|alt)\+\d$/.test(m.k)) { const n = +m.k.at(-1), l = m.k[0] === 'c' ? S.tabs.filter(t => t.ws === S.cur) : S.ws, x = l[n === 9 ? l.length - 1 : n - 1]; if (x) m.k[0] === 'c' ? activate(x) : goSpace(x); } else { if (m.k !== 'ctrl+tab') closeLayer(); if (!moved(m.k)) KEYS[m.k] ? KEYS[m.k]() : devKey(m.k); } },
+  key: m => { if (recording(m.k)) return; if (m.k === 'esc' && drag.on) return void dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); if (m.k === 'esc') return void (peek ? endPeek() : 0); if (intro()) return void document.dispatchEvent(new CustomEvent('playkey', { detail: m.k })); if (/^(ctrl|alt)\+\d$/.test(m.k)) { const n = +m.k.at(-1), l = m.k[0] === 'c' ? S.tabs.filter(t => t.ws === S.cur) : S.ws, x = l[n === 9 ? l.length - 1 : n - 1]; if (x) m.k[0] === 'c' ? activate(x) : goSpace(x); } else press(m.k); },
   ctx: m => pageMenu(m), pick: m => choose(m).catch(() => toast(tr("Couldn't open the file picker"))),
   nohttps: m => toast(tr('{0} has no encrypted connection', hostOf(m.url)), tr('Open anyway'), () => post('plain', { id: m.id, url: m.url.replace(/^https:/, 'http:') })),
   focus: m => { const [t, p] = findPane(m.id); if (t && t === cur() && paneOf(t) !== p) { t.focus = t.panes.indexOf(p); drawSide(); drawBar(); drawPages(); drawHull(); over(); } },

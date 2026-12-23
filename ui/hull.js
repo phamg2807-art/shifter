@@ -1,7 +1,7 @@
 // Geometry: the white sheet, the holes pages show through, and where everything sits.
 import { tr } from './words.js';
 import { $, ask, clamp, isWeb, post, uid } from './base.js';
-import { mode, space, S, set, lite, exam, cur, intro, win, live, atHome } from './state.js';
+import { mode, space, S, set, pace, exam, cur, intro, win, live, atHome } from './state.js';
 import { dir } from './tabs.js';
 import { skin } from './skin.js';
 import { docked, dockWide, dock, dockRect, drawDock } from './dock.js';
@@ -28,14 +28,13 @@ export const geo = { barL: 150, barR: 250, side: 236, lift: 0, ty: 0, th: 0, ton
 /** Same curve and time as the host's page animation, so holes and pages move together. */
 const bez = (x1, y1, x2, y2) => x => { let t = x; for (let i = 0; i < 6; i++) { const u = 1 - t, X = 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t - x; t -= X / Math.max(1e-4, 3 * u * u * x1 + 6 * u * t * (x2 - x1) + 3 * t * t * (1 - x2)); } const u = 1 - t; return 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t; };
 const glide = bez(.2, .85, .2, 1);
-const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const tweens = new Map();
 let raf = 0;
 function tween(o, k, to, ms = 320) {
-  if (set.motion === 'calm' || lite()) ms = Math.min(ms, 170);
+  ms = pace(ms);
   const id = tweens.get(o)?.[k];
   if (id?.to === to || (!id && o[k] === to)) return;
-  if (!ms || calm.matches || set.motion === 'off') { if (tweens.has(o)) delete tweens.get(o)[k]; o[k] = to; raf ||= requestAnimationFrame(frame); return; }
+  if (!ms) { if (tweens.has(o)) delete tweens.get(o)[k]; o[k] = to; raf ||= requestAnimationFrame(frame); return; }
   if (!tweens.has(o)) tweens.set(o, {});
   tweens.get(o)[k] = { from: o[k], to, t: performance.now(), ms };
   raf ||= requestAnimationFrame(frame);
@@ -101,8 +100,9 @@ export function drawHull() {
   let cut = '';
   for (const [id, r] of holes) if (r.web && r.w > 30 && r.h > 30) cut += rr(r.x, r.y, r.w, r.h, r.r);
   $('#hull .sheet').setAttribute('d', mirrored ? '' : line + cut);
-  for (const s of ['.s1', '.s2']) $('#shade ' + s).setAttribute('d', line);
-  $('#side').style.width = `${sideKind() === 'hide' ? S.side : geo.side}px`;
+  for (const s of $('#shade').children) s.setAttribute('d', line);
+  // What is inside keeps the width it will have at rest; only the edge moves over it.
+  $('#side').style.width = `${sideKind() === 'hide' ? S.side : geo.side}px`; $('#side').style.setProperty('--w', `${sideKind() === 'rail' ? RAIL : S.side}px`);
   $('#bar').style.left = `${geo.side}px`;
   for (const e of document.querySelectorAll('.pg')) {
     const r = holes.get(e.dataset.id);
@@ -179,7 +179,7 @@ export function layout(anim = true) {
   tween(geo, 'side', sideW(), ms);
   tween(geo, 'lift', atHome() ? 1 : 0, ms);
   tongue(ms);
-  post('layout', { front: peek?.panes[0].id, panes: out, anim: anim && same, dir: same ? 0 : dir });
+  post('layout', { front: peek?.panes[0].id, panes: out, ms: anim && same ? pace(320) : 0, come: pace(220), dir: same ? 0 : dir });
   raf ||= requestAnimationFrame(frame);
   requestAnimationFrame(over);
 }

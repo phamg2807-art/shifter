@@ -1,6 +1,6 @@
 // Small helpers around the open tabs: page pictures, tab cards, the overview, find in page.
 import { tr } from './words.js';
-import { intro, $, h, ask, post, S, live, cur, curPane, paneOf, title, hostOf, isWeb, paneRect, fav, icon, ib, float, closeLayer, over, activate, closeTab, plain, accent, set, secret, findPane } from './app.js';
+import { intro, $, h, ask, post, S, live, cur, curPane, paneOf, title, hostOf, isWeb, paneRect, fav, icon, ib, float, closeLayer, over, activate, closeTab, plain, accent, set, secret, findPane, focusPage } from './app.js';
 import { PRIV } from './extra.js';
 
 // ---------------------------------------------------------------- pictures of pages, kept in memory only
@@ -61,14 +61,13 @@ export function tabCard(t, e) {
 export const dropCard = () => { clearTimeout(cardT); if (card) { card.remove(); card = null; over(); } };
 
 // ---------------------------------------------------------------- every open tab on one sheet
-export async function overview() {
+export function overview() {
   if ($('.sheet-all')) return closeLayer();
   dropCard();
-  await snapNow();
   const input = h('input', { placeholder: tr('Search open tabs'), 'aria-label': tr('Search tabs'), spellcheck: false });
   const body = h('div', { class: 'all' }), count = h('span', { class: 'num' });
-  const e = h('div', { class: 'glass sheet-all', role: 'dialog', 'aria-label': tr('Tab overview') },
-    h('div', { class: 'allbar' }, h('label', { class: 'find' }, icon('search'), input), count, ib('x', tr('Close (Esc)'), closeLayer)), body);
+  const e = h('div', { class: 'sheet-all', role: 'dialog', 'aria-label': tr('Tab overview') },
+    h('div', { class: 'allbar' }, ib('back', tr('Back to the page (Esc)'), () => { closeLayer(); focusPage(); }), count, h('label', { class: 'find' }, icon('search'), input)), body);
   let at = cur()?.id;
   const cards = () => [...body.querySelectorAll('.tcard')];
   const mark = () => cards().forEach(c => { const on = c.dataset.id === at; c.setAttribute('aria-selected', on); if (on) c.scrollIntoView({ block: 'nearest' }); });
@@ -77,7 +76,7 @@ export async function overview() {
     const words = plain(input.value.trim()).split(/\s+/), hit = t => words.every(w => plain(t.panes.map(p => `${title(p)} ${p.url}`).join(' ')).includes(w));
     const found = S.tabs.filter(t => (t.ws !== PRIV || secret()) && hit(t)), ws = S.ws.filter(w => w.id !== PRIV || secret()).sort((a, b) => (b.id === S.cur) - (a.id === S.cur));
     if (!found.some(t => t.id === at)) at = found[0]?.id;
-    count.textContent = `${found.length} tab`;
+    count.textContent = tr('{0} {0|tab|tabs}', found.length);
     body.replaceChildren(...ws.map(w => {
       const l = found.filter(t => t.ws === w.id);
       return l.length ? h('section', { style: `--c:${accent(w.tint)}` }, h('h2', {}, icon(w.icon), w.name), h('div', { class: 'allgrid' }, l.map(t => {
@@ -108,7 +107,11 @@ export async function overview() {
   };
   draw();
   float(e, null);
+  input.focus({ preventScroll: true });
   mark();
+  // The open page has its newest picture a moment later.
+  const t = cur();
+  snapNow().then(() => body.querySelector(`[data-id="${t?.id}"] .pics`)?.replaceChildren(...t.panes.map(picture)));
 }
 
 // ---------------------------------------------------------------- find in page
@@ -121,6 +124,7 @@ export function closeFind() {
 export function find() {
   const p = curPane();
   if (!isWeb(p.url)) return $(`.pg[data-id="${p.id}"] input`)?.focus();
+  if (seek?.id === p.id && document.activeElement === seek.input && document.hasFocus()) { closeFind(); return post('act', { id: p.id, a: 'focus' }); }
   if (seek?.id === p.id) { post('win', { a: 'ui' }); seek.input.focus(); return seek.input.select(); }
   closeFind();
   const input = h('input', { placeholder: tr('Find in page'), 'aria-label': tr('Find in page'), spellcheck: false, value: find.last ?? '' }), n = h('span', { class: 'num soft' });

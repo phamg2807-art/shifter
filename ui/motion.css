@@ -37,7 +37,7 @@ svg.i *{transform-box:view-box;transform-origin:50% 50%;transition:translate .38
 .i-open .b{transform-origin:8.8px 10.5px}.i-open.hop .b{rotate:-18deg}.i-db.hop .a{translate:0 -1.8px}.i-user.hop .a{translate:0 -1.2px}.i-user.hop .b{scale:1.08 1}
 
 /* things that happen once */
-.i-home.hop .a{animation:there .42s var(--glide);--y:-1.6px}.i-home.hop .b{animation:trace .45s var(--glide)}
+
 .i-search.hop .a,.i-search.hop .b{translate:-.8px -.8px;scale:1.06}
 .i-reload.hop .a{animation:spin .75s var(--spring)}.i-reopen.hop .a{animation:spin .75s var(--spring);--r:-1turn}.i-clock.hop .b{rotate:30deg}
 .i-sun.hop .b{rotate:45deg}.i-star.hop .a{scale:1.1;transform-origin:12px 12.4px}

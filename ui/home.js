@@ -1,32 +1,35 @@
-// The home page. Each workspace mode has its own: a quiet search over the clouds, an AI board, or what to watch.
-import { tr, LOCALE } from './words.js';
-import { sky, moodNow } from './sky.js';
-import { mode as modeNow, $, h, empty, ask, save, set, info, S, cur, paneOf, isWeb, hostOf, fav, icon, ib, go, openTab, omni, menu, float, form, toast, redraw, dark, oled, openPage, lite } from './app.js';
-import { boardView, W } from './board.js';
-import { weather } from './weather.js';
+// The home page. Each workspace mode has its own: the user's own page under the clouds, an AI board, or what to watch.
+import { tr } from './words.js';
+import { sky, moodNow, MOODS } from './sky.js';
+import { mode as modeNow, $, h, empty, ask, save, set, info, S, cur, paneOf, isWeb, hostOf, fav, icon, ib, go, openTab, omni, menu, form, toast, dark, oled, openPage, lite, pace, skin } from './app.js';
+import { boardView } from './board.js';
+import { watch } from './lab.js';
+import { partsOf, known } from './widgets.js';
+import { media, atHomeNow } from './songs.js';
+import { skyFrom, pale, isHex } from './hue.js';
+import { studio, pickMedia } from './studio.js';
 
-const DEFAULTS = { clock: true, tray: true, back: 'day', parts: ['weather', 'tasks', 'recent', 'notes'] };
-/** What the pane at the foot of the home page can hold: a name, what draws it, and a button beside the name. */
-const PARTS = {
-  weather: [tr('Weather'), (e, p) => weather(e, p), () => weather.side()],
-  tasks: [tr('Tasks'), (e, p) => W.tasks[2](e, p, 3)],
-  recent: [tr('Pick up where you left off'), recent, () => h('button', { onclick: () => openPage('history') }, tr('History'))],
-  notes: [tr('Notes'), (e, p) => W.notes[2](e, p, 4), () => W.notes[3]()],
-};
-export const homeSet = () => ({ ...DEFAULTS, ...set.home });
-export const BACKS = [['day', tr('Follow theme')], ['dawn', tr('Sunrise')], ['dusk', tr('Sunset')], ['night', tr('Night')], ['auto', tr('Follow the clock')], ['plain', tr('Plain')], ['photo', tr('My picture')]];
-export async function setBack(k) {
-  if (k === 'photo') { const got = await ask('wall').catch(e => (toast(String(e)), null)); if (got) info.wall = Date.now(); else if (!info.wall) return false; }
-  set.home = { ...homeSet(), back: k };
-  save('settings');
+export const COLS = { left: ['tray', 'recent'], mid: ['clock', 'find'], right: ['weather', 'tasks', 'notes'] };
+const DEFAULTS = { back: 'day', sky: ['#3a6fd8', '#ffd9c2'], dim: 0, letters: 'auto' };
+/** Where each part stands, with whatever an older version or another machine left there put right. */
+export function colsOf(o) {
+  let c = o.cols;
+  if (!c) { const on = o.parts ?? ['weather', 'tasks', 'recent', 'notes']; c = { left: COLS.left.filter(k => k === 'tray' ? o.tray !== false : on.includes(k)), mid: COLS.mid.filter(k => k !== 'clock' || o.clock !== false), right: COLS.right.filter(k => on.includes(k)) }; }
+  const seen = new Set(), out = {};
+  for (const k in COLS) out[k] = (Array.isArray(c[k]) ? c[k] : []).filter(x => known(x) && !seen.has(x) && seen.add(x));
+  if (!seen.has('find')) out.mid.push('find');
+  return out;
+}
+export const homeSet = () => { const o = { ...DEFAULTS, ...set.home }; return { ...o, cols: colsOf(o) }; };
+export const keepHome = o => { set.home = { ...homeSet(), ...o }; save('settings'); };
+export const BACKS = [['day', tr('Follow theme')], ['dawn', tr('Sunrise')], ['dusk', tr('Sunset')], ['night', tr('Night')], ['auto', tr('Follow the clock')], ['own', tr('My colours')], ['photo', tr('My picture or video')], ['plain', tr('Plain')]];
+export async function setBack(k, fresh) {
+  const o = homeSet();
+  if (k === 'photo' && (fresh || !o.wall && !info.wall)) { const wall = await pickMedia(); if (!wall) return false; o.wall = wall; }
+  keepHome({ back: k, wall: o.wall });
+  refresh();
   return true;
 }
-
-/** Buttons that put parts on the home page and take them off. */
-export const partPicks = done => h('div', { class: 'homeparts', role: 'group', 'aria-label': tr('Below the shortcuts') }, Object.entries(PARTS).map(([k, [n]]) => h('button', { type: 'button', 'aria-pressed': homeSet().parts.includes(k), onclick: b => {
-  const on = homeSet().parts.includes(k), parts = Object.keys(PARTS).filter(x => x === k ? !on : homeSet().parts.includes(x));
-  b.currentTarget.setAttribute('aria-pressed', !on); set.home = { ...homeSet(), parts }; save('settings'); done?.();
-} }, n)));
 
 // One sky waits for the next home page instead of being painted anew, so coming back to the tab shows it at once.
 let spare = null, last = {};
@@ -50,56 +53,167 @@ function drop() {
 }
 const met = new Set(); // panes whose home page has made its entrance
 
-/** What the sky shows now: a mood, `photo` or `plain`. */
+/** What the sky shows now: a mood, `own` colours, `photo` or `plain`. */
 export function moodOf() {
-  const b = homeSet().back, back = b === 'photo' && !info.wall ? 'day' : b;
+  const o = homeSet(), b = o.back, back = b === 'photo' && !o.wall && !info.wall ? 'day' : b;
+  if (back === 'own') MOODS.own = skyFrom(o.sky.every(isHex) ? o.sky : DEFAULTS.sky);
   return back === 'auto' ? moodNow() : back === 'day' && oled() ? 'plain' : back === 'day' && dark() ? 'night' : back;
 }
+/** Whether letters on the open sky are dark. */
+export const inkOn = (o = homeSet(), mood = moodOf()) => mood === 'plain' ? !dark() : o.letters === 'dark' || o.letters !== 'light' && mood === 'own' && pale(o.sky[0]);
+/** The user's picture or film. A film rests while nobody can see it. */
+export function wallEl() {
+  const w = homeSet().wall;
+  if (!w?.film) return h('img', { class: 'wall', src: w ? media(w.f) : `wall?${info.wall}`, alt: '' });
+  const v = h('video', { class: 'wall', src: media(w.f), muted: true, loop: true, playsInline: true, disablePictureInPicture: true, preload: 'auto' });
+  const still = () => lite() || set.motion === 'off' || info.front === false || document.hidden;
+  const mind = () => { if (!v.isConnected) return; if (still() ? !v.paused : v.paused) still() ? v.pause() : v.play().catch(() => {}); };
+  // The first picture of the film shows even when it never plays.
+  v.onloadeddata = mind; v.onerror = () => toast(tr("This video can't be played here. MP4 (H.264, AV1) and WebM work best."));
+  const id = setInterval(mind, 1000);
+  v.rest = () => { v.pause(); }; v.end = () => { clearInterval(id); v.removeAttribute('src'); v.load(); };
+  return v;
+}
+
+let shown = null; // the home page on screen
+/** Shows a changed look or order on the open home page, without building it again. */
+export const refresh = () => { shown?.ground?.(); shown?.arrange?.(); skin(); };
 
 export function homePage(e, p) {
   const mode = modeNow();
   if (mode === 'lab' || mode === 'study') { e.classList.replace('start', 'desk'); const b = h('div', { class: 'doc' }); e.append(b); e.stop = boardView(b, p); return; }
   if (mode === 'cinema') { e.classList.replace('start', 'cine'); return cinema(e, p); }
-
-  const o = homeSet(), stops = [], mood = moodOf();
-  e.classList.add(mood);
   if (met.has(p.id)) e.classList.add('again'); else met.add(p.id);
-  if (mood === 'photo') e.append(h('img', { class: 'wall', src: `wall?${info.wall}`, alt: '' }));
-  else if (mood !== 'plain') stops.push(heaven(e, mood));
 
-  const deck = h('div', { class: 'deck' }), find = finder(tr('Search or enter an address'));
-  e.append(h('div', { class: 'hold' }, deck, todayPane(o.parts, p, stops)), ib('gear', tr('Customise home'), b => homePanel(b.currentTarget), 'tune'));
-  if (o.clock) {
-    const time = h('div', { class: 'time num' }), date = h('div', { class: 'date' });
-    deck.append(h('div', { class: 'now' }, time, date));
-    const tick = () => { const d = new Date(); time.textContent = d.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }); date.textContent = tr('{0}. It is {1}.', hello(d.getHours()), d.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' })); };
-    tick();
-    const id = setInterval(tick, 5000);
-    stops.push(() => clearInterval(id));
+  let under = null, key = '';
+  const veil = h('div', { class: 'dimmer' });
+  e.append(veil);
+  e.ground = () => {
+    const o = homeSet(), mood = moodOf(), k = JSON.stringify([mood, mood === 'own' && o.sky, mood === 'photo' && (o.wall?.f ?? info.wall), lite(), set.motion]);
+    e.classList.toggle('inky', inkOn(o, mood));
+    veil.style.opacity = mood === 'photo' ? o.dim / 100 : 0;
+    if (k === key) return;
+    key = k;
+    const old = under, box = h('div', { class: 'ground' });
+    for (const c of [...BACKS.map(x => x[0]), 'photo']) e.classList.toggle(c, c === mood);
+    if (mood === 'own') { e.style.setProperty('--sky1', o.sky[0]); e.style.setProperty('--sky2', o.sky[1]); }
+    old?.end();
+    if (mood === 'own') drop(); // the sky put aside has the colours of before
+    if (mood === 'photo') { const w = wallEl(); box.append(w); under = { box, end: () => { w.end?.(); box.remove(); }, rest: () => w.rest?.() }; }
+    else if (mood !== 'plain') { const end = heaven(box, mood); under = { box, end: () => { end(); box.remove(); } }; }
+    else under = null;
+    if (under) e.prepend(box);
+  };
+  e.ground();
+
+  const cols = Object.fromEntries(Object.keys(COLS).map(k => [k, h('div', { class: `lane ${k}` })])), hold = h('div', { class: 'hold' }, Object.values(cols)), els = new Map();
+  let due = 0;
+  // Columns that do not fit step back instead of squeezing the search field.
+  const eye = new ResizeObserver(() => { const w = hold.clientWidth; if (w) { e.classList.toggle('two', w < 860 && w >= 640); e.classList.toggle('one', w < 640); } cancelAnimationFrame(due); due = requestAnimationFrame(() => trim()); });
+  const fill = k => {
+    const x = els.get(k), [, , draw, side] = partsOf()[k], again = () => fill(k);
+    x.stop?.(); x.body.replaceChildren(); x.stop = null; x.body.removeAttribute('title');
+    const stop = draw(x.body, p, again); if (typeof stop === 'function') x.stop = stop;
+    x.side?.replaceChildren(...[side?.(again)].flat().filter(Boolean));
+  };
+  const make = k => {
+    const [name, ic, , , o = {}] = partsOf()[k], body = h('div', { class: 'bodyx' }), side = o.bare ? null : h('span', { class: 'side' });
+    const el = h('section', { class: `wg wg-${k}${o.bare ? ' bare' : ''}`, 'aria-label': name }, o.bare ? null : h('h3', {}, h('span', {}, name), side), body, h('span', { class: 'grip' }, icon(ic), name, o.stay ? null : ib('x', tr('Take off the page'), () => putPart(k, null))));
+    el.k = k; el.addEventListener('pointerdown', v => lift(v, el)); el.addEventListener('keydown', v => nudge(v, k));
+    els.set(k, { el, body, side }); fill(k); eye.observe(el);
+    return el;
+  };
+  /** Puts every part where the choices say, and lets those that move glide there. */
+  e.arrange = () => {
+    const want = homeSet().cols, all = Object.values(want).flat(), was = spots();
+    for (const [k, x] of els) if (!all.includes(k)) { x.stop?.(); eye.unobserve(x.el); x.el.remove(); els.delete(k); }
+    for (const c in cols) { want[c].forEach((k, i) => { const el = els.get(k)?.el ?? make(k); if (cols[c].children[i] !== el) cols[c].insertBefore(el, cols[c].children[i] ?? null); }); cols[c].classList.toggle('none', !want[c].length); }
+    glide(was); trim();
+  };
+  /** A part is never cut in half: those a column has no room for step aside whole, and a line at its foot says so. */
+  const trim = () => {
+    if (e.classList.contains('moving')) return;
+    for (const c in cols) {
+      const lane = cols[c], l = [...lane.children].filter(x => x.k); let note = lane.querySelector('.noroom');
+      l.forEach(x => x.classList.remove('over')); note?.remove();
+      if (!lane.clientWidth) continue;
+      const css = getComputedStyle(lane), gap = parseFloat(css.rowGap), room = parseFloat(css.maxHeight) - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom), tall = new Map(l.map(x => [x, x.offsetHeight + gap]));
+      let left = room + gap - l.reduce((n, x) => n + tall.get(x), 0);
+      if (left > -1) continue;
+      left = room - 40;
+      const first = l.filter(x => partsOf()[x.k][4]?.stay), out = [...first, ...l.filter(x => !first.includes(x))].filter(x => { if (first.includes(x) || tall.get(x) <= left) { left -= tall.get(x); return false; } return true; });
+      out.forEach(x => x.classList.add('over'));
+      note = h('button', { class: 'noroom', title: out.map(x => partsOf()[x.k][0]).join(', '), onclick: () => studio(e, 'parts') }, icon('info'), h('span', {}, tr("{0} {0|part doesn't|parts don't} fit. Remove some or move them.", out.length)));
+      lane.append(note);
+    }
+  };
+  e.trim = trim;
+  const spots = () => new Map([...els.values()].map(x => [x.el, x.el.getBoundingClientRect()]));
+  const glide = (was, but) => { if (pace(300)) for (const [el, a] of was) { if (el === but || !el.isConnected || !a.width) continue; const b = el.getBoundingClientRect(), x = a.x - b.x, y = a.y - b.y; if (Math.abs(x) + Math.abs(y) > 1) el.animate([{ transform: `translate(${x}px,${y}px)` }, { transform: 'none' }], { duration: pace(300), easing: 'cubic-bezier(.2,.85,.2,1)' }); } };
+
+  /** Picks a part up: by its name at any time, anywhere on it while the page is being arranged. */
+  function lift(v, el) {
+    const free = e.classList.contains('arranging');
+    if (v.button || v.target.closest('button,a,select') || !free && !v.target.closest('h3')) return;
+    if (free) v.preventDefault();
+    const x0 = v.clientX, y0 = v.clientY, r = el.getBoundingClientRect(), pg = e.getBoundingClientRect();
+    let slot = null;
+    const move = m => {
+      if (!slot) {
+        if (Math.hypot(m.clientX - x0, m.clientY - y0) < 6) return;
+        slot = h('div', { class: 'slot', style: `height:${r.height}px` });
+        e.classList.add('moving'); el.replaceWith(slot); e.append(el); el.classList.add('held');
+        el.style.cssText = `left:${r.x - pg.x}px;top:${r.y - pg.y}px;width:${r.width}px`;
+      }
+      el.style.translate = `${m.clientX - x0}px ${m.clientY - y0}px`;
+      const to = Object.values(cols).find(c => { const b = c.getBoundingClientRect(); return b.width && m.clientX >= b.x - 12 && m.clientX <= b.right + 12; });
+      if (!to) return;
+      const mid = m.clientY - y0 + r.y + r.height / 2, next = [...to.children].find(c => { if (c === slot) return false; const b = c.getBoundingClientRect(); return mid < b.y + b.height / 2; }) ?? null;
+      if (slot.parentNode === to && (slot.nextSibling === next || next === slot)) return;
+      const was = spots(); to.insertBefore(slot, next); glide(was, el);
+    };
+    const drop = () => {
+      removeEventListener('pointermove', move); removeEventListener('pointerup', drop); removeEventListener('pointercancel', drop);
+      if (!slot) return;
+      const a = el.getBoundingClientRect(); el.classList.remove('held'); el.style.cssText = ''; e.classList.remove('moving');
+      slot.replaceWith(el);
+      const b = el.getBoundingClientRect();
+      if (pace(240)) el.animate([{ transform: `translate(${a.x - b.x}px,${a.y - b.y}px)`, zIndex: 3 }, { transform: 'none', zIndex: 3 }], { duration: pace(240), easing: 'cubic-bezier(.2,.85,.2,1)' });
+      keepHome({ cols: Object.fromEntries(Object.entries(cols).map(([k, c]) => [k, [...c.children].map(x => x.k).filter(Boolean)])) });
+      e.arrange();
+    };
+    addEventListener('pointermove', move); addEventListener('pointerup', drop); addEventListener('pointercancel', drop);
   }
-  deck.append(find);
-  if (o.tray) { const tray = h('div', { class: 'tray' }); deck.append(tray); places(tray, p); }
-  e.stop = () => stops.forEach(f => f());
+  /** The same with the arrow keys. */
+  function nudge(v, k) {
+    const d = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[v.key];
+    if (!d || !e.classList.contains('arranging') || v.target !== els.get(k)?.el) return;
+    v.preventDefault();
+    const c = homeSet().cols, names = Object.keys(c), from = names.find(n => c[n].includes(k)), to = names[names.indexOf(from) + d[0]];
+    if (!to) return;
+    const i = c[from].indexOf(k); c[from].splice(i, 1); c[to].splice(Math.max(0, d[0] ? Math.min(i, c[to].length) : i + d[1]), 0, k);
+    keepHome({ cols: c }); e.arrange(); els.get(k).el.focus();
+  }
+  eye.observe(hold);
+  e.append(hold, h('button', { class: 'tune', 'aria-label': tr('Personalize'), onclick: () => studio(e) }, icon('brush'), h('span', {}, tr('Personalize'))));
+  e.arrange();
+  const un = watch(t => { for (const k of els.keys()) if (partsOf()[k][4]?.on === t) fill(k); });
+  shown = e; e.keep = true; atHomeNow(true);
+  e.away = () => { if (shown === e) shown = null; under?.rest?.(); atHomeNow(false); };
+  e.again = () => { shown = e; for (const k of ['recent', 'tabs']) if (els.has(k)) fill(k); atHomeNow(true); };
+  e.stop = () => { if (shown === e) { shown = null; atHomeNow(false); } un(); eye.disconnect(); under?.end(); els.forEach(x => x.stop?.()); };
 }
-
-const hello = t => t < 5 ? tr('Good night') : t < 12 ? tr('Good morning') : t < 18 ? tr('Good afternoon') : tr('Good evening');
-function todayPane(parts, p, stops) {
-  const l = parts.filter(k => PARTS[k]);
-  return l.length ? h('div', { class: 'today' }, l.map(k => {
-    const [name, draw, side] = PARTS[k], body = h('div', { class: 'bodyx' }), stop = draw(body, p);
-    if (typeof stop === 'function') stops.push(stop);
-    return h('section', { 'aria-label': name }, h('h3', {}, name, side?.()), body);
-  })) : null;
+/** Puts a part on the page, or takes it off when `to` is null. */
+export function putPart(k, to) {
+  const c = homeSet().cols;
+  for (const n in c) c[n] = c[n].filter(x => x !== k);
+  if (to) c[to].push(k);
+  keepHome({ cols: c }); shown?.arrange?.(); shown?.told?.();
 }
-/** The last pages of different sites that are not open now. */
-async function recent(e, p) {
-  const seen = new Set(S.tabs.flatMap(t => t.panes.map(x => x.url))), sites = new Set();
-  const l = (await ask('hist', { q: '', n: 80 })).filter(r => { const k = hostOf(r.url); return r.title && !seen.has(r.url) && !sites.has(k) && sites.add(k); }).slice(0, 4);
-  e.append(h('div', {}, l.length ? l.map(r => h('button', { class: 'li', title: r.url, onclick: v => v.ctrlKey ? openTab(r.url, { back: true }) : go(p, r.url) }, fav(r.url), h('span', { class: 'm' }, r.title.replace(/^\(\d+\) /, '')))) : h('p', { class: 'soft' }, tr('Pages you visit will be here to return to.'))));
-}
+export const homeNow = () => shown;
 
 /** The home search field. Typing hands over to the address panel, which opens exactly on top of it. */
-function finder(hint) {
+export function finder(hint) {
   const input = h('input', { placeholder: hint, 'aria-label': hint, spellcheck: false, autocomplete: 'off' }), find = h('label', { class: 'find' }, icon('search'), input);
   input.oninput = () => { const t = input.value; if (!t.trim()) return; input.value = ''; omni(t, false, find.getBoundingClientRect()); };
   input.onkeydown = v => { if (v.key === 'ArrowDown') omni('', false, find.getBoundingClientRect()); };
@@ -147,10 +261,9 @@ async function cinema(e, p) {
   shelf.append(...rest.map(r => h('button', { class: 'clip', title: name(r), onclick: open(r) }, h('img', { src: pic(r.v, 'mqdefault'), alt: '', loading: 'lazy' }), h('span', {}, name(r)))));
 }
 
-/** Quick choices for the home page, from its own corner or from a command. */
-export function homePanel(at) {
+/** Opens the home page with everything on it that can be changed. */
+export function homePanel() {
   if (modeNow() !== 'web') { if (cur().panes[0].url !== 'ship:start') openPage('settings'); else toast(tr("Click the space's name to change the kind of home page")); return; }
-  const flip = (k, name) => h('label', { class: 'opt' }, h('div', {}, name), h('input', { type: 'checkbox', class: 'sw', checked: homeSet()[k], onchange: v => { set.home = { ...homeSet(), [k]: v.target.checked }; save('settings'); redraw(); } }));
-  float(h('div', { class: 'glass panel' }, h('h3', {}, tr('Home')), flip('clock', tr('Clock')), flip('tray', tr('Shortcuts#home')), h('div', {}, tr('Below the shortcuts'), partPicks(redraw)),
-    h('div', { class: 'swabs' }, BACKS.map(([k, n]) => h('button', { class: `swab ${k}`, title: n, 'aria-label': n, 'aria-pressed': homeSet().back === k, onclick: async b => { const e = b.currentTarget; if (await setBack(k)) { redraw(); [...e.parentNode.children].forEach(x => x.setAttribute('aria-pressed', x === e)); } } }, h('i'), n)))), at ?? $('#bar .right'));
+  if (!shown) openTab();
+  if (shown) studio(shown);
 }

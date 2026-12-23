@@ -18,6 +18,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
       - run: node tests/wires.test.mjs
+      - run: node tests/home.test.mjs
       - run: node tests/talk.test.mjs
       - run: node tests/tree.test.mjs
       - run: node tests/youtube.test.mjs

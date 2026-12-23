@@ -2,7 +2,7 @@
 import { tr, LOCALE } from './words.js';
 import { icon } from './icons.js';
 import { isWeb, hostOf, $, h, ib, post, uid, ask } from './base.js';
-import { curPane, live, info, atHome, marked, PAGES, title, win, mode, save, cur, has, S, set, dark, oled, allMarks, store } from './state.js';
+import { curPane, live, info, atHome, marked, PAGES, title, win, mode, save, cur, has, S, set, dark, oled, allMarks, store, secret } from './state.js';
 import { act, openPage, splitNew, labBeside, openSet, devBeside } from './tabs.js';
 import { sideKind, geo, setSide, layout } from './hull.js';
 import { fav } from './skin.js';
@@ -22,7 +22,11 @@ export function drawBar() {
   let path = '';
   if (web) try { const u = new URL(p.url); path = decodeURI(u.pathname + u.search).replace(/^\/$/, ''); } catch {}
   document.body.classList.toggle('home', atHome()); tellKeys();
-  const has = marked(p), zoom = Math.round((l.zoom ?? 1) * 100);
+  const has = marked(p), zoom = Math.round((l.zoom ?? 1) * 100), down = dlButton(), old = $('.dlb', bar);
+  // Moving between tabs asks for the bar many times over; it is built again only when it would look different.
+  const sig = JSON.stringify([p.id, p.url, web || title(p), l.load, zoom, has, l.back, l.fwd, win.max, sideKind() === 'hide', special(p), secret(), dark()]);
+  if (bar.sig === sig && !!old === !!down) { if (old && old.outerHTML !== down.outerHTML) old.replaceWith(down); return; }
+  bar.sig = sig;
   const secure = p.url.startsWith('https:') || /^http:\/\/(localhost|127\.)/.test(p.url);
   const addr = h('div', { class: `addr${l.load ? ' busy' : ''}` },
     web ? ib(secure ? 'lock' : 'open', secure ? tr('Secure connection. Click to see details') : tr('Connection not encrypted. Click to see details'), e => sitePanel(e.currentTarget), secure ? '' : 'bad') : h('span', { class: 'ib' }, icon(p.url === 'ship:start' ? 'search' : PAGES[p.url.slice(5)]?.[1] ?? 'search')),
@@ -35,7 +39,7 @@ export function drawBar() {
   bar.replaceChildren(
     h('div', { class: 'left' }, sideKind() === 'hide' ? ib('side', tr('Show the sidebar (Ctrl+B)'), toggleRail) : '', b('back', tr('Back (Alt+Left)'), () => act('back'), !l.back), l.fwd ? b('fwd', tr('Forward (Alt+Right)'), () => act('fwd')) : ''),
     h('div', { class: 'mid' }, addr),
-    h('div', { class: 'right' }, dlButton(), ib('split', tr('Split view (Ctrl+\\)'), e => splitMenu(e.currentTarget)), h('span', { class: 'wcs' }, wc('min', tr('Minimise'), 'min'), wc(win.max ? 'restore' : 'max', win.max ? tr('Restore') : tr('Maximise'), 'max'), wc('x', tr('Close Shifter'), 'close', 'close'))));
+    h('div', { class: 'right' }, down, ib('split', tr('Split view (Ctrl+\\)'), e => splitMenu(e.currentTarget)), h('span', { class: 'wcs' }, wc('min', tr('Minimise'), 'min'), wc(win.max ? 'restore' : 'max', win.max ? tr('Restore') : tr('Maximise'), 'max'), wc('x', tr('Close Shifter'), 'close', 'close'))));
   geo.barL = bar.firstChild.offsetWidth + 8; geo.barR = bar.lastChild.offsetWidth + 2;
 }
 export function toggleRail() { setSide(sideKind() !== 'full' ? 'full' : mode() === 'cinema' ? 'hide' : 'rail'); drawSide(); layout(); save(); }

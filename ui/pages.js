@@ -34,12 +34,20 @@ export function render() {
 }
 
 const pageEls = new Map();
+let kept = null; // the last home page left: { k, e }. Coming back finds it as it was
+const part = e => { e.classList.add('out'); setTimeout(() => { if (e.classList.contains('out')) e.remove(); }, 130); };
+const forgetKept = () => { kept?.e.stop?.(); kept = null; };
 /** Pages of one kind share an element: going from history to bookmarks keeps the head of the library where it is. */
 const kindOf = url => { const n = url.slice(5); return inLibrary(url) || n === 'lab' && !has('lab') || n === 'dev' && !has('dev') ? 'library' : n; };
 export function drawPages() {
   const t = cur(), root = $('#pages'), want = new Map(t.panes.filter(p => !isWeb(p.url)).map(p => [`${p.id}|${kindOf(p.url)}`, p]));
-  for (const [k, e] of pageEls) if (!want.has(k)) { pageEls.delete(k); e.stop?.(); e.classList.add('out'); setTimeout(() => e.remove(), 130); }
+  for (const [k, e] of pageEls) if (!want.has(k)) {
+    pageEls.delete(k); part(e);
+    if (e.keep && S.tabs.some(t => t.panes.some(p => k === `${p.id}|start` && p.url === 'ship:start'))) { forgetKept(); kept = { k, e }; e.away?.(); } else e.stop?.();
+  }
   for (const [k, p] of want) if (!pageEls.has(k)) {
+    if (kept?.k === k) { const { e } = kept; kept = null; e.classList.remove('out'); e.classList.add('back'); pageEls.set(k, e); root.append(e); e.again?.(); continue; }
+    if (k.endsWith('|start')) forgetKept();
     const name = p.url.slice(5), e = h('div', { class: name === 'start' ? 'pg start' : 'pg' });
     e.dataset.id = p.id;
     pageEls.set(k, e);
@@ -89,4 +97,4 @@ function splitter(t, k, x, y, w, z) {
   return e;
 }
 
-export function redraw() { for (const [k, e] of pageEls) { e.stop?.(); e.remove(); pageEls.delete(k); } render(); }
+export function redraw() { forgetKept(); for (const [k, e] of pageEls) { e.stop?.(); e.remove(); pageEls.delete(k); } render(); }

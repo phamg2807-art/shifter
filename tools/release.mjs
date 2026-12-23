@@ -15,4 +15,10 @@ fs.mkdirSync(out, { recursive: true });
 fs.copyFileSync(exe, path.join(out, 'Shifter-Setup.exe'));
 fs.writeFileSync(path.join(out, 'ban-moi.json'), JSON.stringify(n, null, 1));
 fs.writeFileSync(path.join(out, 'ghi-chu.md'), body.trim() + '\n');
+// The website names the version it hands out.
+const MB = Math.round(bytes.length / 1048576);
+for (const f of ['site/index.html', 'site/vi/index.html']) {
+  const file = path.join(root, f), lang = f.includes('vi/') ? 'vi-VN' : 'en-GB', day = new Date();
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/(<b class="ver">)[^<]*/g, `$1${version}`).replace(/(<time datetime=")[^"]*(">)[^<]*/g, `$1${day.toISOString().slice(0, 10)}$2${day.toLocaleDateString(lang, { day: 'numeric', month: 'long', year: 'numeric' })}`).replace(/\b\d+ MB/g, `${MB} MB`));
+}
 console.log('ok', version, (n.size / 1048576).toFixed(1), 'MB', n.sha256);

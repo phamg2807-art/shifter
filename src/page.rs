@@ -25,17 +25,24 @@ pub fn round(p: &Pane, r: f32) -> Result<()> {
     p.shape.SetCornerRadius(Vector2 { X: r, Y: r })
 }
 
-pub fn place(a: &App, p: &Pane, r: RECT, anim: bool) -> Result<()> {
+/// Moves a page to its place, over `ms` milliseconds when it is on screen.
+pub fn place(a: &App, id: &str, p: &Pane, r: RECT, ms: i64) -> Result<()> {
     let old = p.view.rect.replace(r);
     if old == r {
         return Ok(());
     }
     let (at, size) = (Vector3 { X: r.left as f32, Y: r.top as f32, Z: 0.0 }, Vector2 { X: (r.right - r.left) as f32, Y: (r.bottom - r.top) as f32 });
-    unsafe { p.view.base.SetBounds(r)? };
-    if anim && p.shown.get() {
-        a.comp.slide(&p.holder, None, at, 320)?;
-        a.comp.grow(&p.holder, size, 320)
+    if ms > 0 && p.shown.get() {
+        // A page that gets smaller keeps its size until its frame has closed in on it, so no bare strip shows beside it.
+        let (w, h) = (old.right - old.left, old.bottom - old.top);
+        if size.X as i32 >= w && size.Y as i32 >= h { unsafe { p.view.base.SetBounds(r)? }; } else {
+            let id = id.to_string();
+            later(ms as u64, move |app| if let Some(p) = app.panes.borrow().get(&id) { if p.view.rect.get() == r { unsafe { let _ = p.view.base.SetBounds(r); } } });
+        }
+        a.comp.slide(&p.holder, None, at, ms)?;
+        a.comp.grow(&p.holder, size, ms)
     } else {
+        unsafe { p.view.base.SetBounds(r)? };
         p.holder.StopAnimation(h!("Offset"))?;
         p.holder.StopAnimation(h!("Size"))?;
         p.holder.SetOffset(at)?;
@@ -46,8 +53,11 @@ pub fn place(a: &App, p: &Pane, r: RECT, anim: bool) -> Result<()> {
 /// Whether the page is playing sound.
 pub fn loud(p: &Pane) -> bool { p.view.wv.cast::<ICoreWebView2_8>().is_ok_and(|w| flag(|b| unsafe { w.IsDocumentPlayingAudio(b) })) }
 
-/// Shows or hides a page with a short glide; `dir` is the side it comes from.
-fn show(a: &'static App, id: &str, p: &Rc<Pane>, on: bool, dir: f32, covered: bool) -> Result<()> {
+/// How long a page stays drawn after it left the screen. Going back and forth between tabs then finds it whole, not blank.
+const WARM: u64 = 12_000;
+
+/// Shows or hides a page within `ms`; `dir` is the side it comes from.
+fn show(a: &'static App, id: &str, p: &Rc<Pane>, on: bool, dir: f32, covered: bool, ms: i64) -> Result<()> {
     if p.shown.replace(on) == on {
         return Ok(());
     }
@@ -66,18 +76,17 @@ fn show(a: &'static App, id: &str, p: &Rc<Pane>, on: bool, dir: f32, covered: bo
             let kids = a.comp.pages.Children()?;
             kids.Remove(&p.holder)?;
             kids.InsertAtTop(&p.holder)?;
-            a.comp.fade(&p.inner, Some(0.0), 1.0, 200)?;
-            a.comp.slide(&p.inner, Some(Vector3 { X: 0.0, Y: dir * 28.0, Z: 0.0 }), Vector3::default(), 340)?;
+            a.comp.fade(&p.inner, Some(if ms > 0 { 0.0 } else { 1.0 }), 1.0, ms.max(1))?;
+            a.comp.slide(&p.inner, Some(Vector3 { X: 0.0, Y: if ms > 0 { dir * 10.0 } else { 0.0 }, Z: 0.0 }), Vector3::default(), ms.max(1))?;
         } else {
             // Under another page it stays whole until that one has come in: two half-seen pages would let the light glass through.
-            if !covered { a.comp.fade(&p.inner, None, 0.0, 130)?; }
-            let id = id.to_string();
-            later(if covered { 260 } else { 140 }, move |app| {
-                let Some(p) = app.panes.borrow().get(&id).cloned() else { return };
-                if p.epoch.get() != epoch {
-                    return;
-                }
-                let _ = p.holder.SetIsVisible(false);
+            if !covered { a.comp.fade(&p.inner, None, 0.0, (ms / 2).max(1))?; }
+            let (id, gone) = (id.to_string(), if covered { ms + 60 } else { ms / 2 + 10 } as u64);
+            let same = move |app: &App, id: &str| app.panes.borrow().get(id).filter(|p| p.epoch.get() == epoch).cloned();
+            let i = id.clone();
+            later(gone, move |app| if let Some(p) = same(app, &i) { let _ = p.holder.SetIsVisible(false); });
+            later(gone + if light(a) { 0 } else { WARM }, move |app| {
+                let Some(p) = same(app, &id) else { return };
                 let _ = p.view.base.SetIsVisible(false);
                 if !loud(&p) {
                     if let Ok(m) = p.view.wv.cast::<ICoreWebView2_19>() {
@@ -187,6 +196,7 @@ pub fn layout(a: &'static App, m: &Value) {
     let s = a.scale();
     let want = m["panes"].as_array().cloned().unwrap_or_default();
     let dir = m["dir"].as_f64().unwrap_or(0.0) as f32;
+    let (ms, come) = (m["ms"].as_i64().unwrap_or(0), m["come"].as_i64().unwrap_or(0));
     let full = a.full.borrow().clone();
     let panes: Vec<_> = a.panes.borrow().iter().map(|(k, v)| (k.clone(), v.clone())).collect();
     let covered = want.len() == 1 && panes.iter().any(|(id, _)| want[0]["id"] == id.as_str());
@@ -195,10 +205,10 @@ pub fn layout(a: &'static App, m: &Value) {
         if let Some(w) = w {
             if full.as_deref() != Some(&id) {
                 let _ = round(&p, (w["r"].as_f64().unwrap_or(0.0) * s) as f32);
-                let _ = place(a, &p, px(w, s), m["anim"] == true);
+                let _ = place(a, &id, &p, px(w, s), ms);
             }
         }
-        let _ = show(a, &id, &p, w.is_some(), dir, covered);
+        let _ = show(a, &id, &p, w.is_some(), dir, covered, come);
     }
 }
 
@@ -448,6 +458,38 @@ fn arrived(a: &'static App, id: &str, p: &Rc<Pane>) -> Result<()> {
     }
 }
 
+/// The sharpest icon a page offers. The engine itself only hands out one of sixteen points, which is a blur on today's screens.
+const BEST: &str = r#"(()=>{const l=[...document.querySelectorAll('link[rel~=icon],link[rel^=apple-touch-icon]')].filter(e=>!e.media||matchMedia(e.media).matches).map(e=>{const a=e.rel.startsWith('apple'),v=/svg/.test(e.type)||/\.svg([?#]|$)/.test(e.href),s=v?256:Math.max(0,...(e.sizes?.value||'').split(/\s+/).map(x=>parseInt(x)||0))||(a?180:/\.ico([?#]|$)/.test(e.href)?33:32);return{u:e.href,s,a}}).filter(x=>x.u.startsWith('https:'));
+const b=l.filter(x=>!x.a&&x.s>=48).sort((x,y)=>x.s-y.s)[0]??l.filter(x=>x.a).sort((x,y)=>x.s-y.s)[0]??l.sort((x,y)=>y.s-x.s)[0];return b?b.u:location.protocol==='https:'?location.origin+'/favicon.ico':''})()"#;
+thread_local! { static SHARP: std::cell::RefCell<std::collections::HashMap<String, String>> = Default::default(); }
+
+/// Fetches that icon once and keeps it for the site; `or` runs when there is none.
+fn sharp(wv: &ICoreWebView2, i: String, or: impl FnOnce() + 'static) -> Result<()> {
+    let page = read(|x| unsafe { wv.Source(x) });
+    unsafe { wv.ExecuteScript(&HSTRING::from(BEST), &ExecuteScriptCompletedHandler::create(Box::new(move |_, v| {
+        let (url, Some(h)) = (serde_json::from_str::<String>(&v).unwrap_or_default(), host(&page).map(String::from)) else { return Ok(()) };
+        if url.is_empty() { or(); return Ok(()); }
+        if SHARP.with_borrow(|m| m.get(&h) == Some(&url)) { return Ok(()); }
+        SHARP.with_borrow_mut(|m| m.insert(h.clone(), url.clone()));
+        let or = std::cell::Cell::new(Some(Box::new(or) as Box<dyn FnOnce()>));
+        let n = WAIT.with_borrow_mut(|w| { let n = w.0; w.0 += 1; w.1.insert(n, or); n });
+        std::thread::spawn(move || {
+            let got = extra::get_picture(&url);
+            crate::on_ui(move |a| {
+                let or = WAIT.with_borrow_mut(|w| w.1.remove(&n)).and_then(|c| c.take());
+                match got {
+                    Some(b) => { a.db.set_icon(&h, &b); emit(json!({"t": "icon", "id": i, "host": h})); }
+                    None => if let Some(f) = or { f() },
+                }
+            });
+        });
+        Ok(())
+    }))) }
+}
+type Later = std::cell::Cell<Option<Box<dyn FnOnce()>>>;
+// What to do when no picture came stays on this thread; the one that downloads only carries its number.
+thread_local! { static WAIT: std::cell::RefCell<(u64, std::collections::HashMap<u64, Later>)> = Default::default(); }
+
 /// What the interface shows about a page: its title and icon.
 fn facts(a: &'static App, id: &str, p: &Rc<Pane>) -> Result<()> {
     unsafe {
@@ -466,8 +508,8 @@ fn facts(a: &'static App, id: &str, p: &Rc<Pane>) -> Result<()> {
         let i = id.to_string();
         wv.cast::<ICoreWebView2_15>()?.add_FaviconChanged(&FaviconChangedEventHandler::create(Box::new(move |wv, _| {
             let Some(wv) = wv else { return Ok(()) };
-            let (i, page) = (i.clone(), read(|x| wv.Source(x)));
-            wv.cast::<ICoreWebView2_15>()?.GetFavicon(COREWEBVIEW2_FAVICON_IMAGE_FORMAT_PNG, &GetFaviconCompletedHandler::create(Box::new(move |r, s| {
+            let (i, page, again) = (i.clone(), read(|x| wv.Source(x)), wv.clone());
+            let small = { let i = i.clone(); move || -> Result<()> { again.cast::<ICoreWebView2_15>()?.GetFavicon(COREWEBVIEW2_FAVICON_IMAGE_FORMAT_PNG, &GetFaviconCompletedHandler::create(Box::new(move |r, s| {
                 r?;
                 let (Some(s), Some(h)) = (s, host(&page)) else { return Ok(()) };
                 let (mut png, mut buf) = (vec![], [0u8; 4096]);
@@ -482,7 +524,10 @@ fn facts(a: &'static App, id: &str, p: &Rc<Pane>) -> Result<()> {
                     emit(json!({"t": "icon", "id": i, "host": h}));
                 }
                 Ok(())
-            })))
+            }))) } };
+            // Nothing outside the engine asks for anything on behalf of a private page.
+            if private { return small(); }
+            sharp(&wv, i, move || { let _ = small(); })
         })), t)?;
         Ok(())
     }

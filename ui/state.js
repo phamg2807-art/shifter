@@ -2,6 +2,7 @@
 import { tr } from './words.js';
 import { post, isWeb, hostOf } from './base.js';
 import { PRIV } from './extra.js';
+import { tintFrom, isHex } from './hue.js';
 import { peek } from './peek.js';
 import { dock } from './dock.js';
 
@@ -31,6 +32,9 @@ export const space = () => S.ws.find(w => w.id === S.cur) ?? S.ws[0];
 export const oled = () => set.theme === 'oled';
 /** Small machines get still pictures, plain panels and earlier sleep. The user can overrule it. */
 export const lite = () => set.perf === 'lite' || set.perf !== 'full' && !!info.light;
+const calmer = matchMedia('(prefers-reduced-motion: reduce)');
+/** How long a movement takes: whole, short in Quick, none when motion is off. Page and frame use the same, so they never part. */
+export const pace = ms => !ms || calmer.matches || set.motion === 'off' ? 0 : set.motion === 'calm' || lite() ? Math.min(ms, 190) : ms;
 /** A test is being sat: nothing of Shifter may show, sound or run. `held` keeps messages for afterwards. */
 export const exam = { on: false, held: [] };
 /** The first run takes the whole window; the frame arrives when it is over. */
@@ -38,13 +42,16 @@ export const intro = () => { const t = cur(); return t?.panes.length === 1 && t.
 export const secret = () => S.cur === PRIV;
 export const atHome = () => { const t = cur(); return t.panes.length === 1 && t.panes[0].url === 'ship:start' && mode() === 'web' && !secret(); };
 export const dark = () => secret() || mode() === 'cinema' || oled() || set.theme === 'dark' || (set.theme === 'auto' && !!info.dark);
-export const accent = k => (TINTS[k] ?? TINTS.sea)[dark() ? oled() ? 4 : 3 : 1];
+/** A colour of the list, or one the user mixed. */
+const mixed = new Map();
+export const tintOf = (k, frame = set.frame) => TINTS[k] ?? (isHex(k) ? mixed.get(k + frame) ?? (mixed.size > 60 && mixed.clear(), mixed.set(k + frame, tintFrom(k, frame || k)).get(k + frame)) : TINTS.sea);
+export const accent = k => tintOf(k)[dark() ? oled() ? 4 : 3 : 1];
 
 export const PAGES = { exts: [tr('Extensions'), 'puzzle'], start: [tr('Home#tab'), 'plus'], lab: ['Lab', 'lab'], history: [tr('History'), 'clock'], marks: [tr('Bookmarks'), 'book'], downloads: [tr('Downloads'), 'down'], dev: ['Dev Tools', 'pulse'], settings: [tr('Settings'), 'gear'], hello: [tr('Set up Shifter'), 'brush'] };
 export const ENGINES = { google: ['Google', 'https://www.google.com/search?q='], duck: ['DuckDuckGo', 'https://duckduckgo.com/?q='], bing: ['Bing', 'https://www.bing.com/search?q='], brave: ['Brave Search', 'https://search.brave.com/search?q='] };
 
 export const S = { ws: [{ id: 'main', mode: 'web', icon: 'home', tint: 'sea', name: tr('Main') }], cur: 'main', tabs: [], active: {}, rail: false, side: 236 };
-export const set = { engine: 'google', sleep: 10, drop: 60, suggest: true, aiBase: '', welcomed: false, boot: 'last', glass: 'soft', motion: 'full', round: 18, oneTint: '', home: {}, tiles: null, theme: 'light', hello: false, card: true, servers: [] };
+export const set = { engine: 'google', sleep: 10, drop: 60, suggest: true, aiBase: '', welcomed: false, boot: 'last', glass: 'soft', motion: 'full', round: 18, oneTint: '', frame: '', themes: [], home: {}, tiles: null, theme: 'light', hello: false, card: true, servers: [] };
 export const store = { marks: [], notes: [], tasks: [], jobs: [], autos: [], flows: [], chats: [], cards: [], study: {} };
 export const info = {};
 export const live = new Map(); // pane id -> { load, audio, muted, back, fwd, blocked, asleep, seen }

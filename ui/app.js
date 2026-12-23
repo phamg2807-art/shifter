@@ -15,7 +15,7 @@ export * from './history.js';
 export * from './events.js';
 import { tr } from './words.js';
 import { $, ask, post } from './base.js';
-import { cur, info, win, S, set, store, save, has } from './state.js';
+import { cur, info, win, S, set, store, save, has, intro } from './state.js';
 import { openTab, takeTabs, toUrl, openPage } from './tabs.js';
 import { layout, geo, sideW, over } from './hull.js';
 import { drawBar } from './bar.js';
@@ -24,7 +24,8 @@ import { drawPages, render } from './pages.js';
 import { told } from './move.js';
 import { startLab } from './lab.js';
 import { freshen } from './ext.js';
-import { renew } from './renew.js';
+import { renewStart } from './renew.js';
+import { sweep } from './studio.js';
 import { past } from './down.js';
 
 addEventListener('resize', () => { if (cur()) { drawPages(); layout(false); drawBar(); } });
@@ -36,7 +37,14 @@ addEventListener('drop', e => { e.preventDefault(); const u = e.dataTransfer.get
 function welcome(now) {
   const e = $('#greet');
   if (!e) return;
-  const end = () => { if (e.classList.contains('bye')) return; e.classList.add('bye'); setTimeout(() => { e.remove(); over(); }, now ? 0 : 500); };
+  const root = document.documentElement;
+  const end = () => {
+    if (e.classList.contains('bye')) return;
+    e.classList.add('bye');
+    // The line lifts away, its ground clears, and the browser comes forward from just behind it.
+    if (!now && !intro()) { root.classList.add('arrive'); setTimeout(() => root.classList.remove('arrive'), 1300); }
+    setTimeout(() => { e.remove(); over(); }, now ? 0 : 900);
+  };
   if (now) return end();
   over(); e.onclick = end; addEventListener('keydown', end, { once: true });
   setTimeout(end, Math.max(500, (set.motion === 'off' ? 900 : 2000) - performance.now()));
@@ -75,6 +83,6 @@ if (S.imported && !init.win) {
   told();
 }
 if (has('lab')) startLab();
-if (!init.win) { setTimeout(freshen, 60000); setTimeout(renew, 25000); setInterval(renew, 36e5); }
+if (!init.win) { setTimeout(freshen, 60000); renewStart(); setTimeout(sweep, 20000); }
 // After a sudden end: say so, and say what became of the data.
 if (init.told) toast(init.told, null, null, true); else if (init.died) toast(init.died > 1 ? tr('Shifter closed unexpectedly several times. Your tabs are still here; the last page was left closed.') : tr('Shifter closed unexpectedly last time. Your tabs are open again.'));

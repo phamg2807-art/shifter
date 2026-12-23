@@ -29,6 +29,42 @@ pub fn forget_private(home: &Path) {
     let _ = std::fs::remove_dir_all(home.join("captures").join("an-danh"));
 }
 
+/// What kind of picture this is, told by its first bytes.
+pub fn picture(b: &[u8]) -> Option<&'static str> {
+    Some(match b {
+        [0x89, b'P', b'N', b'G', ..] => "image/png",
+        [0, 0, 1, 0, ..] => "image/x-icon",
+        [0xff, 0xd8, 0xff, ..] => "image/jpeg",
+        [b'G', b'I', b'F', b'8', ..] => "image/gif",
+        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => "image/webp",
+        _ if String::from_utf8_lossy(&b[..b.len().min(4096)]).contains("<svg") => "image/svg+xml",
+        _ => return None,
+    })
+}
+/// Downloads a small picture, or nothing at all.
+pub fn get_picture(url: &str) -> Option<Vec<u8>> {
+    let mut b = vec![];
+    let r = crate::lab::agent(Some(std::time::Duration::from_secs(12))).get(url).call().ok().filter(|r| r.status() == 200)?;
+    std::io::Read::read_to_end(&mut std::io::Read::take(r.into_body().as_reader(), 300_000), &mut b).ok()?;
+    (b.len() < 300_000 && picture(&b).is_some()).then_some(b)
+}
+#[test]
+fn tells_pictures_apart() {
+    assert_eq!(picture(b"<?xml version='1.0'?>\n<svg xmlns='x'/>"), Some("image/svg+xml"));
+    assert_eq!(picture(b"\0\0\x01\0\x02\0"), Some("image/x-icon"));
+    assert_eq!(picture(b"<!doctype html><title>404</title>"), None);
+}
+
+/// Copies a file the user picked for the home page; the answer tells the page how to ask for it.
+pub fn take_in(to: &Path, from: &Path, i: usize) -> std::result::Result<Value, String> {
+    let ext = from.extension().map(|e| e.to_string_lossy().to_lowercase()).filter(|e| e.bytes().all(|b| b.is_ascii_alphanumeric())).ok_or(tr("Shifter can't use this kind of file", "Shifter không dùng được loại file này"))?;
+    let at = std::time::SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis());
+    let f = format!("{at}-{i}.{ext}");
+    let _ = std::fs::create_dir_all(to);
+    std::fs::copy(from, to.join(&f)).map_err(|e| e.to_string())?;
+    Ok(json!({"f": f, "name": from.file_stem().map(|n| n.to_string_lossy()), "film": matches!(ext.as_str(), "mp4" | "webm" | "m4v" | "mov" | "mkv")}))
+}
+
 const TRACKERS: [&str; 24] = [
     "fbclid", "gclid", "gclsrc", "dclid", "gbraid", "wbraid", "gad_source", "gad_campaignid", "msclkid", "yclid", "twclid", "ttclid", "igshid", "igsh", "li_fat_id", "mc_eid", "mc_cid", "_hsenc", "_hsmi",
     "vero_id", "oly_anon_id", "oly_enc_id", "wickedid", "srsltid",

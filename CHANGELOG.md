@@ -2,6 +2,20 @@
 
 Versions before 0.5.0 are described in Vietnamese.
 
+## 0.5.4
+
+- The home page is yours to arrange. Parts stand on both sides of the search field; drag them where you like, and pick from more than fifteen: calendar, countdown, world clock, habits, scratch pad, picture, music and others. A column with too much in it hides the parts that do not fit whole and tells you so.
+- Personalize, at the bottom left of the home page, makes themes of your own: sky colours, accent, frame, corners, and a picture or a film as the background, up to 4K at 120 fps. Seven finished themes are there to start from.
+- Songs of your own play on the home page, and go quiet while a tab makes a sound.
+- News of a new version now shows every time and stays in the sidebar until you update or skip it.
+- The clouds are painted anew and look like real ones, with less work for the graphics card.
+- One rounded typeface everywhere: Google Sans Flex.
+- Pressing a shortcut again closes what it opened, and holding it down no longer opens it over and over.
+- Moving between tabs, folding the sidebar and opening Shifter are one smooth movement. The Quick motion setting no longer breaks animations.
+- The overview of tabs has the whole window to itself and leaves the window buttons free.
+- Bookmarks, history, downloads and extensions are laid out around one centre line.
+- Site icons are sharp, and the Shifter logo wears the colour of your theme.
+
 ## 0.5.3
 
 - The home page has more to offer. A pane at its foot shows the weather for a town you name, your tasks, the last pages you left and your notes. Each part can be turned off.

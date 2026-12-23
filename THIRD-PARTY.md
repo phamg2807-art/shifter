@@ -4,8 +4,7 @@
 
 ## Included in the source
 
-- The **Nunito** and **Fraunces** fonts, SIL Open Font License 1.1, see [ui/font/LICENSE](ui/font/LICENSE).
-- The **Imbue** font, used only on the website, SIL Open Font License 1.1, see [site/font/IMBUE-OFL.txt](site/font/IMBUE-OFL.txt).
+- The **Google Sans Flex** font, SIL Open Font License 1.1, see [ui/font/LICENSE](ui/font/LICENSE). The website uses it too.
 
 ## Downloaded while running, not part of the source or the exe
 

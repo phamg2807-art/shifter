@@ -21,7 +21,9 @@ async function shoot(p, whole) {
 }
 export async function capture(p = curPane(), use) {
   if (!isWeb(p.url) || !live.has(p.id)) return toast(tr('Open a web page first, then capture'));
-  try { editor(await load(await shoot(p)), { use, page: p }); } catch { toast(tr("Couldn't capture this page")); }
+  if (capture.busy) return;
+  capture.busy = true;
+  try { editor(await load(await shoot(p)), { use, page: p }); } catch { toast(tr("Couldn't capture this page")); } finally { capture.busy = false; }
 }
 /** Opens the cutter on a picture of a page, read from what the page already loaded. */
 export async function cropUrl(p, src) {

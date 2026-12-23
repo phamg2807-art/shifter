@@ -2,14 +2,15 @@
 import { tr } from './words.js';
 import { icon } from './icons.js';
 import { post, $, isWeb, clamp, hostOf, ask, h } from './base.js';
-import { space, secret, TINTS, set, dark, oled, lite, cur, live, atHome, PAGES, curPane } from './state.js';
+import { space, secret, tintOf, set, dark, oled, lite, cur, live, atHome, PAGES, curPane } from './state.js';
 import { rects } from './hull.js';
+import { moodOf, inkOn } from './home.js';
 
 const VEIL = [tr('Private'), '#c9a2ff', [], '#c9a2ff', '#c9a2ff', ['#ff8fb4', '#ff8fb4']];
 let worn = '';
 /** Puts the look the user chose on the frame, the accent and the motion. */
 export function wear() {
-  const w = space(), v = secret(), t = v ? VEIL : TINTS[set.oneTint || w.tint] ?? TINTS.sea, d = dark(), o = oled(), root = document.documentElement, k = `${t[1]}${set.glass}${d}${o}${lite()}`;
+  const w = space(), v = secret(), t = v ? VEIL : tintOf(set.oneTint || w.tint), d = dark(), o = oled(), root = document.documentElement, k = `${t[1]}${t[2]}${set.glass}${d}${o}${lite()}`;
   root.style.setProperty('--blue', t[d ? o ? 4 : 3 : 1]);
   root.style.setProperty('--blue2', t[5][+d]);
   root.classList.toggle('dark', d); root.classList.toggle('oled', o); root.classList.toggle('still', set.motion === 'off'); root.classList.toggle('calm', set.motion === 'calm' || lite()); root.classList.toggle('lite', lite()); root.classList.toggle('secret', v);
@@ -40,8 +41,8 @@ export function skin(y = skinY) {
   }
   $('#tone').classList.toggle('moving', !!l?.flow);
   shade(c && all, r, y);
-  const back = set.home?.back ?? 'day', sky = atHome() && back !== 'plain' && !(oled() && back === 'day');
-  const pale = c ? c[0] * .3 + c[1] * .59 + c[2] * .11 < 140 : sky || dark();
+  const mood = atHome() ? moodOf() : 'plain', sky = mood !== 'plain' && !inkOn(undefined, mood);
+  const pale = c ? c[0] * .3 + c[1] * .59 + c[2] * .11 < 140 : mood === 'plain' ? dark() : sky;
   root.classList.toggle('ontab', pale); root.classList.toggle('onsky', sky);
   t.panes.forEach(paintBar);
 }
@@ -114,8 +115,8 @@ export function fav(url, load) {
   if (/^[\d.:[\]]+$|^localhost/.test(host)) { e.append(icon('globe')); return e; }
   const letter = () => h('span', { class: 'ltr', style: `background:${HUES[[...host].reduce((a, c) => a + c.charCodeAt(0), 0) % HUES.length]}` }, (host[0] ?? '?').toUpperCase());
   const src = `icon/${encodeURIComponent(host)}?${iconRev.get(host) ?? 0}`, img = h('img', { src, alt: '', draggable: false, onerror: () => img.replaceWith(letter()) });
-  // Dark icons get a light plate in dark themes, so they can be seen at all.
-  const plate = () => e.classList.toggle('dim', tones.get(host).light < 74);
+  // Dark icons get a light plate in dark themes, and white ones a dark plate in light themes, so they can be seen at all.
+  const plate = () => { const t = tones.get(host); e.classList.toggle('dim', t.light < 74); e.classList.toggle('glare', t.light > 226 && t.full < .85); };
   if (tones.has(host)) plate(); else tone(src, true).then(t => { tones.set(host, t); plate(); if (hostOf(curPane()?.url ?? '') === host) skin(); }, () => {});
   e.append(img);
   return e;

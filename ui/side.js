@@ -2,25 +2,37 @@
 import { tr } from './words.js';
 import { icon, mark } from './icons.js';
 import { $, h, ib, uid, hostOf, clamp, isWeb, pressed } from './base.js';
-import { S, accent, space, dark, oled, cur, title, paneOf, live, set, save, TINTS, SPACE_ICONS, MODES, has } from './state.js';
+import { S, pace, accent, space, dark, oled, cur, title, paneOf, live, set, save, TINTS, SPACE_ICONS, MODES, has } from './state.js';
 import { newTab, goSpace, activate, closeTab, kill, undoable, act, openTab } from './tabs.js';
 import { sideKind, tongue, sideW, setSide, layout, drag, geo, rects, over } from './hull.js';
-import { fav, wear } from './skin.js';
+import { fav, wear, iconRev } from './skin.js';
 import { toggleRail, drawBar } from './bar.js';
 import { closeLayer, menu, toast, copied } from './float.js';
 import { render, redraw } from './pages.js';
 import { overview, tabCard, dropCard } from './quick.js';
 import { nowPlaying } from './player.js';
+import { renewRow } from './renew.js';
 import { shipMenu, PRIV, outside, pausePrivate, endPrivate } from './extra.js';
 import { gather, groupAt } from './tree.js';
 import { moveOut, giveMenu } from './many.js';
 import { addDock } from './dock.js';
 
+const PIECES = '.lg,.top .ib,.wsname,.pin,.tab,.group,.new,.newrow .ib,.space,.dock .add,#playing', spots = side => new Map([...side.querySelectorAll(PIECES)].map(e => [e, e.getBoundingClientRect()]));
+/** Folding the sidebar moves its pieces from where they were to where they belong, together with its edge. */
+function glideFrom(side, was) {
+  for (const e of side.querySelectorAll(PIECES)) {
+    const a = was.get(e), b = e.getBoundingClientRect();
+    if (!a?.width || !b.width) { if (b.width) e.animate([{ opacity: 0 }, { opacity: 1 }], { duration: pace(260) }); continue; }
+    const x = a.x - b.x, y = a.y - b.y;
+    if (Math.abs(x) + Math.abs(y) > 1) e.animate([{ transform: `translate(${x}px,${y}px)` }, { transform: 'none' }], { duration: pace(320), easing: 'cubic-bezier(.2,.85,.2,1)' });
+  }
+}
 const els = new Map(); // tab id -> element, kept so moves can be animated
 export function drawSide() {
   const side = $('#side');
   const kind = sideKind();
-  side.classList.toggle('rail', kind === 'rail'); side.classList.toggle('hide', kind === 'hide');
+  const places = side.firstChild && side.classList.contains('rail') !== (kind === 'rail') && kind !== 'hide' && !side.classList.contains('hide') && !$('#sizer.on') && pace(320) ? spots(side) : null;
+  side.classList.toggle('rail', kind === 'rail'); side.classList.toggle('hide', kind === 'hide'); side.style.setProperty('--w', `${sideW()}px`);
   if (kind !== 'hide') side.classList.remove('peek', 'glass');
   if (!side.firstChild) {
     side.append(h('div', { class: 'top' }), h('div', { class: 'pins' }), h('div', { id: 'tabs', role: 'tablist', onscroll: () => tongue(0) }),
@@ -36,7 +48,8 @@ export function drawSide() {
 
   S.tabs = gather(S.tabs);
   const mine = S.tabs.filter(t => t.ws === S.cur);
-  pins.replaceChildren(...mine.filter(t => t.pin).map(t => h('button', { class: `pin${t === cur() ? ' on' : ''}`, title: title(paneOf(t)), 'aria-label': title(paneOf(t)), onclick: () => activate(t), onauxclick: e => e.button === 1 && closeTab(t), oncontextmenu: e => { e.preventDefault(); tabMenu(t, e); } }, fav(paneOf(t).url, live.get(paneOf(t).id)?.load))));
+  const held = mine.filter(t => t.pin), pinned = JSON.stringify(held.map(t => { const p = paneOf(t); return [t.id, t === cur(), p.url, title(p), live.get(p.id)?.load, iconRev.get(hostOf(p.url))]; }));
+  if (pins.sig !== pinned) pins.sig = pinned, pins.replaceChildren(...held.map(t => h('button', { class: `pin${t === cur() ? ' on' : ''}`, title: title(paneOf(t)), 'aria-label': title(paneOf(t)), onclick: () => activate(t), onauxclick: e => e.button === 1 && closeTab(t), oncontextmenu: e => { e.preventDefault(); tabMenu(t, e); } }, fav(paneOf(t).url, live.get(paneOf(t).id)?.load))));
   pins.hidden = !pins.children.length;
 
   const before = new Map([...list.children].map(e => [e, e.offsetTop]));
@@ -55,10 +68,11 @@ export function drawSide() {
   tabs.forEach((e, i) => { if (list.children[i] !== e) list.insertBefore(e, list.children[i] ?? null); });
   if (set.motion !== 'off') for (const e of tabs) {
     const y = before.get(e);
-    if (y == null) e.animate([{ opacity: 0, transform: 'translateX(-14px)' }, { opacity: 1, transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.2,.85,.2,1)' });
-    else if (y !== e.offsetTop) e.animate([{ transform: `translateY(${y - e.offsetTop}px)` }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2,.85,.2,1)' });
+    if (y == null) e.animate([{ opacity: 0, transform: 'translateX(-14px)' }, { opacity: 1, transform: 'none' }], { duration: pace(260), easing: 'cubic-bezier(.2,.85,.2,1)' });
+    else if (y !== e.offsetTop) e.animate([{ transform: `translateY(${y - e.offsetTop}px)` }, { transform: 'none' }], { duration: pace(320), easing: 'cubic-bezier(.2,.85,.2,1)' });
   }
-  nowPlaying();
+  nowPlaying(); renewRow();
+  if (places) glideFrom(side, places);
 }
 const groupOf = t => t.g && !t.pin ? S.groups?.find(g => g.id === t.g) ?? null : null, heads = new Map();
 function drawGroup(g, l) {
@@ -67,7 +81,7 @@ function drawGroup(g, l) {
   const flip = () => { g.shut = !g.shut; render(); };
   if (!e) heads.set(g.id, e = h('button', { class: 'group', onclick: flip, oncontextmenu: ev => { ev.preventDefault(); groupMenu(g, ev); } }));
   e.dataset.g = g.id; e.style.setProperty('--g', accent(g.tint));
-  e.title = `${g.name}, ${l.length} tab`; e.setAttribute('aria-expanded', !g.shut);
+  e.title = `${g.name}, ${tr('{0} {0|tab|tabs}', l.length)}`; e.setAttribute('aria-expanded', !g.shut);
   e.replaceChildren(h('i'), h('span', { class: 't' }, g.name), h('small', { class: 'num' }, l.length), icon('chev'));
   return e;
 }
@@ -102,7 +116,10 @@ function drawTab(t) {
   if (!e) els.set(t.id, e = h('div', { role: 'tab', tabIndex: 0, onpointerenter: () => tabCard(t, e), onpointerleave: () => tabCard(null), onpointerdown: ev => { dropCard(); dragTab(t, e, ev); }, onauxclick: ev => ev.button === 1 && closeTab(t), oncontextmenu: ev => { ev.preventDefault(); tabMenu(t, ev); }, onkeydown: ev => { if (ev.key === 'Enter') activate(t); if (ev.key === 'Delete') closeTab(t); } }));
   const p = paneOf(t), on = t === cur(), n = t.panes.length, loud = t.panes.find(p => live.get(p.id)?.audio || live.get(p.id)?.muted);
   const rest = q => isWeb(q.url) && (!live.has(q.id) || live.get(q.id).asleep);
-  e.className = `tab${on ? ' on' : ''}${n > 1 ? ' multi' : ''}`;
+  const sig = JSON.stringify([on, t.focus, iconRev.size && t.panes.map(q => iconRev.get(hostOf(q.url))), t.panes.map(q => [q.url, title(q), live.get(q.id)?.load, rest(q)]), loud && [loud.id, live.get(loud.id).muted]]);
+  e.classList.add('tab'); e.classList.toggle('on', on); e.classList.toggle('multi', n > 1);
+  if (e.sig === sig) return e;
+  e.sig = sig;
   e.setAttribute('aria-label', t.panes.map(title).join(', '));
   e.setAttribute('aria-selected', on);
   // A split tab shows every page it holds, side by side like the panes themselves.

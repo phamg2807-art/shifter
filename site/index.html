@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="day">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Shifter, a browser light as a cloud</title>
-<meta name="description" content="Shifter is a Windows browser written in Rust. Tabs blend into the page, ads are blocked from the start, and the source is open. The installer is 7 MB.">
-<meta name="theme-color" content="#4f86ee">
+<meta name="description" content="Shifter is a Windows browser written in Rust. Make the home page your own, with your themes, pictures, films and music. Ads are blocked from the start and the source is open.">
+<meta name="theme-color" content="#2169de">
 <link rel="canonical" href="https://sipium-shifter.vercel.app/">
 <link rel="alternate" hreflang="en" href="https://sipium-shifter.vercel.app/">
 <link rel="alternate" hreflang="vi" href="https://sipium-shifter.vercel.app/vi/">
@@ -13,84 +13,87 @@
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://sipium-shifter.vercel.app/">
 <meta property="og:title" content="Shifter, a browser light as a cloud">
-<meta property="og:description" content="A Windows browser written in Rust. Open source, 7 MB installer.">
+<meta property="og:description" content="Shifter is a Windows browser written in Rust. Make the home page your own, with your themes, pictures, films and music. Ads are blocked from the start and the source is open.">
 <meta property="og:image" content="https://sipium-shifter.vercel.app/img/share.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/logo.svg" type="image/svg+xml">
-<link rel="preload" href="/font/imbue-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/font/text.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 <script src="/film.js" type="module"></script>
-<noscript><link rel="stylesheet" href="/flat.css"></noscript>
 </head>
 <body>
-<canvas id="film" aria-hidden="true"></canvas>
-<a class="skip" href="#tai">Skip to download</a>
+<canvas id="sky" aria-hidden="true"></canvas>
+<a class="skip" href="#get">Skip to download</a>
 
 <header>
-  <a class="brand" href="#mo"><svg viewBox="0 0 100 100" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"><path d="M78 25H40C25 25 20 40 30 50L45 65"/><path d="M22 75H60C75 75 80 60 70 50L55 35"/></g></svg>Shifter</a>
-  <nav><a href="/vi/" lang="vi" hreflang="vi">Tiếng Việt</a><a class="code" href="https://github.com/phamg2807-art/shifter">Source code</a><a href="#tai">Download</a></nav>
+  <a class="brand" href="#top"><svg viewBox="0 0 100 100" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"><path d="M78 25H40C25 25 20 40 30 50L45 65"/><path d="M22 75H60C75 75 80 60 70 50L55 35"/></g></svg>Shifter</a>
+  <nav><a href="/vi/" lang="vi" hreflang="vi">Tiếng Việt</a><a class="code" href="https://github.com/phamg2807-art/shifter">Source code</a><a href="#get">Download</a></nav>
 </header>
 
-<main>
-  <section id="mo" class="open">
-    <h1>Browse the web,<br>light as a cloud</h1>
-    <p>Shifter is a browser for Windows, written in Rust and made like a painting.</p>
-    <div class="act">
-      <a class="get" href="https://github.com/phamg2807-art/shifter/releases/latest/download/Shifter-Setup.exe">Download for Windows</a>
-      <small>Free, 7 MB installer<br>Windows 10 and 11, 64-bit</small>
+<main id="top">
+  <section class="scene">
+    <div class="stick">
+      <div class="hero">
+        <h1>Browse the web,<br>light as a cloud</h1>
+        <p>Shifter is a fast, quiet browser for Windows. Open it and it is a sky. What you put in it is up to you.</p>
+        <div class="act">
+          <a class="btn" href="https://github.com/phamg2807-art/shifter/releases/latest/download/Shifter-Setup.exe">Download for Windows</a>
+          <small>Version <b class="ver">0.5.4</b>, <time datetime="2026-12-23">23 December 2026</time>. <a href="https://github.com/phamg2807-art/shifter/releases/latest">What's new</a><br>Free, 8 MB. Windows 10 and 11.</small>
+        </div>
+      </div>
+      <div class="win"><div class="pic"><img src="/img/day.webp" srcset="/img/day-s.webp 900w, /img/day.webp 1600w" sizes="(max-width:760px) 100vw, 1100px" width="1600" height="960" alt="The Shifter window: tabs on the left, a home page that is a sky, with a clock, a search field and parts on both sides"></div></div>
+      <div class="show">
+        <p>Pick a theme. This page will wear it too.</p>
+        <div class="picks"><button type="button" data-look="day" data-src="/img/day" aria-pressed="true"><i></i>Shifter</button><button type="button" data-look="peach" data-src="/img/peach" aria-pressed="false"><i></i>Peach morning</button><button type="button" data-look="lagoon" data-src="/img/lagoon" aria-pressed="false"><i></i>Lagoon</button><button type="button" data-look="lavender" data-src="/img/lavender" aria-pressed="false"><i></i>Lavender</button><button type="button" data-look="pine" data-src="/img/pine" aria-pressed="false"><i></i>Pine</button><button type="button" data-look="plum" data-src="/img/plum" aria-pressed="false"><i></i>Plum night</button><button type="button" data-look="ink" data-src="/img/ink" aria-pressed="false"><i></i>Ink</button></div>
+      </div>
+      <canvas id="front" aria-hidden="true"></canvas>
     </div>
   </section>
 
-  <section id="noi" class="rise"><img class="shot" src="/img/home-nho.webp" width="1400" height="840" loading="lazy" alt="The Shifter window: tabs on the left, a home page that is a sky with a clock and a search box"></section>
-
-  <section class="beat">
-    <div class="say">
-      <h2>The tab and the page are one</h2>
-      <p>The open tab wears the exact colour of its page, in one unbroken shape. When the page changes colour, the tab changes with it.</p>
+  <section class="desk">
+    <div class="say"><h2>Put it where you like it</h2><p>The home page is yours to arrange. Pick up a card by its name and carry it to another column. In Shifter there are more than fifteen to choose from.</p></div>
+    <div class="lanes">
+      <div class="lane">
+        <article class="wg"><h3>Calendar</h3><p class="month"></p><div class="cal"></div></article>
+        <article class="wg"><h3>Countdown</h3><p class="count"><b class="left"></b> days until the new year</p></article>
+      </div>
+      <div class="lane"><article class="wg bare"><h3 class="time"></h3><p class="date"></p></article></div>
+      <div class="lane">
+        <article class="wg"><h3>Tasks</h3><label><input type="checkbox" checked><span>Water the plants</span></label><label><input type="checkbox"><span>Send the letter</span></label><label><input type="checkbox"><span>Learn one new chord</span></label></article>
+        <article class="wg"><h3>Scratch pad</h3><p class="note" contenteditable="plaintext-only" spellcheck="false" role="textbox" aria-label="Scratch pad">Write something here.</p></article>
+      </div>
     </div>
-    <img class="shot" src="/img/home-nho.webp" width="1400" height="840" loading="lazy" alt="The open tab shares one colour with the home page">
   </section>
 
-  <section class="beat">
-    <div class="say">
-      <h2>Music within reach</h2>
-      <p>Point at the music block to seek, change songs or set the volume. You never leave the page you are reading.</p>
-    </div>
-    <img class="shot" src="/img/music-nho.webp" width="1400" height="840" loading="lazy" alt="The music card beside the sidebar: cover, seek bar, volume and play button">
-  </section>
+  <div class="paper">
+    <section class="pair">
+      <div class="say"><h2>The tab and its page are one shape</h2><p>The open tab takes the exact colour of its page, and changes with it in the same frame. Try the tabs.</p></div>
+      <div class="one" data-page="0">
+        <div class="tabs" role="tablist"><i class="lit"></i><button type="button" role="tab" aria-selected="true"><u></u>Harbour</button><button type="button" role="tab" aria-selected="false"><u></u>Moss garden</button><button type="button" role="tab" aria-selected="false"><u></u>Clay studio</button><button type="button" role="tab" aria-selected="false"><u></u>Night train</button></div>
+        <div class="page"><h3>Harbour</h3><s></s><s></s><s></s></div>
+      </div>
+    </section>
+    <section class="wide">
+      <div class="say"><h2>Your films, your songs</h2><p>Set a picture or a film as the sky, up to 4K at 120 frames a second. Bring your own songs and they play while you are home, then go quiet when a tab makes a sound.</p></div>
+      <img src="/img/studio.webp" srcset="/img/studio-s.webp 900w, /img/studio.webp 1600w" sizes="(max-width:760px) 100vw, 1100px" width="1600" height="960" loading=lazy alt="The Personalize panel beside the home page, with every part that can be added">
+    </section>
+    <section class="wide other">
+      <div class="say"><h2>Nothing gets lost</h2><p>Bookmarks, history, downloads and extensions share one library with one search. An overview shows every open tab as a picture.</p></div>
+      <img src="/img/library.webp" srcset="/img/library-s.webp 900w, /img/library.webp 1600w" sizes="(max-width:760px) 100vw, 1100px" width="1600" height="960" loading=lazy alt="The history page of the Shifter library">
+    </section>
+    <section class="list">
+      <h2>There from the first start</h2>
+      <dl><div><dt>Ad blocking</dt><dd>Ads, trackers and phishing sites are blocked with lists kept on your computer.</dd></div><div><dt>A calmer YouTube</dt><dd>Its own subtitles, a listening mode with lyrics, light that follows the picture, and sound controls.</dd></div><div><dt>Your own AI</dt><dd>Connect LM Studio, Ollama or an OpenAI-style server. AI reads and clicks on pages only when you allow it.</dd></div><div><dt>Four pages at once</dt><dd>Put up to four pages in one tab. Each workspace has its own colour, home page and tabs.</dd></div><div><dt>A corner for study</dt><dd>A focus timer, flashcards and an exam mode.</dd></div><div><dt>Bring your things along</dt><dd>Import from Vivaldi, Chrome, Edge, Brave and Firefox. Extensions from the Chrome Web Store work too.</dd></div></dl>
+      <p class="own">Shifter has no server of its own, needs no account and counts no visits. Every connection it opens by itself is named on the <a href="https://github.com/phamg2807-art/shifter/blob/main/PRIVACY.md">privacy page</a>, and all of the <a href="https://github.com/phamg2807-art/shifter">source code</a> is open under the MIT licence.</p>
+    </section>
+  </div>
 
-  <section class="beat right">
-    <div class="say">
-      <h2>Everything you keep</h2>
-      <p>Bookmarks, history, downloads and extensions live in one library, under the same sky.</p>
-    </div>
-    <img class="shot" src="/img/library-nho.webp" width="1400" height="840" loading="lazy" alt="Shifter's library with its four parts: bookmarks, history, downloads and extensions">
-  </section>
-
-  <section id="co-san" class="paper">
-    <h2>There from the first start</h2>
-    <dl>
-      <div><dt>Ad blocking</dt><dd>Ads, trackers and phishing sites are blocked with lists kept on your computer.</dd></div>
-      <div><dt>A calmer YouTube</dt><dd>Its own subtitles, a listening mode with lyrics, light that follows the picture, and sound controls.</dd></div>
-      <div><dt>Your own AI</dt><dd>Connect LM Studio, Ollama or an OpenAI-style server. AI reads and clicks on pages only when you allow it.</dd></div>
-      <div><dt>Four pages at once</dt><dd>Put up to four pages in one tab. Each workspace has its own colour, home page and tabs.</dd></div>
-      <div><dt>A corner for study</dt><dd>A focus timer, flashcards and an exam mode.</dd></div>
-      <div><dt>Bring your things along</dt><dd>Import from Vivaldi, Chrome, Edge, Brave and Firefox. Extensions from the Chrome Web Store work too.</dd></div>
-    </dl>
-    <p class="own">Shifter has no server of its own, needs no account and counts no visits. Every connection it opens by itself is named on the <a href="https://github.com/phamg2807-art/shifter/blob/main/PRIVACY.md">privacy page</a>, and all of the <a href="https://github.com/phamg2807-art/shifter">source code</a> is open under the MIT licence.</p>
-  </section>
-
-  <section id="tai" class="last">
+  <section id="get" class="last">
     <h2>Take it for a flight</h2>
-    <a class="get" href="https://github.com/phamg2807-art/shifter/releases/latest/download/Shifter-Setup.exe">Download Shifter</a>
+    <a class="btn" href="https://github.com/phamg2807-art/shifter/releases/latest/download/Shifter-Setup.exe">Download Shifter <b class="ver">0.5.4</b></a>
     <p>This is an early version. The file has no Windows code signature yet, so Windows may warn you when you first open the installer. If it does, choose More info, then Run anyway.</p>
     <p>From then on Shifter tells you when a new version is out. You choose to update or skip.</p>
-    <footer>
-      <a href="https://github.com/phamg2807-art/shifter/blob/main/CHANGELOG.md">What's new</a>
-      <a href="https://github.com/phamg2807-art/shifter/blob/main/PRIVACY.md">Privacy</a>
-      <a href="https://github.com/phamg2807-art/shifter/blob/main/SECURITY.md">Security</a>
-      <a href="https://github.com/phamg2807-art/shifter/issues">Report a problem</a>
-    </footer>
+    <footer><a href="https://github.com/phamg2807-art/shifter/blob/main/CHANGELOG.md">What's new</a><a href="https://github.com/phamg2807-art/shifter/blob/main/PRIVACY.md">Privacy</a><a href="https://github.com/phamg2807-art/shifter/blob/main/SECURITY.md">Security</a><a href="https://github.com/phamg2807-art/shifter/issues">Report a problem</a></footer>
   </section>
 </main>
 </body>

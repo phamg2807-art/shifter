@@ -1,0 +1,88 @@
+<!doctype html><meta charset="utf-8"><title>clouds</title><body style="margin:0;background:#4a86dd"><script type="module">
+// Paints the cloud plates of ui/sky once, far slower and finer than any frame could be. tools/clouds.mjs runs it.
+// A plate is three grey pictures under each other: light from the sun, light from the sky, and how solid the cloud is.
+// It repeats sideways without a seam.
+const c = document.createElement('canvas'), gl = c.getContext('webgl2', { preserveDrawingBuffer: true });
+gl.getExtension('EXT_color_buffer_float'); gl.getExtension('OES_texture_float_linear');
+const VS = '#version 300 es\nlayout(location=0) in vec2 a;void main(){gl_Position=vec4(a,0,1);}';
+const make = f => { const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, f]]) { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(x)); gl.attachShader(p, x); } gl.linkProgram(p); return p; };
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+const N = 192, HASH = `
+uvec3 pcg(uvec3 v){ v=v*1664525u+1013904223u; v.x+=v.y*v.z; v.y+=v.z*v.x; v.z+=v.x*v.y; v^=v>>16u; v.x+=v.y*v.z; v.y+=v.z*v.x; v.z+=v.x*v.y; return v; }
+vec3 h3(ivec3 p){ return vec3(pcg(uvec3(p+4096)))/4294967295.; }`;
+const NOISE = make(`#version 300 es
+precision highp float; precision highp int; uniform float Z; out vec4 o; ${HASH}
+ivec3 wrap(ivec3 i,int n){ return ((i%n)+n)%n; }
+float perlin(vec3 p,int n){ vec3 f=fract(p); ivec3 i=ivec3(floor(p)); vec3 u=f*f*f*(f*(f*6.-15.)+10.); float r=0.;
+  for(int k=0;k<8;k++){ ivec3 d=ivec3(k&1,(k>>1)&1,k>>2); vec3 g=normalize(h3(wrap(i+d,n)+n*7)*2.-1.); vec3 w=mix(1.-u,u,vec3(d)); r+=w.x*w.y*w.z*dot(g,f-vec3(d)); } return r; }
+float worley(vec3 p,int n){ vec3 f=fract(p); ivec3 i=ivec3(floor(p)); float m=9.;
+  for(int x=-1;x<2;x++)for(int y=-1;y<2;y++)for(int z=-1;z<2;z++){ ivec3 d=ivec3(x,y,z); vec3 q=vec3(d)+h3(wrap(i+d,n)+n*3)-f; m=min(m,dot(q,q)); } return 1.-min(1.,sqrt(m)); }
+void main(){ vec3 p=vec3(gl_FragCoord.xy,Z+.5)/${N}.;
+  float low=.62*worley(p*4.,4)+.26*worley(p*8.,8)+.12*worley(p*16.,16), mid=.6*worley(p*10.,10)+.27*worley(p*20.,20)+.13*worley(p*40.,40), fine=.6*worley(p*24.,24)+.4*worley(p*48.,48), a=0.,k=.5; int n=3;
+  for(int j=0;j<5;j++){ a+=k*perlin(p*float(n),n); k*=.5; n*=2; }
+  o=vec4(low,mid,fine,a+.5); }`);
+const T = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_3D, T); gl.texStorage3D(gl.TEXTURE_3D, 1, gl.RGBA16F, N, N, N);
+for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.REPEAT], [gl.TEXTURE_WRAP_T, gl.REPEAT], [gl.TEXTURE_WRAP_R, gl.REPEAT]]) gl.texParameteri(gl.TEXTURE_3D, k, v);
+const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(0, 0, N, N); gl.useProgram(NOISE);
+for (let z = 0; z < N; z++) { gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, T, 0, z); gl.uniform1f(gl.getUniformLocation(NOISE, 'Z'), z); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+
+// The world repeats every 8 units to the side. The camera sees it without perspective, a little from above.
+const CLOUD = make(`#version 300 es
+precision highp float; precision highp sampler3D; uniform sampler3D N; uniform vec2 R; uniform vec4 A,B; uniform vec3 Q; out vec4 o; ${HASH}
+// A: lowest and highest y, how much the tops vary, how full. B: seed, lumps, tilt, detail
+float body(vec3 p){
+  vec3 q=p+vec3(0.,B.x*1.7,B.x);
+  float a=texture(N,vec3(q.x/8.,B.x*.137,q.z/8.)).a-.5, b=texture(N,vec3(q.x/4.+.31,B.x*.271,q.z/4.)).a-.5;
+  float top=A.w+A.z*(a*3.1+b*.9)-max(0.,p.z-1.9)*.85-max(0.,.9-p.z)*1.3;
+  return (top-p.y);
+}
+float dens(vec3 p,bool fine){
+  float s=body(p); if(s<-1.1) return 0.;
+  vec3 q=p+vec3(0.,B.x*1.7,B.x);
+  vec4 n=texture(N,q/vec3(4.)), m=texture(N,q/vec3(2.)+.37);
+  float d=s*.95+(n.r-.52)*B.y*1.55+(n.g-.5)*B.y*.62;
+  if(fine&&d>-.5&&d<.75){ d+=(m.g-.5)*B.w*.42; vec4 f=texture(N,q+.11); d+=(f.g-.5)*B.w*.17+(f.b-.5)*B.w*.10; }
+  return clamp(d*4.2,0.,1.);
+}
+const vec3 SUN=normalize(vec3(-.74,.64,-.12));
+void main(){
+  vec2 uv=gl_FragCoord.xy; uv.y+=Q.y; vec2 at=uv/R; float unit=8.;
+  vec3 dir=normalize(vec3(0.,-B.z,1.)), p=vec3(at.x*unit,mix(A.x,A.y,at.y),0.); p.y+=B.z*1.6;
+  float j=h3(ivec3(gl_FragCoord.xy,int(Q.z))).x, tr=1., sun=0., sky=0.; const float ST=.0125; const float SIG=22.;
+  p+=dir*ST*j;
+  for(int i=0;i<520&&tr>.004;i++,p+=dir*ST){
+    float s=body(p); if(s<-1.1){ p+=dir*ST*2.; continue; }
+    float d=dens(p,true); if(d<.004) continue;
+    float t=0.,l=.02,x=.0; vec3 jj=h3(ivec3(gl_FragCoord.xy,i+int(Q.z)*977));
+    for(int k=0;k<14;k++){ x+=l*.5; vec3 u=p+SUN*(x+l*(jj.y-.5)); t+=dens(u,k<8)*l; x+=l*.5; l*=1.34; }
+    t*=SIG;
+    float over=0.; l=.05; x=0.; for(int k=0;k<6;k++){ x+=l*.5; over+=dens(p+vec3(.10*(jj.z-.5),1.,-.35)*x,k<3)*l; x+=l*.5; l*=1.7; }
+    // Light that bounced many times inside goes deeper and spreads wider each time.
+    float a=1.,b=1.,L=0.; for(int k=0;k<5;k++){ L+=a*exp(-t*b); a*=.56; b*=.32; }
+    L/=2.15;
+    float powder=1.-.42*exp(-d*SIG*.055-t*.22);
+    float al=1.-exp(-d*SIG*ST);
+    sun+=tr*al*L*powder; sky+=tr*al*(.18+.82*exp(-over*SIG*.17));
+    tr*=1.-al;
+  }
+  float al=1.-tr; o=vec4(al>.001?sun/al:0.,al>.001?sky/al:0.,al,1.);
+}`);
+/** One plate; `a` and `b` as in the shader. Many passes are averaged, tile by tile, so the computer stays usable. */
+window.plate = async (w, h, a, b, passes = 12) => {
+  const F = gl.createTexture(), rb = gl.createFramebuffer(); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, F); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, w, h);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, rb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, F, 0);
+  gl.getExtension('EXT_float_blend'); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.viewport(0, 0, w, h);
+  gl.useProgram(CLOUD); const u = n => gl.getUniformLocation(CLOUD, n); gl.uniform1i(u('N'), 0); gl.uniform2f(u('R'), w, h); gl.uniform4f(u('A'), ...a); gl.uniform4f(u('B'), ...b);
+  gl.enable(gl.SCISSOR_TEST); const S = 256;
+  for (let k = 0; k < passes; k++) { gl.uniform3f(u('Q'), 0, 0, k); for (let y = 0; y < h; y += S) { for (let x = 0; x < w; x += S) { gl.scissor(x, y, S, S); gl.drawArrays(gl.TRIANGLES, 0, 3); } gl.flush(); await new Promise(r => setTimeout(r, 4)); } gl.finish(); }
+  gl.disable(gl.SCISSOR_TEST); gl.disable(gl.BLEND);
+  const d = new Float32Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.FLOAT, d);
+  const k = document.createElement('canvas'); k.width = w; k.height = h * 3; const g = k.getContext('2d'), im = g.createImageData(w, h * 3);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = ((h - 1 - y) * w + x) * 4; for (let n = 0; n < 3; n++) { const v = d[i + n] / passes * 255 + Math.random() - .5, q = ((n * h + y) * w + x) * 4; im.data[q] = im.data[q + 1] = im.data[q + 2] = v; im.data[q + 3] = 255; } }
+  g.putImageData(im, 0, 0);
+  gl.deleteTexture(F); gl.deleteFramebuffer(rb);
+  return k.toDataURL('image/png').slice(22);
+};
+document.title = 'ready';
+</script>
