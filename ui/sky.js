@@ -63,10 +63,13 @@ void main(){
 }`;
 // The finer picture is rounded to the screen's 256 steps with a little noise, or slow colour changes would show as bands.
 const SHOW = `#version 300 es
-precision highp float; uniform sampler2D P,D,Q,E; uniform vec2 R; uniform float A,B,X; out vec4 o;
+precision highp float; uniform sampler2D P,D,Q,E; uniform vec2 R; uniform float A,B,X,C; out vec4 o;
 ${WIND}
 float h(vec2 p){ vec3 q=fract(p.xyx*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
-void main(){ vec2 p=gl_FragCoord.xy; o=vec4(mix(texture(P,back(D,p,A,R)/R).rgb,texture(Q,back(E,p,B,R)/R).rgb,X)+(h(p)+h(p+71.7)-1.)/255.,1.); }`;
+// The sea of clouds breathes: slow swells of a few points pass through it, the open sky above stays where it is.
+vec2 swell(vec2 p){ vec2 u=p/R.y; float k=smoothstep(.78,.30,u.y);
+  return p+k*R.y*vec2(.0030*sin(C*.31+u.y*6.+u.x*1.3),.0062*sin(C*.44+u.x*2.6)+.0028*sin(C*.73-u.x*5.7+u.y*3.)); }
+void main(){ vec2 p=swell(gl_FragCoord.xy); o=vec4(mix(texture(P,back(D,p,A,R)/R).rgb,texture(Q,back(E,p,B,R)/R).rgb,X)+(h(p)+h(p+71.7)-1.)/255.,1.); }`;
 
 // zenith, horizon, lit cloud, shaded cloud, sun glow, stars
 const MOODS = {
@@ -102,7 +105,7 @@ export function sky(canvas, mood = 'day', rest = false) {
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0);
   gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-  const at = (p, l) => Object.fromEntries([...l].map(n => [n, gl.getUniformLocation(p, n)])), u = at(p, 'RTKJBPD'), v = at(show, 'RABXPDQE');
+  const at = (p, l) => Object.fromEntries([...l].map(n => [n, gl.getUniformLocation(p, n)])), u = at(p, 'RTKJBPD'), v = at(show, 'RABXCPDQE');
   gl.uniform1i(u.D, 1);
   gl.useProgram(show); gl.uniform1i(v.D, 1); gl.uniform1i(v.Q, 2); gl.uniform1i(v.E, 3); gl.useProgram(p);
   const mix = (a, b, x) => Array.isArray(a) ? a.map((v, i) => mix(v, b[i], x)) : a + (b - a) * x;
@@ -134,12 +137,12 @@ export function sky(canvas, mood = 'day', rest = false) {
   };
   const bind = (n, b) => { gl.activeTexture(gl.TEXTURE0 + n); gl.bindTexture(gl.TEXTURE_2D, b.tex); gl.activeTexture(gl.TEXTURE1 + n); gl.bindTexture(gl.TEXTURE_2D, b.near); };
   // A still sky is painted a few times, until the grain is averaged away, then costs nothing.
-  const still = rest || lite() || matchMedia('(prefers-reduced-motion: reduce)').matches || set.motion === 'off', fine = lite() ? .75 : 1, STRIPS = 8;
+  const still = rest || lite() || matchMedia('(prefers-reduced-motion: reduce)').matches || set.motion === 'off', fine = lite() ? .75 : 1, STRIPS = 48;
   // STEP: seconds of wind from one picture to the next. FIRST: pictures of one moment before the wind sets in.
   const STEP = .9, FIRST = 6;
   // The wind drops when nobody has touched Shifter for a while or another window is in front.
-  let clock = t0, pace = 0, awake = Date.now(), id = 0, last = 0, drawn = 0;
-  const seen = () => !still && Date.now() - awake < 90000 && info.front !== false;
+  let clock = t0, pace = 0, awake = Date.now(), id = 0, last = 0, mean = 16, heavy = false;
+  const seen = () => !still && Date.now() - awake < 300000 && info.front !== false;
   const touch = () => { awake = Date.now(); if (!still) id ||= requestAnimationFrame(draw); };
   addEventListener('pointermove', touch, { passive: true });
   /** Draws the next strip of the third picture. True when that picture is whole. */
@@ -147,7 +150,7 @@ export function sky(canvas, mood = 'day', rest = false) {
     const [, b, c] = pics, moving = !still && nth >= FIRST;
     gl.useProgram(p);
     // All strips of one picture share one moment, or the clouds would tear where strips meet.
-    if (!strip) { c.t = moving ? b.t + STEP : clock; gl.uniform2f(u.R, W, H); gl.uniform1f(u.T, c.t); gl.uniform1f(u.B, c.t - b.t); gl.uniform1f(u.K, Math.max(moving ? .14 : 0, 1 / (nth + 1))); gl.uniform1f(u.J, nth++ % 32); }
+    if (!strip) { c.t = moving ? b.t + STEP : clock; gl.uniform2f(u.R, W, H); gl.uniform1f(u.T, c.t); gl.uniform1f(u.B, c.t - b.t); gl.uniform1f(u.K, Math.max(moving ? .2 : 0, 1 / (nth + 1))); gl.uniform1f(u.J, nth++ % 32); }
     bind(0, b);
     gl.bindFramebuffer(gl.FRAMEBUFFER, c.fb);
     const y0 = Math.floor(H * strip / STRIPS), y1 = Math.floor(H * (strip + 1) / STRIPS);
@@ -157,28 +160,32 @@ export function sky(canvas, mood = 'day', rest = false) {
     return !(strip = (strip + 1) % STRIPS);
   };
   const next = () => { pics.push(pics.shift()); };
+  const fit = () => { const k = Math.min(devicePixelRatio, 1.5) * fine; return [Math.max(320, Math.round(canvas.clientWidth * k)), Math.max(180, Math.round(canvas.clientHeight * k))]; };
   const draw = now => {
     id = 0;
+    if (!canvas.clientWidth) { last = 0; return; } // put aside until the home page is back
     const on = seen();
     if (document.hidden || ready && !on && pace < .01) { last = 0; return; }
     id = requestAnimationFrame(draw);
-    // Thirty times a second: the clouds move less than a point in that time.
-    if (ready && now - last < 30) return;
+    // Every frame of a usual screen. A machine that cannot keep up gets an even thirty, which looks calmer than an uneven forty.
+    if (ready && now - last < (heavy || lite() ? 30 : 11)) return;
+    if (ready && last && now - last < 200 && !heavy) { mean += (now - last - mean) * .02; heavy = mean > 27; }
     const dt = last ? Math.min(.1, (now - last) / 1000) : 0;
     last = now;
-    const k = Math.min(devicePixelRatio, 1.5) * fine, w = Math.max(320, Math.round(canvas.clientWidth * k)), h = Math.max(180, Math.round(canvas.clientHeight * k));
+    const [w, h] = fit();
     if (W !== w || H !== h) alloc(w, h);
     // First the grain is averaged away, then one picture is drawn ahead, and then the wind sets in.
     if (!ready) {
-      if (!paintStrip()) return;
-      next(); put();
+      for (let i = 0; i < STRIPS / 8; i++) if (paintStrip()) { next(); put(); if (nth > 1) canvas.classList.add('lit'); break; }
+      if (strip) return;
       if (nth > FIRST) ready = true; else if (still && nth === FIRST) { cancelAnimationFrame(id); id = 0; }
       return;
     }
     pace += ((on ? 1 : 0) - pace) * Math.min(1, dt * 1.6);
     clock += dt * pace;
-    // Strips are spread over the time their picture is ahead, so every frame has the same work.
-    if (!whole && (now - drawn) * pace >= STEP * 900 / STRIPS) { drawn = now; whole = paintStrip(); }
+    // Strips keep step with the clock, so every frame has the same small share and the picture is whole before its time.
+    const due = Math.min(STRIPS, Math.ceil((clock - pics[0].t) / STEP * STRIPS * 1.12));
+    for (let i = 0; i < 6 && !whole && strip < due; i++) whole = paintStrip();
     if (whole && clock >= pics[1].t) { whole = false; next(); }
     put();
   };
@@ -187,11 +194,16 @@ export function sky(canvas, mood = 'day', rest = false) {
     if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
     gl.useProgram(show);
     bind(0, a); bind(2, b);
-    gl.uniform2f(v.R, W, H); gl.uniform1f(v.A, clock - a.t); gl.uniform1f(v.B, clock - b.t); gl.uniform1f(v.X, b.t > a.t ? Math.min(1, Math.max(0, (clock - a.t) / (b.t - a.t))) : 1);
+    gl.uniform2f(v.R, W, H); gl.uniform1f(v.C, clock); gl.uniform1f(v.A, clock - a.t); gl.uniform1f(v.B, clock - b.t); gl.uniform1f(v.X, b.t > a.t ? Math.min(1, Math.max(0, (clock - a.t) / (b.t - a.t))) : 1);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
-  const eye = new ResizeObserver(() => { if (still) nth = Math.min(nth, 1); id ||= requestAnimationFrame(draw); });
+  const eye = new ResizeObserver(() => {
+    if (!canvas.clientWidth) return;
+    const [w, h] = fit();
+    if (still) { if (nth >= FIRST && w === W && h === H) return; nth = Math.min(nth, 1); }
+    awake = Date.now(); id ||= requestAnimationFrame(draw);
+  });
   eye.observe(canvas);
   const stop = () => { t0 = clock; eye.disconnect(); removeEventListener('pointermove', touch); cancelAnimationFrame(id); gl.getExtension('WEBGL_lose_context')?.loseContext(); };
   /** Moves the light between two moods. */

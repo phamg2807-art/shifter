@@ -296,7 +296,7 @@ html[ship-oled][dark] :is(ytd-app,#background.ytd-masthead,#guide-inner-content,
 .ship-sub .words:empty{display:none}.ship-sub.held{cursor:grabbing;transition:none}
 .html5-video-player:not(.ytp-autohide) .ship-sub:not(.held){bottom:max(var(--y),96px)}
 #shorts-player .ship-sub:not(.held){bottom:max(var(--y),23%)}html.ship-sclean #shorts-player .ship-sub:not(.held){bottom:max(var(--y),6%)}
-.ship-sub.soft{font-family:"Be Vietnam Pro","Segoe UI Variable Display","Segoe UI",sans-serif;font-weight:500}.ship-sub.yt{font-family:"YouTube Sans",Roboto,Arial,sans-serif;font-weight:500}.ship-sub.serif{font-family:Georgia,"Times New Roman",serif}.ship-sub.round{font-family:"Segoe UI Black","Arial Black",sans-serif;letter-spacing:-.01em}
+.ship-sub.soft{font-family:Nunito,"Segoe UI Variable Display","Segoe UI",sans-serif;font-weight:500}.ship-sub.yt{font-family:"YouTube Sans",Roboto,Arial,sans-serif;font-weight:500}.ship-sub.serif{font-family:Georgia,"Times New Roman",serif}.ship-sub.round{font-family:"Segoe UI Black","Arial Black",sans-serif;letter-spacing:-.01em}
 .ship-sub p{margin:0}.ship-sub .words{padding:.26em .8em .32em;border-radius:.6em}
 .ship-sub .two{font-size:.72em;margin-top:.12em;opacity:.82}
 .ship-sub.glass .words{background:rgba(12,14,18,.5);backdrop-filter:blur(14px) saturate(1.4)}.ship-sub.box .words{background:rgba(0,0,0,.82);border-radius:.2em}

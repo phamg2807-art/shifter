@@ -2,6 +2,17 @@
 
 Versions before 0.5.0 are described in Vietnamese.
 
+## 0.5.3
+
+- The home page has more to offer. A pane at its foot shows the weather for a town you name, your tasks, the last pages you left and your notes. Each part can be turned off.
+- The clouds move as smoothly as your screen can show them, and rise and fall in slow swells.
+- Coming back to a home tab shows it at once. Its entrance only plays when the tab is new.
+- Shifter opens on one calm ground with a line of welcome, not a run of colours.
+- New typefaces: Nunito for reading, Fraunces for the clock and headings. Both are built in and know Vietnamese.
+- Icons answer the pointer with one small movement; the spinning, shaking and endless ones are gone. The open space at the foot of the sidebar shows its name.
+- New versions show up the same day. Shifter now looks for one at every start and every three hours, not once a day. One you put off with Later stays away for a day.
+- The background choices in the Home panel no longer overlap; long names take two lines.
+
 ## 0.5.2
 
 - Pages no longer flash blank when you scroll. Shifter took a small picture of the page's edge to colour the tab, and that emptied the whole page for a moment on sites with a picture or video at their left edge.

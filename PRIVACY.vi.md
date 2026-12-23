@@ -1,6 +1,6 @@
 # Riêng tư
 
-Cập nhật: 23/12/2026, cho bản 0.5.0. [English](PRIVACY.md)
+Cập nhật: 23/12/2026, cho bản 0.5.3. [English](PRIVACY.md)
 
 Shifter không có máy chủ riêng, không có tài khoản, không đếm lượt dùng, không gửi báo cáo lỗi. Lịch sử, dấu trang, ghi chú, trò chuyện với AI và cài đặt nằm trong thư mục dữ liệu trên máy bạn. Khoá API được mã hoá bằng tài khoản Windows của bạn (DPAPI).
 
@@ -15,9 +15,10 @@ Bảng này là phần do Shifter mở, ngoài các trang bạn vào.
 | `malware-filter.gitlab.io` | Không gửi gì về bạn, chỉ tải danh sách trang lừa đảo. Địa chỉ bạn vào được so ngay trên máy | Khi bản trên máy cũ hơn 3 ngày | Chưa tắt được |
 | SponsorBlock (`sponsor.ajay.app`) | 4 ký tự đầu của mã băm tên video, không phải tên video | Khi mở video YouTube, kể cả trong ẩn danh. **Bật sẵn** | Bảng công cụ YouTube, Bỏ qua đoạn tài trợ |
 | LRCLIB (`lrclib.net`) | Tên bài hát và kênh | Chỉ khi bạn bấm tìm lời, không bao giờ trong ẩn danh | Đừng bấm |
+| Open-Meteo (`open-meteo.com`) | Tên nơi bạn nhập, sau đó là toạ độ của nơi đó, chính xác khoảng một km | Chỉ sau khi bạn chọn nơi xem thời tiết ở trang chủ, rồi nửa giờ một lần khi đang hiện | Cài đặt, Trang chủ, Bên dưới lối tắt |
 | YouTube (`i.ytimg.com`) | Mã video, để lấy ảnh xem trước | Khi mở toàn cảnh tab hoặc trang chủ Xem phim | Gỡ gói Xem phim |
 | Cửa hàng Chrome và Edge | Mã các tiện ích bạn đã cài | Mỗi ngày một lần nếu có tiện ích từ cửa hàng | Gỡ tiện ích |
-| GitHub (`github.com`) | Không gửi gì về bạn, chỉ hỏi bản Shifter mới nhất và tải nó khi bạn bấm Cập nhật | Mỗi ngày một lần. **Bật sẵn** | Cài đặt, Giới thiệu, Tự tìm bản mới |
+| GitHub (`github.com`) | Không gửi gì về bạn, chỉ hỏi bản Shifter mới nhất và tải nó khi bạn bấm Cập nhật | Mỗi lần mở, rồi ba giờ một lần. **Bật sẵn** | Cài đặt, Giới thiệu, Tự tìm bản mới |
 | Máy chủ AI do bạn thêm | Câu hỏi, và phần trang hay ảnh bạn cho AI đọc | Khi bạn chat hoặc chạy workflow | Không thêm máy chủ, hoặc gỡ gói Lab |
 | `127.0.0.1` | Hỏi xem LM Studio hay Ollama có đang chạy | Khi mở phần model | Gỡ gói Lab |
 

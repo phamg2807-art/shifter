@@ -6,25 +6,27 @@ import { over } from './hull.js';
 import { toast } from './float.js';
 import { openTab } from './tabs.js';
 
-const DAY = 864e5, mb = n => (n / 1048576).toLocaleString(LOCALE, { maximumFractionDigits: 1 });
-let bar = null;
+const DAY = 864e5, REST = 2.5 * 36e5, mb = n => (n / 1048576).toLocaleString(LOCALE, { maximumFractionDigits: 1 });
+let bar = null, asked = 0;
 /** The host tells how far the download is. */
 export const renewed = m => { if (bar) { bar.value = m.got / m.all; bar.nextSibling.textContent = `${mb(m.got)} / ${mb(m.all)} MB`; } };
 
-/** Looks for a newer version. By itself once a day; `now` when the user asked, who then always gets an answer. */
+/** Looks for a newer version, on the hourly tick of app.js. By itself at every start and every three hours; `now` when the user asked, who then always gets an answer. */
 export async function renew(now) {
-  if (now !== true && (set.renew === false || exam.on || Date.now() - (set.renewAt ?? 0) < DAY)) return;
+  if (now !== true && (set.renew === false || exam.on || Date.now() - asked < REST)) return;
   let n;
   try { n = await ask('newest'); } catch (e) { if (now === true) toast(String(e)); return; }
-  set.renewAt = Date.now(); save('settings');
+  asked = Date.now();
   if (!n) return now === true ? toast(tr('You have the latest version')) : undefined;
-  if (now === true || n.version !== set.skip) card(n);
+  // One put off with Later stays away for a day.
+  const off = set.later?.v === n.version && Date.now() - set.later.at < DAY;
+  if (now === true || (n.version !== set.skip && !off)) card(n);
 }
 
 function card(n) {
   $('#toasts .renew')?.remove();
   const foot = h('div', { class: 'row end' }), e = h('section', { class: 'glass renew', 'aria-label': tr('Shifter {0} is here', n.version) });
-  const bye = () => { e.classList.add('bye'); setTimeout(() => { e.remove(); over(); }, 220); }, btn = (t, run, go) => h('button', { class: go ? 'btn go' : 'btn', onclick: run }, t);
+  const bye = () => { set.later = { v: n.version, at: Date.now() }; save('settings'); e.classList.add('bye'); setTimeout(() => { e.remove(); over(); }, 220); }, btn = (t, run, go) => h('button', { class: go ? 'btn go' : 'btn', onclick: run }, t);
   const offer = () => foot.replaceChildren(btn(tr('Skip this version'), () => { set.skip = n.version; save('settings'); bye(); toast(tr('Skipped. You can still update in Settings, About.')); }), btn(tr('Update'), get, true));
   const get = async () => {
     bar = h('progress', { max: 1, value: 0, 'aria-label': tr('Downloading the new version') });

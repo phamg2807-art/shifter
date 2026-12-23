@@ -28,7 +28,7 @@ export function drawSide() {
     document.body.append(h('div', { id: 'sizer', title: tr('Drag to change the width, double-click to fold'), ondblclick: toggleRail, onpointerdown: resizeSide }));
   }
   const [top, pins, list] = side.children, dock = $('.dock', side);
-  const chip = w => { const on = w.id === S.cur; return h('button', { class: `space${on ? ' on' : ''}`, title: `${w.name} (Alt+${S.ws.indexOf(w) + 1})`, 'aria-label': tr('Space: {0}', w.name), 'aria-pressed': on, style: `--c:${accent(w.tint)}`, onclick: e => on ? chipMenu(w, e.currentTarget) : goSpace(w), oncontextmenu: e => { e.preventDefault(); chipMenu(w, e.currentTarget); } }, icon(w.icon)); };
+  const chip = w => { const on = w.id === S.cur; return h('button', { class: `space${on ? ' on' : ''}`, title: `${w.name} (Alt+${S.ws.indexOf(w) + 1})`, 'aria-label': tr('Space: {0}', w.name), 'aria-pressed': on, style: `--c:${accent(w.tint)}`, onclick: e => on ? chipMenu(w, e.currentTarget) : goSpace(w), oncontextmenu: e => { e.preventDefault(); chipMenu(w, e.currentTarget); } }, icon(w.icon), on ? h('span', { class: 't' }, w.name) : null); };
   if (!top.firstChild) top.append(h('button', { class: 'lg', title: tr('Shifter menu'), 'aria-label': tr('Shifter menu'), onclick: e => shipMenu(e.currentTarget) }, mark()),
     h('button', { class: 'wsname', title: tr("Change the space's name, icon and colour"), onclick: e => chipMenu(space(), e.currentTarget) }), ib('side', tr('Fold the sidebar (Ctrl+B)'), toggleRail));
   const sig = JSON.stringify([S.ws, S.cur, dark(), oled()]);

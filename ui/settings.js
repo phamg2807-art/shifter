@@ -2,7 +2,7 @@
 import { tr, LANG, LOCALE } from './words.js';
 import { h, empty, ask, post, save, set, store, info, S, icon, ib, size, ENGINES, SITES, TINTS, hostOf, menu, toast, trust, wear, render, redraw, accent, SIDES, sideKind, setSide, openPage, plain, COMMANDS, float, closeLayer, pressed, copied } from './app.js';
 import { moveView } from './move.js';
-import { homeSet, BACKS, setBack } from './home.js';
+import { homeSet, BACKS, setBack, partPicks } from './home.js';
 import { openLab } from './lab.js';
 import { goPrivate, PRIV } from './extra.js';
 import { keySheet } from './keys.js';
@@ -49,6 +49,7 @@ const SECTIONS = {
     const o = homeSet(), flip = (k, n, s) => opt(n, s, sw(o[k], v => { set.home = { ...homeSet(), [k]: v }; save('settings'); }, n));
     return [h('div', { class: 'swabs big' }, BACKS.map(([k, n]) => h('button', { class: `swab ${k}`, 'aria-pressed': o.back === k, onclick: async b => { const e = b.currentTarget; if (await setBack(k)) [...e.parentNode.children].forEach(x => x.setAttribute('aria-pressed', x === e)); } }, h('i'), n))),
       flip('clock', tr('Clock')), flip('tray', tr('Shortcuts#home'), tr('Right-click to edit, drag to move')),
+      opt(tr('Below the shortcuts'), tr('Weather asks Open-Meteo, and only after you name a town'), partPicks()),
       opt(tr('Reset shortcuts'), tr('Go back to the sites you open most'), btn(tr('Reset'), () => { set.tiles = null; save('settings'); toast(tr('Shortcuts follow your history again')); }))];
   }],
   start: [tr('Startup and tabs'), 'bolt', () => [
@@ -105,7 +106,7 @@ const SECTIONS = {
   about: [tr('About'), 'info', () => {
     const disk = h('small', {}, tr('Measuring'));
     ask('disk').then(b => { disk.textContent = tr('{0} in {1}', size(b), info.home); });
-    return [opt('Shifter', tr('Version {0}', prefs.version), btn(tr('Check now'), async b => { const v = b.currentTarget; v.disabled = true; await renew(true); v.disabled = false; })), opt(tr('Check for new versions'), tr('Asks GitHub once a day. You always choose whether to update or skip.'), sw(set.renew !== false, v => { set.renew = v; save('settings'); }, tr('Check for new versions'))), opt(tr('Web engine'), `WebView2 ${prefs.engine}`), opt(tr('Crash reports'), tr('Kept on this computer only. Shifter never sends them anywhere'), btn(tr('View'), async () => { const t = await ask('report'); float(h('div', { class: 'glass modal extbox', role: 'dialog', 'aria-label': tr('Crash reports') }, h('h3', {}, tr('Crash reports')), t ? h('pre', { class: 'out' }, t.slice(0, 6000)) : h('p', { class: 'soft' }, tr('No crashes recorded.')), h('div', { class: 'row end' }, t ? h('button', { class: 'btn', onclick: () => { copied(t, tr('Report copied')); } }, tr('Copy#it')) : null, h('button', { class: 'btn', onclick: closeLayer }, tr('Close'))))); })), opt(tr('Backups'), tr('One a day, the last five are kept in the backup folder. They hold tabs, bookmarks, notes, history and settings.'), btn(tr('Open folder'), () => post('file', { path: `${info.home}\\backup` }))), h('div', { class: 'opt' }, h('div', {}, tr('Data'), disk), btn(tr('Open folder'), () => post('file', { path: info.home })))];
+    return [opt('Shifter', tr('Version {0}', prefs.version), btn(tr('Check now'), async b => { const v = b.currentTarget; v.disabled = true; await renew(true); v.disabled = false; })), opt(tr('Check for new versions'), tr('Asks GitHub when Shifter starts and every few hours. You always choose whether to update or skip.'), sw(set.renew !== false, v => { set.renew = v; save('settings'); }, tr('Check for new versions'))), opt(tr('Web engine'), `WebView2 ${prefs.engine}`), opt(tr('Crash reports'), tr('Kept on this computer only. Shifter never sends them anywhere'), btn(tr('View'), async () => { const t = await ask('report'); float(h('div', { class: 'glass modal extbox', role: 'dialog', 'aria-label': tr('Crash reports') }, h('h3', {}, tr('Crash reports')), t ? h('pre', { class: 'out' }, t.slice(0, 6000)) : h('p', { class: 'soft' }, tr('No crashes recorded.')), h('div', { class: 'row end' }, t ? h('button', { class: 'btn', onclick: () => { copied(t, tr('Report copied')); } }, tr('Copy#it')) : null, h('button', { class: 'btn', onclick: closeLayer }, tr('Close'))))); })), opt(tr('Backups'), tr('One a day, the last five are kept in the backup folder. They hold tabs, bookmarks, notes, history and settings.'), btn(tr('Open folder'), () => post('file', { path: `${info.home}\\backup` }))), h('div', { class: 'opt' }, h('div', {}, tr('Data'), disk), btn(tr('Open folder'), () => post('file', { path: info.home })))];
   }],
 };
 

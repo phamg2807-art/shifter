@@ -70,7 +70,7 @@ export async function shoot(p, v) {
   const b = await createImageBitmap(await (await fetch(`data:image/jpeg;base64,${data}`)).blob()), k = Math.min(1, 1280 / Math.max(b.width, b.height)), c = document.createElement('canvas'), x = c.getContext('2d'), z = b.width * k / v.w;
   c.width = b.width * k; c.height = b.height * k;
   x.drawImage(b, 0, 0, c.width, c.height);
-  x.font = '600 11px "Be Vietnam Pro",sans-serif'; x.textBaseline = 'top';
+  x.font = '700 11px Nunito,sans-serif'; x.textBaseline = 'top';
   for (const [n, l, t, w, h] of v.marks) { const a = Math.max(0, l * z), y = Math.max(0, t * z), d = x.measureText(n).width + 6; x.strokeStyle = '#e8590c'; x.strokeRect(a + .5, y + .5, w * z, h * z); x.fillStyle = '#e8590c'; x.fillRect(a, y, d, 14); x.fillStyle = '#fff'; x.fillText(n, a + 3, y + 1); }
   return c.toDataURL('image/jpeg', .8);
 }

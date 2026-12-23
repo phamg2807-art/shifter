@@ -14,10 +14,10 @@ export * from './pages.js';
 export * from './history.js';
 export * from './events.js';
 import { tr } from './words.js';
-import { ask, post } from './base.js';
+import { $, ask, post } from './base.js';
 import { cur, info, win, S, set, store, save, has } from './state.js';
 import { openTab, takeTabs, toUrl, openPage } from './tabs.js';
-import { layout, geo, sideW } from './hull.js';
+import { layout, geo, sideW, over } from './hull.js';
 import { drawBar } from './bar.js';
 import { toast } from './float.js';
 import { drawPages, render } from './pages.js';
@@ -31,6 +31,16 @@ addEventListener('resize', () => { if (cur()) { drawPages(); layout(false); draw
 addEventListener('contextmenu', e => { if (!e.target.closest('input,textarea,.msgs,.log')) e.preventDefault(); });
 addEventListener('dragover', e => e.preventDefault());
 addEventListener('drop', e => { e.preventDefault(); const u = e.dataTransfer.getData('text/uri-list'); if (u && !e.target.closest('.col')) openTab(u.split('\n')[0].trim()); });
+
+/** The host puts one line on the first page of a run (shell.rs). It goes once it could be read and what lies under it is drawn. */
+function welcome(now) {
+  const e = $('#greet');
+  if (!e) return;
+  const end = () => { if (e.classList.contains('bye')) return; e.classList.add('bye'); setTimeout(() => { e.remove(); over(); }, now ? 0 : 500); };
+  if (now) return end();
+  over(); e.onclick = end; addEventListener('keydown', end, { once: true });
+  setTimeout(end, Math.max(500, (set.motion === 'off' ? 900 : 2000) - performance.now()));
+}
 
 const init = await ask('ready');
 Object.assign(info, init);
@@ -59,6 +69,7 @@ if (set.strokes) post('strokes', { on: true });
 if (init.shut) takeTabs(init.shut, 'shut');
 past().then(drawBar);
 if (init.win) { if (cur()) render(); else openTab(); } else if (init.url) openTab(toUrl(init.url)); else if (set.hello !== 2 && !S.imported) openPage('hello'); else if ((set.boot === 'new' || init.died > 1) && cur()?.panes[0].url !== 'ship:start') openTab(); else render();
+welcome(!!init.url || init.hidden);
 if (S.imported && !init.win) {
   delete S.imported; save();
   told();

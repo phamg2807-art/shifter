@@ -1,6 +1,6 @@
 # Privacy
 
-Updated 23 December 2026, for version 0.5.0. [Tiếng Việt](PRIVACY.vi.md)
+Updated 23 December 2026, for version 0.5.3. [Tiếng Việt](PRIVACY.vi.md)
 
 Shifter has no server of its own, no accounts, no usage counting and no crash reporting. History, bookmarks, notes, AI chats and settings stay in the data folder on your computer. API keys are encrypted with your Windows account (DPAPI).
 
@@ -15,9 +15,10 @@ This table covers what Shifter opens, apart from the pages you visit.
 | `malware-filter.gitlab.io` | Nothing about you. It only downloads a list of phishing sites, and addresses are checked on your computer | When the copy on your computer is older than 3 days | Not possible yet |
 | SponsorBlock (`sponsor.ajay.app`) | The first 4 characters of a hash of the video id, not the id itself | When you open a YouTube video, also in private tabs. **On by default** | YouTube tools, Skip sponsored parts |
 | LRCLIB (`lrclib.net`) | The song and channel name | Only when you ask for lyrics, never in private tabs | Do not ask for lyrics |
+| Open-Meteo (`open-meteo.com`) | The town you name, then its position to about a kilometre | Only after you choose a town for the weather on the home page, then every half hour while it is shown | Settings, Home, Below the shortcuts |
 | YouTube (`i.ytimg.com`) | The video id, to fetch its thumbnail | When you open the tab overview or the Cinema home page | Remove the Cinema pack |
 | The Chrome and Edge stores | The ids of the extensions you installed | Once a day, if you have extensions from a store | Remove the extensions |
-| GitHub (`github.com`) | Nothing about you. It asks for the newest Shifter version, and downloads it when you choose Update | Once a day. **On by default** | Settings, About, Check for new versions |
+| GitHub (`github.com`) | Nothing about you. It asks for the newest Shifter version, and downloads it when you choose Update | At every start, then every three hours. **On by default** | Settings, About, Check for new versions |
 | AI servers you add | Your questions, and the page text or pictures you let the AI read | When you chat or run a workflow | Do not add a server, or remove the Lab pack |
 | `127.0.0.1` | Asks whether LM Studio or Ollama is running | When you open the models page | Remove the Lab pack |
 

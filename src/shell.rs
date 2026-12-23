@@ -17,18 +17,27 @@ static FILES: &[(&str, &str, &[u8])] = {
         ("motion.css", "text/css; charset=utf-8", include_bytes!("../ui/motion.css")),
         ("library.css", "text/css; charset=utf-8", include_bytes!("../ui/library.css")),
         $(($name, "text/javascript; charset=utf-8", include_bytes!(concat!("../ui/", $name))),)*
-        font!("latin-300"), font!("latin-400"), font!("latin-500"), font!("latin-600"),
-        font!("vietnamese-300"), font!("vietnamese-400"), font!("vietnamese-500"), font!("vietnamese-600"),
+        font!("text"), font!("text-vi"), font!("art"), font!("art-vi"),
     ] } }
-    macro_rules! font { ($name:literal) => { (concat!("font/", $name), "font/woff2", include_bytes!(concat!("../ui/font/be-vietnam-pro-", $name, "-normal.woff2"))) } }
-    ui!("app.js", "bar.js", "base.js", "board.js", "chat.js", "crop.js", "dev.js", "dock.js", "down.js", "events.js", "ext.js", "extra.js", "float.js", "flow.js", "hands.js", "hello.js", "history.js", "home.js", "hull.js", "icons.js", "keys.js", "lab.js", "library.js", "many.js", "marks.js", "move.js", "omni.js", "pages.js", "peek.js", "player.js", "quick.js", "read.js", "renew.js", "settings.js", "side.js", "skin.js", "sky.js", "state.js", "study.js", "tabs.js", "talk.js", "tools.js", "tree.js", "vi.js", "words.js")
+    macro_rules! font { ($name:literal) => { (concat!("font/", $name), "font/woff2", include_bytes!(concat!("../ui/font/", $name, ".woff2"))) } }
+    ui!("app.js", "bar.js", "base.js", "board.js", "chat.js", "crop.js", "dev.js", "dock.js", "down.js", "events.js", "ext.js", "extra.js", "float.js", "flow.js", "hands.js", "hello.js", "history.js", "home.js", "hull.js", "icons.js", "keys.js", "lab.js", "library.js", "many.js", "marks.js", "move.js", "omni.js", "pages.js", "peek.js", "player.js", "quick.js", "read.js", "renew.js", "settings.js", "side.js", "skin.js", "sky.js", "state.js", "study.js", "tabs.js", "talk.js", "tools.js", "tree.js", "vi.js", "weather.js", "words.js")
 };
+
+/// The page the interface starts from: its language, the ground it stands on, and the welcome of a new run. All of it is
+/// there with the first frame, so nothing changes colour while the rest loads.
+fn first_page(a: &App, html: &str) -> String {
+    let set = a.db.get("settings").unwrap_or(Value::Null);
+    let look = match set["theme"].as_str().unwrap_or("light") { "oled" => "dark oled", "dark" => "dark", "auto" if crate::system::os_dark() => "dark", _ => "" };
+    let look = if set["motion"] == "off" { format!("{look} still") } else { look.into() };
+    let html = html.replacen("<html lang=\"en\">", &format!("<html lang=\"{}\" class=\"{look}\">", if crate::words::vi() { "vi" } else { "en" }), 1);
+    if a.who.win != 0 || a.hidden.get() || crate::command::asked() { return html; }
+    let line = if set["hello"] == 2 { tr("Welcome back to Shifter", "Chào mừng trở lại Shifter") } else { tr("Welcome to Shifter", "Chào mừng đến với Shifter") };
+    html.replacen("<!--greet-->", &format!("<div id=\"greet\"><h1>{line}</h1><p>{}</p></div>", tr("By Sipium with love", "Từ Sipium, với tình yêu")), 1)
+}
 
 fn asset(a: &App, path: &str) -> Option<(Cow<'static, [u8]>, &'static str)> {
     if let Some(f) = FILES.iter().find(|f| f.0 == path) {
-        // The interface reads its language from its own page.
-        let page = path.is_empty() && crate::words::vi();
-        return Some((if page { String::from_utf8_lossy(f.2).replacen("lang=\"en\"", "lang=\"vi\"", 1).into_bytes().into() } else { f.2.into() }, f.1));
+        return Some((if path.is_empty() { first_page(a, &String::from_utf8_lossy(f.2)).into_bytes().into() } else { f.2.into() }, f.1));
     }
     if path == "wall" {
         return Some((std::fs::read(a.home.join("wall")).ok()?.into(), "image/jpeg"));

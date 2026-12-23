@@ -133,8 +133,8 @@ try {
     for (const k of ['history', 'downloads', 'exts', 'marks']) { await run(`$('.libnav [data-k=${k}]').click()`); await same(`return [cur().panes[0].url,$('.band').tag,S.tabs.length,$('.libnav [aria-current]').dataset.k]`, [`ship:${k}`, 1, n, k]); }
   });
   await check('icon động khi rê chuột, chạy hết rồi mới nghỉ', async () => {
-    const over = e => `(${e}).dispatchEvent(new PointerEvent('pointerover',{bubbles:true,pointerType:'mouse'}))`, on = `return $('.newrow .i-grid').classList.contains('hop')`;
-    await run(over(`$('.newrow .ib')`)); await same(on, true); await run(over('document.body')); await same(on, true); await rest(900); await same(on, false);
+    const over = e => `(${e}).dispatchEvent(new PointerEvent('pointerover',{bubbles:true,pointerType:'mouse'}))`, on = `return $('#probe svg').classList.contains('hop')`;
+    await run(`const b=A.ib('reload','x',()=>{});b.id='probe';document.body.append(b)`); await run(over(`$('#probe')`)); await same(on, true); await run(over('document.body')); await same(on, true); await rest(900); await same(on, false); await run(`$('#probe').remove()`);
   });
   await check('từng mục cài đặt', async () => { await run(`A.openPage('settings')`); await until(`return !!$('.prefs nav button')`); const n = await run(`return $$('.prefs nav button').length`); assert(n >= 10); for (let i = 0; i < n; i++) { await run(`$$('.prefs nav button')[${i}].click()`); await same(`return $('.prefs .body .in').textContent.length>20`, true); } });
   await check('tìm trong cài đặt', async () => { for (const [q, some] of [['mat khau', true], ['a', true], ['ram', true], ['zzzz', false]]) { await run(`const i=$('.prefs input');i.value='${q}';i.dispatchEvent(new Event('input'))`); await same(`return !$('.prefs .empty')`, some); } });

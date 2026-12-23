@@ -330,6 +330,19 @@ fn reads_the_card() {
 }
 
 /// Blocking: search suggestions for the address bar.
+/// Open-Meteo: the place of a town by its name, or the weather at a place. Two decimals, about a kilometre, are all it is told.
+pub fn weather(town: &str, at: Option<(f64, f64)>) -> Result<Value, String> {
+    let ask = |r: ureq::RequestBuilder<ureq::typestate::WithoutBody>| -> Option<Value> { serde_json::from_str(&r.call().ok().filter(|r| r.status() == 200)?.body_mut().read_to_string().ok()?).ok() };
+    let web = agent(Some(Duration::from_secs(12)));
+    let got = match at {
+        Some((lat, lon)) => ask(web.get("https://api.open-meteo.com/v1/forecast").query("latitude", format!("{lat:.2}")).query("longitude", format!("{lon:.2}"))
+            .query("current", "temperature_2m,weather_code,is_day").query("hourly", "temperature_2m,weather_code,is_day").query("daily", "temperature_2m_max,temperature_2m_min").query("timezone", "auto").query("forecast_days", "2"))
+            .filter(|v| v["current"]["temperature_2m"].is_number() && v["hourly"]["time"].is_array() && v["daily"]["temperature_2m_min"].is_array()),
+        None => ask(web.get("https://geocoding-api.open-meteo.com/v1/search").query("name", town).query("count", "1").query("language", tr("en", "vi")))
+            .map(|v| { let t = &v["results"][0]; if t["name"].is_string() { json!({"name": t["name"], "lat": t["latitude"], "lon": t["longitude"]}) } else { Value::Null } }),
+    };
+    got.ok_or_else(|| tr("Couldn't get the weather, check your network", "Không lấy được thời tiết, kiểm tra mạng").into())
+}
 pub fn suggest(q: &str) -> Value {
     let run = || -> Option<Value> {
         let text = agent(Some(Duration::from_secs(3)))

@@ -18,7 +18,7 @@ const soft = t => h('p', { class: 'soft' }, t);
 const more = (t, run) => h('button', { onclick: run }, t);
 let prompt = null; // fills the question box, when the board has one
 
-const W = {
+export const W = {
   ask: [tr('Ask AI'), 'chat', e => {
     const box = h('textarea', { rows: 2, placeholder: tr('Ask the selected model'), 'aria-label': tr('Question') }), who = h('small', { class: 'soft grow cutoff' }), out = h('div', { class: 'msg answer', hidden: true }), acts = h('div', { class: 'row', hidden: true });
     const send = h('button', { class: 'btn go', 'aria-label': tr('Send'), onclick: () => run() }, icon('send'));
@@ -41,13 +41,13 @@ const W = {
   models: [tr('Models'), 'chip', e => { e.append(modelBox()); }, () => more(tr('Manage'), () => openLab('models')), 'models'],
   jobs: [tr('Processes'), 'term', e => { e.append(...store.jobs.length ? store.jobs.map(j => h('div', { class: 'li' }, h('span', { class: `dot${running.has(j.id) ? ' run' : ''}` }), h('span', { class: 'm' }, j.name), toggle(j))) : [soft(tr('Model servers, bots, scripts. Start and stop them from here.')), h('button', { class: 'btn', onclick: () => editJob() }, tr('Add a process'))]); }, () => more(tr('Manage'), () => openLab('jobs')), 'jobs'],
   autos: [tr('Workflows'), 'bolt', e => { const l = [...store.flows].sort((a, b) => b.on - a.on); e.append(...l.length ? l.slice(0, 6).map(f => h('button', { class: 'li', onclick: () => openFlow(f) }, h('span', { class: `dot${busy.has(f.id) ? ' run' : f.ok === false ? ' bad' : f.on ? ' run' : ''}` }), h('span', { class: 'm' }, f.name, h('small', {}, whenText(f))), nextRun(f, h('time', { class: 'num' }), t => when(t / 1000)))) : [soft(tr('Shifter reads pages, asks AI, runs commands and reports back when you want it to.')), h('button', { class: 'btn', onclick: () => openLab('flows') }, tr('Create a workflow'))]); }, () => more(tr('Manage'), () => openLab('flows')), 'autos'],
-  tasks: [tr('Tasks'), 'check', e => {
+  tasks: [tr('Tasks'), 'check', (e, p, most = 7) => {
     const list = h('div'), add = h('input', { class: 'line', placeholder: tr('Type a task and press Enter'), 'aria-label': tr('Add a task') });
-    const draw = () => list.replaceChildren(...store.tasks.filter(t => t.col < 2).slice(0, 7).map(t => h('label', { class: 'li' }, h('input', { type: 'checkbox', class: 'tick', onchange: () => { t.col = 2; save('tasks'); setTimeout(draw, 260); } }), h('span', { class: 'm' }, t.text))));
+    const draw = () => list.replaceChildren(...store.tasks.filter(t => t.col < 2).slice(0, most).map(t => h('label', { class: 'li' }, h('input', { type: 'checkbox', class: 'tick', onchange: () => { t.col = 2; save('tasks'); setTimeout(draw, 260); } }), h('span', { class: 'm' }, t.text))));
     add.onkeydown = v => { const x = add.value.trim(); if (v.key !== 'Enter' || v.isComposing || !x) return; store.tasks.unshift({ id: uid(), text: x, col: 0 }); save('tasks'); add.value = ''; draw(); };
     draw(); e.append(list, add);
   }, () => more(tr('Open board'), () => openLab('board'))],
-  notes: [tr('Notes'), 'edit', e => { e.append(...store.notes.length ? store.notes.slice(0, 5).map(n => h('button', { class: 'li', onclick: () => editNote(n) }, h('span', { class: 'm' }, n.title || (n.text ?? '').slice(0, 90)))) : [soft(tr('Notes from AI, from web pages and your own.'))]); }, () => more(tr('Add'), () => editNote()), 'board'],
+  notes: [tr('Notes'), 'edit', (e, p, most = 5) => { e.append(...store.notes.length ? store.notes.slice(0, most).map(n => h('button', { class: 'li', onclick: () => editNote(n) }, h('span', { class: 'm' }, n.title || (n.text ?? '').slice(0, 90)))) : [soft(tr('Notes from AI, from web pages and your own.'))]); }, () => more(tr('Add'), () => editNote()), 'board'],
   prompts: [tr('Saved prompts'), 'book', e => {
     const list = set.prompts ??= PROMPTS.map(([name, text]) => ({ name, text }));
     const use = p => { if (prompt) return prompt(p.text); copied(p.text, tr('Prompt copied')); };

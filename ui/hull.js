@@ -211,7 +211,7 @@ export function over() {
     const o = bar.getBoundingClientRect(), under = sideKind() === 'hide' && bar.id === 'side' ? [] : panes.filter(e => !bar.contains(e)).map(still).filter(b => b.x < o.right && b.x + b.w > o.left && b.y < o.bottom && b.y + b.h > o.top);
     bar.style.clipPath = under.length ? `path(evenodd,"M-40 -40H${o.width + 40}V${o.height + 40}H-40z${under.map(b => rr(b.x - o.x, b.y - o.y, b.w, b.h, Math.min(b.r, b.h / 2, b.w / 2))).join('')}")` : '';
   }
-  post('over', { cover: !!$('#layer .veil') || drag.on, glass: panes.map(still), solid: [...document.querySelectorAll('.float,.toast,.renew')].map(still) });
+  post('over', { cover: !!$('#layer .veil,#greet') || drag.on, glass: panes.map(still), solid: [...document.querySelectorAll('.float,.toast,.renew')].map(still) });
 }
 /** A tab is being dragged. */
 export const drag = { on: false };

@@ -1,10 +1,18 @@
 // The home page. Each workspace mode has its own: a quiet search over the clouds, an AI board, or what to watch.
 import { tr, LOCALE } from './words.js';
 import { sky, moodNow } from './sky.js';
-import { mode as modeNow, $, h, empty, ask, save, set, info, S, cur, paneOf, isWeb, hostOf, fav, icon, ib, go, openTab, omni, menu, float, form, toast, redraw, dark, oled, openPage } from './app.js';
-import { boardView } from './board.js';
+import { mode as modeNow, $, h, empty, ask, save, set, info, S, cur, paneOf, isWeb, hostOf, fav, icon, ib, go, openTab, omni, menu, float, form, toast, redraw, dark, oled, openPage, lite } from './app.js';
+import { boardView, W } from './board.js';
+import { weather } from './weather.js';
 
-const DEFAULTS = { clock: true, tray: true, back: 'day' };
+const DEFAULTS = { clock: true, tray: true, back: 'day', parts: ['weather', 'tasks', 'recent', 'notes'] };
+/** What the pane at the foot of the home page can hold: a name, what draws it, and a button beside the name. */
+const PARTS = {
+  weather: [tr('Weather'), (e, p) => weather(e, p), () => weather.side()],
+  tasks: [tr('Tasks'), (e, p) => W.tasks[2](e, p, 3)],
+  recent: [tr('Pick up where you left off'), recent, () => h('button', { onclick: () => openPage('history') }, tr('History'))],
+  notes: [tr('Notes'), (e, p) => W.notes[2](e, p, 4), () => W.notes[3]()],
+};
 export const homeSet = () => ({ ...DEFAULTS, ...set.home });
 export const BACKS = [['day', tr('Follow theme')], ['dawn', tr('Sunrise')], ['dusk', tr('Sunset')], ['night', tr('Night')], ['auto', tr('Follow the clock')], ['plain', tr('Plain')], ['photo', tr('My picture')]];
 export async function setBack(k) {
@@ -13,6 +21,34 @@ export async function setBack(k) {
   save('settings');
   return true;
 }
+
+/** Buttons that put parts on the home page and take them off. */
+export const partPicks = done => h('div', { class: 'homeparts', role: 'group', 'aria-label': tr('Below the shortcuts') }, Object.entries(PARTS).map(([k, [n]]) => h('button', { type: 'button', 'aria-pressed': homeSet().parts.includes(k), onclick: b => {
+  const on = homeSet().parts.includes(k), parts = Object.keys(PARTS).filter(x => x === k ? !on : homeSet().parts.includes(x));
+  b.currentTarget.setAttribute('aria-pressed', !on); set.home = { ...homeSet(), parts }; save('settings'); done?.();
+} }, n)));
+
+// One sky waits for the next home page instead of being painted anew, so coming back to the tab shows it at once.
+let spare = null, last = {};
+function heaven(e, mood) {
+  const key = [mood, lite(), set.motion].join();
+  if (spare && spare.key !== key) drop();
+  const s = spare ?? { key, mood, c: h('canvas') };
+  spare = null; clearTimeout(s.t);
+  if (last[mood]) e.style.background = `center/100% 100% url(${last[mood]})`;
+  e.append(s.c);
+  if (!s.stop) { s.stop = sky(s.c, mood); s.c.addEventListener('webglcontextlost', () => { if (spare === s) spare = null; }); }
+  return () => { if (spare) return s.stop(); spare = s; s.t = setTimeout(drop, 300000); };
+}
+/** After five minutes away the memory goes back; a small picture of the sky stays, to begin from. */
+function drop() {
+  const s = spare; spare = null;
+  if (!s) return;
+  clearTimeout(s.t);
+  if (s.c.classList.contains('lit')) { const c = h('canvas', { width: 960, height: 540 }); c.getContext('2d').drawImage(s.c, 0, 0, 960, 540); last = { [s.mood]: c.toDataURL('image/jpeg', .86) }; }
+  s.stop();
+}
+const met = new Set(); // panes whose home page has made its entrance
 
 /** What the sky shows now: a mood, `photo` or `plain`. */
 export function moodOf() {
@@ -27,15 +63,16 @@ export function homePage(e, p) {
 
   const o = homeSet(), stops = [], mood = moodOf();
   e.classList.add(mood);
+  if (met.has(p.id)) e.classList.add('again'); else met.add(p.id);
   if (mood === 'photo') e.append(h('img', { class: 'wall', src: `wall?${info.wall}`, alt: '' }));
-  else if (mood !== 'plain') { const c = h('canvas'); e.append(c); stops.push(sky(c, mood)); }
+  else if (mood !== 'plain') stops.push(heaven(e, mood));
 
   const deck = h('div', { class: 'deck' }), find = finder(tr('Search or enter an address'));
-  e.append(h('div', { class: 'hold' }, deck), ib('gear', tr('Customise home'), b => homePanel(b.currentTarget), 'tune'));
+  e.append(h('div', { class: 'hold' }, deck, todayPane(o.parts, p, stops)), ib('gear', tr('Customise home'), b => homePanel(b.currentTarget), 'tune'));
   if (o.clock) {
     const time = h('div', { class: 'time num' }), date = h('div', { class: 'date' });
     deck.append(h('div', { class: 'now' }, time, date));
-    const tick = () => { const d = new Date(); time.textContent = d.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }); date.textContent = d.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' }); };
+    const tick = () => { const d = new Date(); time.textContent = d.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }); date.textContent = tr('{0}. It is {1}.', hello(d.getHours()), d.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' })); };
     tick();
     const id = setInterval(tick, 5000);
     stops.push(() => clearInterval(id));
@@ -43,6 +80,22 @@ export function homePage(e, p) {
   deck.append(find);
   if (o.tray) { const tray = h('div', { class: 'tray' }); deck.append(tray); places(tray, p); }
   e.stop = () => stops.forEach(f => f());
+}
+
+const hello = t => t < 5 ? tr('Good night') : t < 12 ? tr('Good morning') : t < 18 ? tr('Good afternoon') : tr('Good evening');
+function todayPane(parts, p, stops) {
+  const l = parts.filter(k => PARTS[k]);
+  return l.length ? h('div', { class: 'today' }, l.map(k => {
+    const [name, draw, side] = PARTS[k], body = h('div', { class: 'bodyx' }), stop = draw(body, p);
+    if (typeof stop === 'function') stops.push(stop);
+    return h('section', { 'aria-label': name }, h('h3', {}, name, side?.()), body);
+  })) : null;
+}
+/** The last pages of different sites that are not open now. */
+async function recent(e, p) {
+  const seen = new Set(S.tabs.flatMap(t => t.panes.map(x => x.url))), sites = new Set();
+  const l = (await ask('hist', { q: '', n: 80 })).filter(r => { const k = hostOf(r.url); return r.title && !seen.has(r.url) && !sites.has(k) && sites.add(k); }).slice(0, 4);
+  e.append(h('div', {}, l.length ? l.map(r => h('button', { class: 'li', title: r.url, onclick: v => v.ctrlKey ? openTab(r.url, { back: true }) : go(p, r.url) }, fav(r.url), h('span', { class: 'm' }, r.title.replace(/^\(\d+\) /, '')))) : h('p', { class: 'soft' }, tr('Pages you visit will be here to return to.'))));
 }
 
 /** The home search field. Typing hands over to the address panel, which opens exactly on top of it. */
@@ -98,6 +151,6 @@ async function cinema(e, p) {
 export function homePanel(at) {
   if (modeNow() !== 'web') { if (cur().panes[0].url !== 'ship:start') openPage('settings'); else toast(tr("Click the space's name to change the kind of home page")); return; }
   const flip = (k, name) => h('label', { class: 'opt' }, h('div', {}, name), h('input', { type: 'checkbox', class: 'sw', checked: homeSet()[k], onchange: v => { set.home = { ...homeSet(), [k]: v.target.checked }; save('settings'); redraw(); } }));
-  float(h('div', { class: 'glass panel' }, h('h3', {}, tr('Home')), flip('clock', tr('Clock')), flip('tray', tr('Shortcuts#home')),
+  float(h('div', { class: 'glass panel' }, h('h3', {}, tr('Home')), flip('clock', tr('Clock')), flip('tray', tr('Shortcuts#home')), h('div', {}, tr('Below the shortcuts'), partPicks(redraw)),
     h('div', { class: 'swabs' }, BACKS.map(([k, n]) => h('button', { class: `swab ${k}`, title: n, 'aria-label': n, 'aria-pressed': homeSet().back === k, onclick: async b => { const e = b.currentTarget; if (await setBack(k)) { redraw(); [...e.parentNode.children].forEach(x => x.setAttribute('aria-pressed', x === e)); } } }, h('i'), n)))), at ?? $('#bar .right'));
 }

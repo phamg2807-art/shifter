@@ -10,7 +10,7 @@ const text = `# Third-party work
 
 ## Included in the source
 
-- The **Be Vietnam Pro** font, SIL Open Font License 1.1, see [ui/font/LICENSE](ui/font/LICENSE).
+- The **Nunito** and **Fraunces** fonts, SIL Open Font License 1.1, see [ui/font/LICENSE](ui/font/LICENSE).
 - The **Imbue** font, used only on the website, SIL Open Font License 1.1, see [site/font/IMBUE-OFL.txt](site/font/IMBUE-OFL.txt).
 
 ## Downloaded while running, not part of the source or the exe
@@ -20,6 +20,7 @@ const text = `# Third-party work
 - **ABPVN**: https://github.com/abpvn/abpvn
 - **malware-filter** (Phishing, URLhaus): https://gitlab.com/malware-filter
 - **SponsorBlock** data: CC BY-NC-SA 4.0. https://sponsor.ajay.app
+- Weather from **Open-Meteo**, CC BY 4.0. https://open-meteo.com
 - Lyrics from **LRCLIB**. https://lrclib.net
 
 ## From Microsoft

@@ -29,6 +29,8 @@ use windows::{
 
 type Answer = std::result::Result<Value, String>;
 static ASKED: AtomicBool = AtomicBool::new(false);
+/// Whether the interface has started before in this run.
+pub fn asked() -> bool { ASKED.load(Ordering::Relaxed) }
 
 /// One command with what it needs.
 struct Ask {
@@ -241,6 +243,7 @@ unsafe fn stored(q: &Ask, c: &str) -> bool {
             q.reply(json!(r.is_ok()));
         }
         "suggest" => { let q = q.s("q"); answer(r, move || lab::suggest(&q)) }
+        "weather" => { let (t, at) = (q.s("q"), m["lat"].as_f64().zip(m["lon"].as_f64())); outcome(r, move || lab::weather(&t, at)) }
         "report" => q.reply(json!(std::fs::read_to_string(a.home.join("crash.txt")).ok())),
         "dls" => q.reply(a.db.downloads()),
         "dlsdel" => { a.db.forget_download(m["path"].as_str()); q.reply(json!(true)); }
