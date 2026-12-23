@@ -358,7 +358,7 @@ html.ship-sclean ytd-reel-video-renderer:hover .metadata-container:hover{opacity
   };
 
   // ---- playback
-  const QUALITY = [['highres', 'Cao nhất'], ['hd1440', '1440p'], ['hd1080', '1080p'], ['hd720', '720p'], ['large', '480p'], ['auto', 'Tự động']];
+  const QUALITY = [['highres', tr('Highest')], ['hd1440', '1440p'], ['hd1080', '1080p'], ['hd720', '720p'], ['large', '480p'], ['auto', tr('Automatic')]];
   const ORDER = ['highres', 'hd2880', 'hd2160', 'hd1440', 'hd1080', 'hd720', 'large', 'medium', 'small', 'tiny'];
   // At the two smallest sizes YouTube may also send poorer sound, so listening stops one step above them.
   const HEARQ = 'medium';
@@ -378,7 +378,7 @@ html.ship-sclean ytd-reel-video-renderer:hover .metadata-container:hover{opacity
     if (smoother && (!want || smoother.v !== v)) { smoother.stop(); smoother = null; }
     if (want && !smoother) smoother = shipSmooth(v, cap, why => { tired = true; smoother = null; say(why); }) ;
     else if (want && smoother.cap !== cap) smoother.limit = cap;
-    if (smoothNote?.isConnected) smoothNote.textContent = !cfg.smooth ? 'YouTube phát tối đa 60 fps, từ 720p trở lên.' : tired ? 'Máy này không theo kịp. Chọn lại để thử lần nữa.' : !smoother || !smoother.source() ? 'Bật video lên để xem.' : smoother.fps ? `Video ${smoother.source()} fps, đang hiện ${smoother.fps} fps.` : smoother.busy() ? 'Đang bắt đầu.' : `Video ${smoother.source()} fps, chưa cần thêm khung.`;
+    if (smoothNote?.isConnected) smoothNote.textContent = !cfg.smooth ? tr('YouTube plays at most 60 fps, from 720p up.') : tired ? tr("This computer can't keep up. Choose again to retry.") : !smoother || !smoother.source() ? tr('Show the video to watch it.') : smoother.fps ? tr('The video has {0} fps, showing {1} fps.', smoother.source(), smoother.fps) : smoother.busy() ? tr('Starting.') : tr('The video has {0} fps, no extra frames needed.', smoother.source());
   };
   const rate = () => isShorts() ? 'sspeed' : 'speed';
   const speed = () => { const x = video(), v = cfg[rate()]; if (x && !isAd() && x.playbackRate !== v) x.playbackRate = v; };
@@ -386,7 +386,7 @@ html.ship-sclean ytd-reel-video-renderer:hover .metadata-container:hover{opacity
 
   let audio;
   // Gains in decibels at 75, 260, 1000, 3600 and 10000 Hz, then how wide the stereo picture is.
-  const EQ = { flat: ['Nguyên bản', [0, 0, 0, 0, 0], 1], studio: ['Phòng thu', [3.5, .5, -.5, 1.5, 3], 1.18], bass: ['Trầm sâu', [7.5, 2.5, -1, 0, 1], 1.06], warm: ['Ấm', [3.5, 2.5, .5, -1.5, -2.5], 1.1], stage: ['Sân khấu', [3, -.5, -1, 2, 3.5], 1.5], voice: ['Rõ lời', [-5, -2, 2, 5, 1.5], 1], bright: ['Sáng', [0, -1, 0, 2.5, 6], 1.1], night: ['Đêm', [-7, -1, 1, 0, -4], .9] };
+  const EQ = { flat: [tr('Original'), [0, 0, 0, 0, 0], 1], studio: [tr('Studio'), [3.5, .5, -.5, 1.5, 3], 1.18], bass: [tr('Deep bass'), [7.5, 2.5, -1, 0, 1], 1.06], warm: [tr('Warm'), [3.5, 2.5, .5, -1.5, -2.5], 1.1], stage: [tr('Stage'), [3, -.5, -1, 2, 3.5], 1.5], voice: [tr('Clear voice'), [-5, -2, 2, 5, 1.5], 1], bright: [tr('Bright'), [0, -1, 0, 2.5, 6], 1.1], night: [tr('Night'), [-7, -1, 1, 0, -4], .9] };
   const FREQ = [75, 260, 1000, 3600, 10000];
   const toneKey = () => hearing() ? 'tone' : 'eq';
   const toneNow = () => { const k = cfg[toneKey()]; return k === 'own' ? [[0, 1, 2, 3, 4].map(i => cfg[`b${i}`]), cfg.width] : (EQ[k] ?? EQ.flat).slice(1); };
@@ -460,8 +460,8 @@ html.ship-sclean ytd-reel-video-renderer:hover .metadata-container:hover{opacity
     const v = video();
     if (!v || isAd()) return;
     if (loop.b != null && v.currentTime >= loop.b) v.currentTime = loop.a;
-    if (cfg.sponsor) for (const [a, b] of segments) if (v.currentTime >= a && v.currentTime < b - .3) { v.currentTime = b; say(`Đã bỏ qua ${Math.round(b - a)} giây`); break; }
-    if ((sleepAt && Date.now() > sleepAt) || (sleepEnd && v.duration - v.currentTime < .6)) { sleepAt = 0; sleepEnd = false; v.pause(); say('Đã dừng theo hẹn giờ'); ui?.sync(); }
+    if (cfg.sponsor) for (const [a, b] of segments) if (v.currentTime >= a && v.currentTime < b - .3) { v.currentTime = b; say(tr('Skipped {0} s', Math.round(b - a))); break; }
+    if ((sleepAt && Date.now() > sleepAt) || (sleepEnd && v.duration - v.currentTime < .6)) { sleepAt = 0; sleepEnd = false; v.pause(); say(tr('Stopped by the sleep timer')); ui?.sync(); }
     if (isShorts() && cfg.snext && v.duration - v.currentTime < .3 && moved !== vid()) { moved = vid(); document.querySelector('#navigation-button-down button')?.click(); }
   };
 
@@ -474,7 +474,7 @@ html.ship-sclean ytd-reel-video-renderer:hover .metadata-container:hover{opacity
       const a = el('a', { href: URL.createObjectURL(b), download: `${document.title.replace(/[\\/:*?"<>|]/g, '')} ${Math.floor(v.currentTime)}s.png` });
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-      say('Đã chụp khung hình');
+      say(tr('Frame captured'));
     });
   };
   const pip = () => document.pictureInPictureElement ? document.exitPictureInPicture() : video()?.requestPictureInPicture();
@@ -546,7 +546,7 @@ html.ship-sclean ytd-reel-video-renderer:hover .metadata-container:hover{opacity
     for (const [k, v] of [['--k', cfg.subsize], ['--c', cfg.subcolor], ['--y', `${cfg.suby}%`]]) box.e.style.setProperty(k, v);
     shown = '';
   };
-  const LANGS = [['', 'Tắt'], ['vi', 'Tiếng Việt'], ['en', 'English'], ['ja', '日本語'], ['ko', '한국어'], ['zh-Hans', '中文']];
+  const LANGS = [['', tr('Off')], ['vi', 'Tiếng Việt'], ['en', 'English'], ['ja', '日本語'], ['ko', '한국어'], ['zh-Hans', '中文']];
   /** The moment that reaches the ear: sound that goes through Shifter's equaliser comes out a little after the picture's clock. */
   const heardAt = v => v.currentTime - cfg.sublag - (audio?.v === v ? ((audio.ctx.outputLatency || 0) + (audio.ctx.baseLatency || 0) + .006) * v.playbackRate : 0);
   const caption = () => {
@@ -558,7 +558,7 @@ html.ship-sclean ytd-reel-video-renderer:hover .metadata-container:hover{opacity
     if (box?.p !== p) {
       box?.e.remove();
       const body = el('div', { className: 'words' }), tool = (t, title, run) => el('button', { type: 'button', title, onclick: x => { x.stopPropagation(); run(); save(); subStyle(); ui?.sync(); } }, t);
-      const e = el('div', { className: 'ship-sub' }, el('div', { className: 'ship-quick' }, tool('A−', 'Chữ nhỏ hơn', () => { cfg.subsize = Math.max(.6, cfg.subsize - .1); }), tool('A+', 'Chữ lớn hơn', () => { cfg.subsize = Math.min(2.4, cfg.subsize + .1); }), tool('Kiểu', 'Đổi nền chữ', () => { const l = ['glass', 'shadow', 'line', 'box']; cfg.subback = l[(l.indexOf(cfg.subback) + 1) % l.length]; }), tool('Song ngữ', 'Thêm hoặc bỏ dòng dịch', () => { cfg.sublang = cfg.sublang ? '' : 'vi'; second(); })), body);
+      const e = el('div', { className: 'ship-sub' }, el('div', { className: 'ship-quick' }, tool('A−', tr('Smaller text'), () => { cfg.subsize = Math.max(.6, cfg.subsize - .1); }), tool('A+', tr('Larger text'), () => { cfg.subsize = Math.min(2.4, cfg.subsize + .1); }), tool(tr('Style'), tr('Change text background'), () => { const l = ['glass', 'shadow', 'line', 'box']; cfg.subback = l[(l.indexOf(cfg.subback) + 1) % l.length]; }), tool(tr('Two languages'), tr('Show or hide the translated line'), () => { cfg.sublang = cfg.sublang ? '' : SHIP_LANG; second(); })), body);
       for (const t of ['click', 'dblclick']) e.addEventListener(t, x => x.stopPropagation());
       e.addEventListener('pointerdown', d => {
         if (d.target.closest('button')) return;
@@ -589,7 +589,7 @@ html.ship-sclean ytd-reel-video-renderer:hover .metadata-container:hover{opacity
   // ---- listening mode: cover, words and sound; the picture drops to its smallest stream
   let hear;
   const hearing = () => cfg.music && !isShorts() && location.pathname === '/watch';
-  const setMusic = on => { cfg.music = on; save(); toneShow(); music(); quality(); sound(); ui?.sync(); say(on ? 'Chế độ nghe nhạc' : 'Đã bật lại hình'); };
+  const setMusic = on => { cfg.music = on; save(); toneShow(); music(); quality(); sound(); ui?.sync(); say(on ? tr('Listening mode') : tr('Video is back on')); };
   const music = () => {
     const p = player(), on = hearing() && p && !isAd(), id = vid();
     p?.classList.toggle('ship-hear', !!on);
@@ -622,15 +622,15 @@ html.ship-sclean ytd-reel-video-renderer:hover .metadata-container:hover{opacity
   const drawTools = () => {
     if (!hear) return;
     hear.tools.classList.toggle('quiet', !!hear.none);
-    const b = (t, title, run) => el('button', { type: 'button', title, onclick: run }, t), lag = x => () => { cfg.sublag = Math.round((cfg.sublag + x) * 10) / 10; save(); say(`Lời ${cfg.sublag > 0 ? 'trễ' : 'sớm'} ${Math.abs(cfg.sublag).toFixed(1)} giây`); ui?.sync(); };
-    hear.tools.replaceChildren(...(hear.cues ? [b('Lời sớm hơn', 'Kéo lời lên sớm 0,2 giây', lag(-.2)), b('Trễ hơn', 'Lùi lời lại 0,2 giây', lag(.2))] : []), ...(hear.lrc || SHIP_PRIV ? [] : [b(hear.state ?? 'Tìm lời trên LRCLIB', 'Gửi tên bài và tên kênh tới lrclib.net, kho lời bài hát miễn phí', () => { cfg.lrc = true; save(); findLrc(); ui?.sync(); })]));
+    const b = (t, title, run) => el('button', { type: 'button', title, onclick: run }, t), lag = x => () => { cfg.sublag = Math.round((cfg.sublag + x) * 10) / 10; save(); say(tr('Lyrics {1} s {0}', cfg.sublag > 0 ? tr('later') : tr('earlier'), Math.abs(cfg.sublag).toFixed(1))); ui?.sync(); };
+    hear.tools.replaceChildren(...(hear.cues ? [b(tr('Earlier'), tr('Move the lyrics 0.2 s earlier'), lag(-.2)), b(tr('Later'), tr('Move the lyrics 0.2 s later'), lag(.2))] : []), ...(hear.lrc || SHIP_PRIV ? [] : [b(hear.state ?? tr('Find lyrics on LRCLIB'), tr('Sends the song and channel name to lrclib.net, a free lyrics library'), () => { cfg.lrc = true; save(); findLrc(); ui?.sync(); })]));
   };
   /** Looks the song up in LRCLIB, a free library of timed lyrics. Only after the user asked for it, never in private tabs. */
   const findLrc = async () => {
     const at = hear;
     if (!at?.d || SHIP_PRIV || at.lrc) return;
     const clean = s => s.replace(/[[(（【][^\])）】]*(official|video|audio|lyric|mv|m\/v|visuali|hd|4k|karaoke|remaster|prod|live|ver|speed|sped|slowed|nightcore|reverb|lofi)[^\])）】]*[\])）】]/gi, ' ').replace(/\b(official|music video|lyrics?( video)?|m\/v|mv|audio|visualizer|sped up|speed up|slowed( down)?|nightcore|reverb|lofi)\b|\+/gi, ' ').split(/[|｜]/)[0].replace(/["“”]/g, '').replace(/\s+/g, ' ').trim();
-    at.state = 'Đang tìm lời'; drawTools();
+    at.state = tr('Looking for lyrics'); drawTools();
     let hit = null;
     try {
       const l = await (await nativeFetch(`https://lrclib.net/api/search?q=${encodeURIComponent([clean(at.d.title ?? ''), / [-–] /.test(at.d.title ?? '') ? '' : (at.d.author ?? '').replace(/ - Topic$|VEVO$|Official.*$/i, '')].join(' ').trim())}`)).json(), len = video()?.duration ?? 0;
@@ -645,7 +645,7 @@ html.ship-sclean ytd-reel-video-renderer:hover .metadata-container:hover{opacity
       if (paced && subs.heardOf === at.id && !hit?.hit) hit = null;
     } catch {}
     if (hear !== at) return;
-    if (hit?.cues.length) { at.lrc = hit.cues; at.shown = null; } else { at.state = 'LRCLIB chưa có bài này'; at.none = true; }
+    if (hit?.cues.length) { at.lrc = hit.cues; at.shown = null; } else { at.state = tr("LRCLIB doesn't have this song"); at.none = true; }
     drawTools();
   };
   /** Where nobody sings for a while, three dots count the time until the next line. */
@@ -838,7 +838,7 @@ precision highp float;in vec2 p;in float h,x;uniform vec4 u;uniform vec3 a,b;out
     if (!isShorts()) return;
     if (!rail) {
       const b = (name, d, run, on) => { const c = el('span', { className: 'c' }, d ? glyph(d) : ''), t = el('span', {}, name), e = el('button', { type: 'button', title: name, onclick: () => { run(); save(); drawRail(); } }, c, t); e.c = c; e.on = on; return e; };
-      rail = el('div', { className: 'ship-rail' }, b('Tốc độ', '', () => { const l = [1, 1.25, 1.5, 2, .5]; setSpeed(l[(l.indexOf(cfg.sspeed) + 1) % l.length]); }, () => cfg.sspeed !== 1), b('Tự chuyển', G.next, () => { cfg.snext = !cfg.snext; }, () => cfg.snext), b('Ẩn chữ', G.clean, () => { cfg.sclean = !cfg.sclean; flags(); }, () => cfg.sclean), b('Nổi', G.pip, pip, () => !!document.pictureInPictureElement), b('Khung lớn', G.big, () => { location.href = `/watch?v=${vid()}`; }, () => false));
+      rail = el('div', { className: 'ship-rail' }, b(tr('Speed'), '', () => { const l = [1, 1.25, 1.5, 2, .5]; setSpeed(l[(l.indexOf(cfg.sspeed) + 1) % l.length]); }, () => cfg.sspeed !== 1), b(tr('Auto next'), G.next, () => { cfg.snext = !cfg.snext; }, () => cfg.snext), b(tr('Hide text'), G.clean, () => { cfg.sclean = !cfg.sclean; flags(); }, () => cfg.sclean), b(tr('Pop-out'), G.pip, pip, () => !!document.pictureInPictureElement), b(tr('Large player'), G.big, () => { location.href = `/watch?v=${vid()}`; }, () => false));
       document.body.append(rail);
     }
     railing ||= requestAnimationFrame(follow);
@@ -859,7 +859,7 @@ precision highp float;in vec2 p;in float h,x;uniform vec4 u;uniform vec3 a,b;out
     const chips = (label, opts, now, run) => {
       const bs = opts.map(([v, t]) => el('button', { type: 'button', onclick: () => { run(v); save(); ui.sync(); } }, t));
       syncs.push(() => bs.forEach((b, i) => b.setAttribute('aria-pressed', opts[i][0] === now())));
-      return [label ? el('div', { className: 'ship-row' }, label) : null, el('div', { className: 'ship-chips', role: 'group', 'aria-label': label || 'Lựa chọn' }, ...bs)];
+      return [label ? el('div', { className: 'ship-row' }, label) : null, el('div', { className: 'ship-chips', role: 'group', 'aria-label': label || tr('Choices') }, ...bs)];
     };
     const pick = (label, key, opts, done) => chips(label, opts, () => cfg[key], v => { cfg[key] = v; done(); });
     const sw = (label, key, done = () => {}, more) => {
@@ -868,35 +868,35 @@ precision highp float;in vec2 p;in float h,x;uniform vec4 u;uniform vec3 a,b;out
       return el('label', { className: 'ship-row' }, el('span', {}, label, more ? el('small', {}, more) : null), i);
     };
     const acts = (...l) => { const bs = l.map(([t, run]) => el('button', { type: 'button', onclick: () => { run(); ui.sync(); } }, t)); syncs.push(() => bs.forEach((b, i) => l[i][2] && b.setAttribute('aria-pressed', l[i][2]()))); return el('div', { className: 'ship-chips' }, ...bs); };
-    const colours = ['#ffffff', '#ffe45c', '#8ce8ff', '#a8f0b4', '#ffb3c7'].map(c => el('button', { type: 'button', style: `--c:${c}`, 'aria-label': `Màu ${c}`, onclick: () => { cfg.subcolor = c; save(); subStyle(); ui.sync(); } }));
+    const colours = ['#ffffff', '#ffe45c', '#8ce8ff', '#a8f0b4', '#ffb3c7'].map(c => el('button', { type: 'button', style: `--c:${c}`, 'aria-label': tr('{0} colour', c), onclick: () => { cfg.subcolor = c; save(); subStyle(); ui.sync(); } }));
     syncs.push(() => colours.forEach(b => b.setAttribute('aria-pressed', b.getAttribute('aria-label').endsWith(cfg.subcolor))));
     const views = [
-      ['Phát', [
-        ...range('Tốc độ', 'speed', .25, 4, .05, v => `${v}x`, speed), ...chips('', [[1, '1x'], [1.25, '1.25x'], [1.5, '1.5x'], [2, '2x'], [3, '3x']], () => cfg.speed, v => { cfg.speed = v; speed(); }),
-        ...pick('Chất lượng', 'quality', QUALITY, quality), ...pick('Làm mượt chuyển động (thử nghiệm)', 'smooth', [[0, 'Tắt'], [60, '60 fps'], [120, '120 fps'], [-1, 'Theo màn hình']], () => { tired = false; smooth(); }), smoothNote = el('small', { className: 'ship-note' }), ...pick('Bộ giải mã', 'codec', [['auto', 'Tự động'], ['av1', 'AV1'], ['vp9', 'VP9'], ['h264', 'H.264']], () => { location.href = `/watch?v=${vid()}&t=${video()?.currentTime | 0}s`; }),
-        acts(['Lặp video', () => { const v = video(); if (v) v.loop = !v.loop; }, () => !!video()?.loop], ['Lặp đoạn A–B', () => {
+      [tr('Play'), [
+        ...range(tr('Speed'), 'speed', .25, 4, .05, v => `${v}x`, speed), ...chips('', [[1, '1x'], [1.25, '1.25x'], [1.5, '1.5x'], [2, '2x'], [3, '3x']], () => cfg.speed, v => { cfg.speed = v; speed(); }),
+        ...pick(tr('Quality'), 'quality', QUALITY, quality), ...pick(tr('Smooth motion (experimental)'), 'smooth', [[0, tr('Off')], [60, '60 fps'], [120, '120 fps'], [-1, tr('Match the screen')]], () => { tired = false; smooth(); }), smoothNote = el('small', { className: 'ship-note' }), ...pick(tr('Codec'), 'codec', [['auto', tr('Automatic')], ['av1', 'AV1'], ['vp9', 'VP9'], ['h264', 'H.264']], () => { location.href = `/watch?v=${vid()}&t=${video()?.currentTime | 0}s`; }),
+        acts([tr('Loop video'), () => { const v = video(); if (v) v.loop = !v.loop; }, () => !!video()?.loop], [tr('Loop A–B'), () => {
           const t = video()?.currentTime ?? 0;
-          if (loop.a == null) { loop.a = t; say('Điểm A, bấm lần nữa để chọn B'); } else if (loop.b == null && t > loop.a) { loop.b = t; say('Đang lặp đoạn đã chọn'); } else { loop.a = loop.b = null; say('Đã bỏ lặp đoạn'); }
-        }, () => loop.a != null], ['Chụp hình', shot], ['Cửa sổ nổi', pip, () => !!document.pictureInPictureElement]),
-        sw('Bỏ qua đoạn tài trợ', 'sponsor', () => { segId = '-'; sponsor(); }), sw('Tự phát video kế tiếp', 'next', flags)]],
-      ['Âm thanh', [
-        el('label', { className: 'ship-row' }, el('span', {}, 'Chế độ nghe nhạc', el('small', {}, 'Lời chạy theo bài, sóng nhạc, hình giảm để nhẹ mạng. Phím N')), (() => { const i = el('input', { type: 'checkbox', className: 'ship-sw', onchange: () => setMusic(i.checked) }); syncs.push(() => { i.checked = cfg.music; }); return i; })()),
-        sw('Tự bật với video nhạc', 'automusic', () => autoMusic()), ...range('Âm lượng', 'boost', 0, 4, .1, v => `${Math.round(v * 100)}%`, sound), ...chips('Chất âm', [...Object.entries(EQ).map(([k, v]) => [k, v[0]]), ['own', 'Của tôi']], () => cfg[toneKey()], setTone),
-        ...['Trầm', 'Ấm', 'Giữa', 'Rõ', 'Sáng'].flatMap((t, i) => range(t, `b${i}`, -12, 12, .5, v => `${v > 0 ? '+' : ''}${v} dB`, () => { cfg[toneKey()] = 'own'; sound(); ui.sync(); })), ...range('Độ rộng âm thanh', 'width', .4, 1.8, .02, v => `${Math.round(v * 100)}%`, () => { cfg[toneKey()] = 'own'; sound(); ui.sync(); }), sw('Tự tìm lời trên LRCLIB', 'lrc', () => { if (cfg.lrc) findLrc(); }, 'Gửi tên bài và tên kênh tới lrclib.net khi nghe nhạc'), sw('Cân bằng đoạn to và nhỏ', 'level', sound),
-        ...chips('Hẹn giờ tắt', [[0, 'Không'], [15, '15 phút'], [30, '30 phút'], [60, '1 giờ'], ['end', 'Hết video']], () => sleepEnd ? 'end' : sleepAt ? ui.nap : 0, v => { sleepEnd = v === 'end'; sleepAt = v > 0 ? Date.now() + v * 60000 : 0; ui.nap = v; }), sw('Cuộn trên video để chỉnh âm lượng', 'wheel')]],
-      ['Phụ đề', [
-        sw('Dùng phụ đề của Shifter', 'sub', subStyle, 'Kéo phụ đề để đổi chỗ, rê chuột vào để chỉnh nhanh'), ...range('Cỡ chữ', 'subsize', .6, 2.4, .1, v => `${Math.round(v * 100)}%`, subStyle),
-        ...pick('Dòng dịch thứ hai', 'sublang', LANGS, second), ...pick('Phông chữ', 'subfont', [['soft', 'Mềm'], ['yt', 'YouTube'], ['serif', 'Có chân'], ['round', 'Đậm']], subStyle), ...pick('Nền chữ', 'subback', [['glass', 'Kính'], ['shadow', 'Bóng'], ['line', 'Viền'], ['box', 'Hộp đen']], subStyle),
-        el('div', { className: 'ship-row' }, 'Màu chữ', el('div', { className: 'ship-dots' }, ...colours)), sw('Sáng dần theo từng từ', 'sing', () => { shown = ''; if (hear) hear.shown = null; }, 'Phụ đề không ghi giờ từng từ thì Shifter ước lượng'), ...range('Lệch thời gian', 'sublag', -5, 5, .1, v => `${v > 0 ? '+' : ''}${v.toFixed(1)} giây`, () => {})]],
-      ['Khung hình', [
-        sw('Ánh sáng tràn trang', 'glow', light, 'Màu ở rìa hình toả ra cả trang'), sw('Nền tối khi xem video', 'night', light, 'Ánh sáng chỉ rõ trên nền tối'), ...range('Độ mạnh của ánh sáng', 'glowk', .2, 1, .05, v => `${Math.round(v * 100)}%`, light), sw('Luôn mở khung rộng', 'wide', flags), sw('Chỉ xem video', 'focus', flags, 'Ẩn cột gợi ý và bình luận'), sw('Ẩn thẻ che cuối video', 'ends', flags), sw('Ẩn Shorts khỏi YouTube', 'shorts', flags), sw('Chặn quảng cáo', 'ads'), sw('Hiện bitrate và khung hình', 'stats')]],
+          if (loop.a == null) { loop.a = t; say(tr('Point A is set, click again to choose B')); } else if (loop.b == null && t > loop.a) { loop.b = t; say(tr('Looping the chosen part')); } else { loop.a = loop.b = null; say(tr('Loop removed')); }
+        }, () => loop.a != null], [tr('Take a picture'), shot], [tr('Picture in picture'), pip, () => !!document.pictureInPictureElement]),
+        sw(tr('Skip sponsored parts'), 'sponsor', () => { segId = '-'; sponsor(); }), sw(tr('Autoplay the next video'), 'next', flags)]],
+      [tr('Sound'), [
+        el('label', { className: 'ship-row' }, el('span', {}, tr('Listening mode'), el('small', {}, tr('Lyrics that follow the song, sound waves, and a smaller picture to save data. Key N'))), (() => { const i = el('input', { type: 'checkbox', className: 'ship-sw', onchange: () => setMusic(i.checked) }); syncs.push(() => { i.checked = cfg.music; }); return i; })()),
+        sw(tr('Turn on for music videos'), 'automusic', () => autoMusic()), ...range(tr('Volume'), 'boost', 0, 4, .1, v => `${Math.round(v * 100)}%`, sound), ...chips(tr('Sound style'), [...Object.entries(EQ).map(([k, v]) => [k, v[0]]), ['own', tr('Mine')]], () => cfg[toneKey()], setTone),
+        ...[tr('Bass'), tr('Warm'), tr('Mids'), tr('Treble'), tr('Bright')].flatMap((t, i) => range(t, `b${i}`, -12, 12, .5, v => `${v > 0 ? '+' : ''}${v} dB`, () => { cfg[toneKey()] = 'own'; sound(); ui.sync(); })), ...range(tr('Sound width'), 'width', .4, 1.8, .02, v => `${Math.round(v * 100)}%`, () => { cfg[toneKey()] = 'own'; sound(); ui.sync(); }), sw(tr('Find lyrics on LRCLIB automatically'), 'lrc', () => { if (cfg.lrc) findLrc(); }, tr('Sends the song and channel name to lrclib.net while listening')), sw(tr('Even out loud and quiet parts'), 'level', sound),
+        ...chips(tr('Sleep timer'), [[0, tr('Off#nap')], [15, tr('15 min')], [30, tr('30 min')], [60, tr('1 hour')], ['end', tr('End of video')]], () => sleepEnd ? 'end' : sleepAt ? ui.nap : 0, v => { sleepEnd = v === 'end'; sleepAt = v > 0 ? Date.now() + v * 60000 : 0; ui.nap = v; }), sw(tr('Scroll over the video to change the volume'), 'wheel')]],
+      [tr('Subtitles'), [
+        sw(tr("Use Shifter's subtitles"), 'sub', subStyle, tr('Drag the subtitles to move them, point at them for quick changes')), ...range(tr('Text size'), 'subsize', .6, 2.4, .1, v => `${Math.round(v * 100)}%`, subStyle),
+        ...pick(tr('Second, translated line'), 'sublang', LANGS, second), ...pick(tr('Font'), 'subfont', [['soft', tr('Soft')], ['yt', 'YouTube'], ['serif', tr('Serif')], ['round', tr('Bold')]], subStyle), ...pick(tr('Text background'), 'subback', [['glass', tr('Glass')], ['shadow', tr('Shadow')], ['line', tr('Outline')], ['box', tr('Black box')]], subStyle),
+        el('div', { className: 'ship-row' }, tr('Text colour'), el('div', { className: 'ship-dots' }, ...colours)), sw(tr('Light up word by word'), 'sing', () => { shown = ''; if (hear) hear.shown = null; }, tr('When subtitles have no time for each word, Shifter estimates it')), ...range(tr('Time shift'), 'sublag', -5, 5, .1, v => tr('{0}{1} s', v > 0 ? '+' : '', v.toFixed(1)), () => {})]],
+      [tr('Picture'), [
+        sw(tr('Ambient light'), 'glow', light, tr('Colours at the edge of the picture spread over the page')), sw(tr('Dark background while watching'), 'night', light, tr('The light only shows well on a dark background')), ...range(tr('Strength of the light'), 'glowk', .2, 1, .05, v => `${Math.round(v * 100)}%`, light), sw(tr('Always use the wide player'), 'wide', flags), sw(tr('Video only'), 'focus', flags, tr('Hides suggestions and comments')), sw(tr('Hide end cards'), 'ends', flags), sw(tr('Hide Shorts on YouTube'), 'shorts', flags), sw(tr('Block ads'), 'ads'), sw(tr('Show bitrate and frame rate'), 'stats')]],
     ];
     const body = el('div', { className: 'ship-body' }), tabs = views.map(([n], i) => el('button', { type: 'button', role: 'tab', onclick: () => { page = i; turn(); } }, n));
     const turn = () => { body.replaceChildren(...views[page][1].filter(Boolean)); body.scrollTop = 0; tabs.forEach((t, i) => t.setAttribute('aria-selected', i === page)); };
     turn();
-    const panel = el('div', { className: 'ship-panel', role: 'dialog', 'aria-label': 'Công cụ video của Shifter' }, el('div', { className: 'ship-tabs', role: 'tablist' }, ...tabs), body);
+    const panel = el('div', { className: 'ship-panel', role: 'dialog', 'aria-label': tr("Shifter's video tools") }, el('div', { className: 'ship-tabs', role: 'tablist' }, ...tabs), body);
     for (const t of ['click', 'dblclick', 'mousedown', 'keydown', 'wheel']) panel.addEventListener(t, e => e.stopPropagation());
-    const btn = el('button', { className: 'ytp-button ship-btn', title: 'Công cụ video của Shifter', 'aria-label': 'Công cụ video của Shifter', onclick: e => { e.stopPropagation(); ui.sync(); if (panel.classList.toggle('on')) { if (p.classList.contains('ytp-settings-shown') || p.querySelector('.ytp-settings-button[aria-expanded=true]')) p.querySelector('.ytp-settings-button').click(); panel.classList.add('on'); } } }, glyph(G.ship));
+    const btn = el('button', { className: 'ytp-button ship-btn', title: tr("Shifter's video tools"), 'aria-label': tr("Shifter's video tools"), onclick: e => { e.stopPropagation(); ui.sync(); if (panel.classList.toggle('on')) { if (p.classList.contains('ytp-settings-shown') || p.querySelector('.ytp-settings-button[aria-expanded=true]')) p.querySelector('.ytp-settings-button').click(); panel.classList.add('on'); } } }, glyph(G.ship));
     p.append(panel);
     toneShow();
     ui = { p, panel, btn, nap: 0, sync: () => syncs.forEach(f => f()) };
@@ -909,7 +909,7 @@ precision highp float;in vec2 p;in float h,x;uniform vec4 u;uniform vec3 a,b;out
     if (!cfg.wheel || isShorts() || !v || !p.contains(e.target) || e.target.closest('.ship-panel,.ytp-popup')) return;
     e.preventDefault(); e.stopPropagation();
     const n = Math.min(100, Math.max(0, (p.getVolume?.() ?? v.volume * 100) - Math.sign(e.deltaY) * 4));
-    p.unMute?.(); p.setVolume?.(n); say(`Âm lượng ${Math.round(n)}%`);
+    p.unMute?.(); p.setVolume?.(n); say(tr('Volume {0}%', Math.round(n)));
   }, { capture: true, passive: false });
 
   const flags = () => {
@@ -938,7 +938,7 @@ precision highp float;in vec2 p;in float h,x;uniform vec4 u;uniform vec3 a,b;out
     const f = p.getPlayerResponse?.()?.streamingData?.adaptiveFormats?.find(x => x.itag === itag);
     const ahead = v.buffered.length ? v.buffered.end(v.buffered.length - 1) - v.currentTime : 0;
     const codec = /av01/.test(f?.mimeType) ? 'AV1' : /vp0?9/.test(f?.mimeType) ? 'VP9' : /avc1/.test(f?.mimeType) ? 'H.264' : '';
-    s.textContent = [`${v.videoWidth}×${v.videoHeight} ${codec}`, `${q.totalVideoFrames - frames} khung/giây, rớt ${q.droppedVideoFrames - dropped}`, f ? `${(f.bitrate / 1e6).toFixed(1)} Mbps` : '', `Đệm trước ${ahead.toFixed(0)} giây`].filter(Boolean).join('\n');
+    s.textContent = [`${v.videoWidth}×${v.videoHeight} ${codec}`, tr('{0} frames/s, {1} dropped', q.totalVideoFrames - frames, q.droppedVideoFrames - dropped), f ? `${(f.bitrate / 1e6).toFixed(1)} Mbps` : '', tr('{0} s buffered', ahead.toFixed(0))].filter(Boolean).join('\n');
     frames = q.totalVideoFrames; dropped = q.droppedVideoFrames;
   };
 

@@ -1,5 +1,6 @@
 //! Several windows and several people. Each window past the first is a small Shifter of its own that shares the
-//! engine, the cookies and the database of the first. Each person ("hồ sơ") has a data folder of their own.
+//! engine, the cookies and the database of the first. Each person has a data folder of their own.
+use crate::words::tr;
 use crate::{emit, App};
 use serde_json::{json, Value};
 use std::{fs, os::windows::process::CommandExt, path::{Path, PathBuf}, process::Command};
@@ -104,6 +105,7 @@ pub fn heard(a: &App, what: &str) {
             *a.trusted.borrow_mut() = a.db.get(what).and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
             emit(json!({"t": "sync", "k": what, "v": *a.trusted.borrow()}));
         }
+        "lang" => { crate::words::load(&a.base); a.fresh(); }
         k if SHARED.contains(&k) => emit(json!({"t": "sync", "k": k, "v": a.db.get(k)})),
         _ => {}
     }
@@ -120,7 +122,7 @@ fn append(a: &App, k: &str, tabs: &Value) -> Result<(), String> {
 /// Opens a further window with this state, at a point of this one when given.
 pub fn window(a: &App, state: &Value, at: Option<(i32, i32)>) -> Result<Value, String> {
     let live = open(&a.class);
-    let n = (2..=MOST).find(|n| !live.iter().any(|(m, _)| m == n) && a.db.get(&format!("state~{n}")).is_none()).ok_or("Đã mở quá nhiều cửa sổ")?;
+    let n = (2..=MOST).find(|n| !live.iter().any(|(m, _)| m == n) && a.db.get(&format!("state~{n}")).is_none()).ok_or(tr("Too many windows are open", "Đã mở quá nhiều cửa sổ"))?;
     let who = Who { win: n, ..a.who.clone() };
     a.db.set(&who.key("state"), state).map_err(|e| e.to_string())?;
     let mut p = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
@@ -136,9 +138,9 @@ pub fn window(a: &App, state: &Value, at: Option<(i32, i32)>) -> Result<Value, S
 }
 /// Hands tabs to a window that is already open.
 pub fn give(a: &App, n: u32, tabs: &Value) -> Result<Value, String> {
-    let h = open(&a.class).into_iter().find(|x| x.0 == n && x.1 != a.hwnd).ok_or("Cửa sổ đó đã đóng")?.1;
+    let h = open(&a.class).into_iter().find(|x| x.0 == n && x.1 != a.hwnd).ok_or(tr("That window is closed", "Cửa sổ đó đã đóng"))?.1;
     append(a, &Who { win: n, ..a.who.clone() }.key("moved"), tabs)?;
-    if !tell(h, "moved") { return Err("Cửa sổ đó không phản hồi".into()); }
+    if !tell(h, "moved") { return Err(tr("That window is not responding", "Cửa sổ đó không phản hồi").into()); }
     unsafe { let _ = SetForegroundWindow(h); }
     Ok(json!(true))
 }
@@ -178,7 +180,7 @@ pub fn people(a: &App) -> Value {
         json!({"id": id, "name": c["name"], "tint": c["tint"], "open": !open(&class(base, &Who { person: id.clone(), win: 0 })).is_empty()})
     }).collect();
     l.sort_by_key(|v| v["name"].as_str().unwrap_or("").to_lowercase());
-    l.insert(0, json!({"id": "", "name": "Hồ sơ chính", "tint": "sea", "open": !open(base).is_empty()}));
+    l.insert(0, json!({"id": "", "name": tr("Main profile", "Hồ sơ chính"), "tint": "sea", "open": !open(base).is_empty()}));
     json!({"now": a.who.person, "list": l})
 }
 pub fn name(a: &App) -> Option<String> { (!a.who.person.is_empty()).then(|| card(&a.base, &a.who.person)["name"].as_str().unwrap_or("").to_string()) }
@@ -191,26 +193,26 @@ pub fn add_person(a: &App, name: &str, tint: &str) -> Result<Value, String> {
     Ok(json!(id))
 }
 pub fn rename(a: &App, id: &str, name: &str, tint: &str) -> Result<(), String> {
-    if !is_id(id) || name.trim().is_empty() { return Err("Hồ sơ cần có tên".into()); }
+    if !is_id(id) || name.trim().is_empty() { return Err(tr("The profile needs a name", "Hồ sơ cần có tên").into()); }
     let dir = a.base.join("ho-so").join(id);
     fs::create_dir_all(&dir).and_then(|_| fs::write(dir.join("ten.json"), json!({"name": name.trim(), "tint": tint}).to_string())).map_err(|e| e.to_string())
 }
 pub fn enter(a: &App, id: &str) -> Result<(), String> {
-    if !id.is_empty() && !(is_id(id) && a.base.join("ho-so").join(id).is_dir()) { return Err("Không còn hồ sơ này".into()); }
+    if !id.is_empty() && !(is_id(id) && a.base.join("ho-so").join(id).is_dir()) { return Err(tr("This profile no longer exists", "Không còn hồ sơ này").into()); }
     unsafe { let _ = AllowSetForegroundWindow(u32::MAX); }
     spawn(&Who { person: id.into(), win: 0 }, &[])
 }
 /// Goes to the recycle bin, so a mistake can be undone.
 pub fn remove(a: &App, id: &str) -> Result<(), String> {
-    if !is_id(id) { return Err("Không xoá được hồ sơ này".into()); }
-    if !open(&class(&a.root, &Who { person: id.into(), win: 0 })).is_empty() { return Err("Hãy đóng mọi cửa sổ của hồ sơ này trước".into()); }
+    if !is_id(id) { return Err(tr("This profile can't be deleted", "Không xoá được hồ sơ này").into()); }
+    if !open(&class(&a.root, &Who { person: id.into(), win: 0 })).is_empty() { return Err(tr("Close all windows of this profile first", "Hãy đóng mọi cửa sổ của hồ sơ này trước").into()); }
     bin(&a.base.join("ho-so").join(id))
 }
 pub fn bin(p: &Path) -> Result<(), String> {
     let from: Vec<u16> = p.to_string_lossy().encode_utf16().chain([0, 0]).collect();
     let mut o = SHFILEOPSTRUCTW { wFunc: FO_DELETE, pFrom: PCWSTR(from.as_ptr()), fFlags: (FOF_ALLOWUNDO | FOF_WANTNUKEWARNING | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI).0 as u16, ..Default::default() };
     let r = unsafe { SHFileOperationW(&mut o) };
-    if r == 0 && !o.fAnyOperationsAborted.as_bool() && !p.exists() { Ok(()) } else { Err("Chưa xoá được vì còn chương trình đang dùng thư mục này. Thử lại sau ít giây.".into()) }
+    if r == 0 && !o.fAnyOperationsAborted.as_bool() && !p.exists() { Ok(()) } else { Err(tr("Couldn't delete it yet, because a program is using the folder. Try again in a few seconds.", "Chưa xoá được vì còn chương trình đang dùng thư mục này. Thử lại sau ít giây.").into()) }
 }
 /// Gives each person a button of their own on the taskbar.
 pub fn stand_apart(who: &Who) {

@@ -13,6 +13,7 @@ export * from './omni.js';
 export * from './pages.js';
 export * from './history.js';
 export * from './events.js';
+import { tr } from './words.js';
 import { ask, post } from './base.js';
 import { cur, info, win, S, set, store, save, has } from './state.js';
 import { openTab, takeTabs, toUrl, openPage } from './tabs.js';
@@ -38,7 +39,13 @@ if (init.kv.state?.ws?.length) Object.assign(S, init.kv.state);
 for (const w of S.ws) if (!w.icon) Object.assign(w, { main: { icon: 'home', tint: 'sea' }, lab: { icon: 'lab', tint: 'iris' }, fun: { icon: 'play', tint: 'coral' } }[w.id] ?? { icon: 'globe', tint: 'mist' });
 Object.assign(set, init.kv.settings);
 // Commands that got another name keep the key the user gave them.
-for (const [a, b] of [['Dev Tools', 'Dev Tools của trang này'], ['Nhập từ Vivaldi', 'Nhập từ trình duyệt khác']]) if (set.combos && a in set.combos) { set.combos[b] ??= set.combos[a]; delete set.combos[a]; }
+if (/[^\x00-\x7f]/.test(Object.keys(set.combos ?? {}).join())) { // they were kept under Vietnamese names until 0.4
+  const old = new Map(Object.entries((await import('./vi.js')).default).map(([en, vi]) => [vi, en]));
+  set.combos = Object.fromEntries(Object.entries(set.combos).map(([k, v]) => [old.get(k) ?? k, v])); save('settings');
+}
+// A space that still has the name it was made with goes along with the language.
+const FIRST = { 'Chính': 'Main', 'Lab AI': 'AI Lab', 'Học': 'Study', 'Rạp': 'Cinema', 'Xưởng AI': 'AI Lab', 'Học tập': 'Study', 'Xem phim': 'Cinema' }; // the last three: names given by older versions
+for (const w of S.ws) { const en = FIRST[w.name] ?? Object.values(FIRST).find(n => n === w.name); if (en) w.name = tr(en); }
 for (const k of ['marks', 'notes', 'tasks', 'jobs', 'autos', 'chat', 'chats', 'flows', 'cards']) if (Array.isArray(init.kv[k])) store[k] = init.kv[k];
 if (init.kv.study) store.study = init.kv.study;
 store.import_sealed = init.kv.import_sealed;
@@ -57,4 +64,4 @@ if (S.imported && !init.win) {
 if (has('lab')) startLab();
 if (!init.win) { setTimeout(freshen, 60000); setTimeout(renew, 25000); setInterval(renew, 36e5); }
 // After a sudden end: say so, and say what became of the data.
-if (init.told) toast(init.told, null, null, true); else if (init.died) toast(init.died > 1 ? 'Shifter bị đóng đột ngột nhiều lần. Các tab vẫn còn, trang cuối chưa được mở lại.' : 'Lần trước Shifter bị đóng đột ngột. Các tab đã được mở lại.');
+if (init.told) toast(init.told, null, null, true); else if (init.died) toast(init.died > 1 ? tr('Shifter closed unexpectedly several times. Your tabs are still here; the last page was left closed.') : tr('Shifter closed unexpectedly last time. Your tabs are open again.'));

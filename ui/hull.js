@@ -1,4 +1,5 @@
 // Geometry: the white sheet, the holes pages show through, and where everything sits.
+import { tr } from './words.js';
 import { $, clamp, isWeb, post, uid } from './base.js';
 import { mode, space, S, set, lite, exam, cur, intro, win, live, atHome } from './state.js';
 import { dir } from './tabs.js';
@@ -8,7 +9,7 @@ import { peek, peekRect, drawPeek } from './peek.js';
 import { PRIV } from './extra.js';
 
 export const TOP = 46, EDGE = 8, PAD = 5, RAIL = 60, HIDE = 12;
-export const SIDES = { full: 'Đầy đủ', rail: 'Thu gọn', hide: 'Tự ẩn' };
+export const SIDES = { full: tr('Full#side'), rail: tr('Compact'), hide: tr('Auto-hide') };
 /** Cinema workspaces keep their own choice, hidden at first; the others share one. */
 export const sideKind = () => mode() === 'cinema' ? space().side ?? 'hide' : S.hide ? 'hide' : S.rail ? 'rail' : 'full';
 export function setSide(v) { if (mode() === 'cinema') space().side = v; else { S.hide = v === 'hide'; S.rail = v === 'rail'; } }

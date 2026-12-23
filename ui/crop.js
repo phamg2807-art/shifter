@@ -1,4 +1,5 @@
 // Pictures: take one from a page, cut it, hide parts of it, and hand it to a site that asks for an upload.
+import { tr } from './words.js';
 import { h, ask, post, S, cur, curPane, isWeb, title, icon, ib, float, closeLayer, toast, live, exam, size, pressed } from './app.js';
 import { PRIV } from './extra.js';
 
@@ -19,8 +20,8 @@ async function shoot(p, whole) {
   return `data:image/png;base64,${(await ask('cdp', { id: p.id, m: 'Page.captureScreenshot', p: o })).data}`;
 }
 export async function capture(p = curPane(), use) {
-  if (!isWeb(p.url) || !live.has(p.id)) return toast('Mở một trang web rồi chụp');
-  try { editor(await load(await shoot(p)), { use, page: p }); } catch { toast('Không chụp được trang này'); }
+  if (!isWeb(p.url) || !live.has(p.id)) return toast(tr('Open a web page first, then capture'));
+  try { editor(await load(await shoot(p)), { use, page: p }); } catch { toast(tr("Couldn't capture this page")); }
 }
 /** Opens the cutter on a picture of a page, read from what the page already loaded. */
 export async function cropUrl(p, src) {
@@ -28,17 +29,17 @@ export async function cropUrl(p, src) {
     if (src.startsWith('data:')) return editor(await load(src));
     const { frameTree } = await ask('cdp', { id: p.id, m: 'Page.getFrameTree' }), { content, base64Encoded } = await ask('cdp', { id: p.id, m: 'Page.getResourceContent', p: { frameId: frameTree.frame.id, url: src } });
     editor(await loadBlob(new Blob([base64Encoded ? Uint8Array.from(atob(content), c => c.charCodeAt(0)) : content], { type: /\.svg(\?|$)/.test(src) || !base64Encoded ? 'image/svg+xml' : '' })));
-  } catch { toast('Trang giữ ảnh này lại, chụp màn hình để cắt'); capture(p); }
+  } catch { toast(tr('This site protects the image. Capture the page and crop it instead')); capture(p); }
 }
 
-const RATIOS = [[0, 'Tự do'], [1, '1:1'], [4 / 3, '4:3'], [16 / 9, '16:9'], [3 / 4, '3:4'], [9 / 16, '9:16']];
+const RATIOS = [[0, tr('Free')], [1, '1:1'], [4 / 3, '4:3'], [16 / 9, '16:9'], [3 / 4, '3:4'], [9 / 16, '9:16']];
 /** The cutter. With `use`, the finished picture goes to whoever asked; without, it is copied or saved. */
 export function editor(img, { use, page, jpeg } = {}) {
   let src = h('canvas', { width: img.naturalWidth, height: img.naturalHeight }), r, ratio = 0, hide = false, k = 1;
-  if (!src.width) return toast('Ảnh này trống');
+  if (!src.width) return toast(tr('This image is empty'));
   src.getContext('2d').drawImage(img, 0, 0);
   const undo = [];
-  const stage = h('div', { class: 'cropstage' }), box = h('div', { class: 'cropbox', tabIndex: 0, role: 'group', 'aria-label': 'Vùng cắt, dùng phím mũi tên để dời' }, ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'].map(d => h('i', { class: `g ${d}`, 'data-d': d }))), frame = h('div', { class: 'cropframe' }), say = h('span', { class: 'num soft' });
+  const stage = h('div', { class: 'cropstage' }), box = h('div', { class: 'cropbox', tabIndex: 0, role: 'group', 'aria-label': tr('Crop area, move it with the arrow keys') }, ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'].map(d => h('i', { class: `g ${d}`, 'data-d': d }))), frame = h('div', { class: 'cropframe' }), say = h('span', { class: 'num soft' });
   const all = () => { const W = src.width, H = src.height; if (!ratio) return { x: 0, y: 0, w: W, h: H }; const w = Math.min(W, H * ratio), z = w / ratio; return { x: (W - w) / 2, y: (H - z) / 2, w, h: z }; };
   const place = () => { box.style.cssText = `left:${r.x * k}px;top:${r.y * k}px;width:${r.w * k}px;height:${r.h * k}px`; say.textContent = `${Math.round(r.w)} × ${Math.round(r.h)}`; };
   const fit = () => { const w = stage.clientWidth - 48, z = stage.clientHeight - 48; if (w <= 0) return; k = Math.min(w / src.width, z / src.height, 1.6); src.style.width = `${src.width * k}px`; src.style.height = `${src.height * k}px`; frame.style.width = src.style.width; frame.style.height = src.style.height; place(); };
@@ -79,14 +80,14 @@ export function editor(img, { use, page, jpeg } = {}) {
   };
   const cut = type => { const c = h('canvas', { width: Math.max(1, Math.round(r.w)), height: Math.max(1, Math.round(r.h)) }), g = c.getContext('2d'); if (type === 'image/jpeg') { g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); } g.drawImage(src, r.x, r.y, r.w, r.h, 0, 0, c.width, c.height); return new Promise(ok => c.toBlob(ok, type, .93)); };
   const finish = async () => { const b = await cut(jpeg ? 'image/jpeg' : 'image/png'); closeLayer(); try { await use(await keep(b)); } catch (x) { toast(String(x)); } };
-  const copyIt = async () => { try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': cut('image/png') })]); closeLayer(); toast('Đã chép ảnh, dán ở đâu cũng được'); } catch { toast('Không chép được ảnh'); } };
-  const saveIt = async () => { try { const f = await keep(await cut('image/png')); closeLayer(); toast('Đã lưu ảnh. Khi trang đòi tải ảnh lên, ảnh này nằm đầu danh sách.', 'Mở thư mục', () => post('file', { path: f, show: true })); } catch (x) { toast(String(x)); } };
-  const ratios = h('div', { class: 'seg', role: 'group', 'aria-label': 'Tỉ lệ' }, RATIOS.map(([v, t]) => h('button', { 'aria-pressed': v === ratio, onclick: b => { ratio = v; pressed(b); r = all(); place(); } }, t)));
-  const veil = ib('blur', 'Che một vùng', () => { hide = !hide; veil.classList.toggle('on', hide); veil.setAttribute('aria-pressed', hide); frame.classList.toggle('hiding', hide); });
-  const back = ib('back', 'Bỏ lần che cuối', () => { const u = undo.pop(); if (u && u[3] === src) src.getContext('2d').drawImage(u[0], u[1], u[2]); });
-  const e = h('div', { class: 'cropper', role: 'dialog', 'aria-label': 'Cắt ảnh' }, stage, h('div', { class: 'cropbar' }, ratios, ib('reload', 'Xoay phải', turn), ib('flip', 'Lật ngang', flip), veil, back, say, h('span', { class: 'grow' }),
-    page ? h('button', { class: 'btn', onclick: async b => { const e = b.currentTarget; e.disabled = true; try { const i = await load(await shoot(page, true)), c = h('canvas', { width: i.naturalWidth, height: i.naturalHeight }); c.getContext('2d').drawImage(i, 0, 0); swap(c); } catch { toast('Trang này quá dài để chụp hết'); } e.disabled = false; } }, 'Cả trang') : null,
-    h('button', { class: 'btn', onclick: closeLayer }, 'Huỷ'), use ? h('button', { class: 'btn go', onclick: finish }, icon('check'), 'Dùng ảnh này') : [h('button', { class: 'btn', onclick: saveIt }, 'Lưu'), h('button', { class: 'btn go', onclick: copyIt }, icon('copy'), 'Sao chép')]));
+  const copyIt = async () => { try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': cut('image/png') })]); closeLayer(); toast(tr('Image copied, ready to paste anywhere')); } catch { toast(tr("Couldn't copy the image")); } };
+  const saveIt = async () => { try { const f = await keep(await cut('image/png')); closeLayer(); toast(tr('Image saved. When a site asks for an upload, it will be first in the list.'), tr('Open folder'), () => post('file', { path: f, show: true })); } catch (x) { toast(String(x)); } };
+  const ratios = h('div', { class: 'seg', role: 'group', 'aria-label': tr('Aspect ratio') }, RATIOS.map(([v, t]) => h('button', { 'aria-pressed': v === ratio, onclick: b => { ratio = v; pressed(b); r = all(); place(); } }, t)));
+  const veil = ib('blur', tr('Hide an area'), () => { hide = !hide; veil.classList.toggle('on', hide); veil.setAttribute('aria-pressed', hide); frame.classList.toggle('hiding', hide); });
+  const back = ib('back', tr('Undo last hidden area'), () => { const u = undo.pop(); if (u && u[3] === src) src.getContext('2d').drawImage(u[0], u[1], u[2]); });
+  const e = h('div', { class: 'cropper', role: 'dialog', 'aria-label': tr('Crop image') }, stage, h('div', { class: 'cropbar' }, ratios, ib('reload', tr('Rotate right'), turn), ib('flip', tr('Flip horizontally'), flip), veil, back, say, h('span', { class: 'grow' }),
+    page ? h('button', { class: 'btn', onclick: async b => { const e = b.currentTarget; e.disabled = true; try { const i = await load(await shoot(page, true)), c = h('canvas', { width: i.naturalWidth, height: i.naturalHeight }); c.getContext('2d').drawImage(i, 0, 0); swap(c); } catch { toast(tr('This page is too long to capture whole')); } e.disabled = false; } }, tr('Whole page')) : null,
+    h('button', { class: 'btn', onclick: closeLayer }, tr('Cancel')), use ? h('button', { class: 'btn go', onclick: finish }, icon('check'), tr('Use this image')) : [h('button', { class: 'btn', onclick: saveIt }, tr('Save')), h('button', { class: 'btn go', onclick: copyIt }, icon('copy'), tr('Copy#it'))]));
   frame.append(src, box); stage.append(frame);
   e.addEventListener('keydown', v => {
     if (v.key === 'Enter' && !v.target.closest('button')) { v.preventDefault(); return use ? finish() : copyIt(); }
@@ -107,26 +108,26 @@ export function filter(accept) {
 }
 export async function choose({ id, p }) {
   const node = p.backendNodeId, many = p.mode === 'selectMultiple';
-  if (!node) { await ask('cdp', { id, m: 'Page.setInterceptFileChooserDialog', p: { enabled: false } }).catch(() => {}); return toast('Trang này dùng hộp chọn file riêng. Bấm lại lần nữa để mở.'); }
+  if (!node) { await ask('cdp', { id, m: 'Page.setInterceptFileChooserDialog', p: { enabled: false } }).catch(() => {}); return toast(tr('This page uses its own file picker. Click once more to open it.')); }
   const d = await ask('cdp', { id, m: 'DOM.describeNode', p: { backendNodeId: node } }).catch(() => null), a = d?.node.attributes ?? [], at = k => { for (let i = 0; i < a.length; i += 2) if (a[i] === k) return a[i + 1]; return null; };
   const accept = at('accept') ?? '', dir = at('webkitdirectory') != null, exts = filter(accept);
-  const give = async l => { if (!l.length) return; try { await ask('cdp', { id, m: 'DOM.setFileInputFiles', p: { files: many ? l : l.slice(0, 1), backendNodeId: node } }); } catch { toast('Trang đã đổi, bấm lại nút tải lên'); } };
+  const give = async l => { if (!l.length) return; try { await ask('cdp', { id, m: 'DOM.setFileInputFiles', p: { files: many ? l : l.slice(0, 1), backendNodeId: node } }); } catch { toast(tr('The page changed, click its upload button again')); } };
   const own = async () => give(await ask('files', { multi: many, dir, exts }));
   if (dir || exam.on || accept && !/image|\*\/\*|\.(png|jpe?g|webp|gif|avif|bmp)/i.test(accept)) return own();
   const list = await ask('pics'), on = new Set(), jpeg = !!accept && !/image\/(\*|png)|\.png|\*\/\*/i.test(accept);
-  const open = f => { closeLayer(); f(); }, cutFile = async i => { try { editor(await load(`pic/${i}?${Date.now()}`), { use: f => give([f]), jpeg }); } catch { toast('Không mở được ảnh này'); } };
-  const ok = h('button', { class: 'btn go', disabled: true, onclick: () => open(() => give([...on].map(i => list[i].path))) }, 'Tải lên');
+  const open = f => { closeLayer(); f(); }, cutFile = async i => { try { editor(await load(`pic/${i}?${Date.now()}`), { use: f => give([f]), jpeg }); } catch { toast(tr("Couldn't open this image")); } };
+  const ok = h('button', { class: 'btn go', disabled: true, onclick: () => open(() => give([...on].map(i => list[i].path))) }, tr('Upload'));
   const act = (i, t, s, f, c = '') => h('button', { class: `btn ${c}`, title: s, onclick: () => open(f) }, icon(i), t);
   const paste = async () => {
     try {
       for (const x of await navigator.clipboard.read()) { const t = x.types.find(t => t.startsWith('image/')); if (t) return editor(await loadBlob(await x.getType(t)), { use: f => give([f]), jpeg }); }
-      toast('Bộ nhớ tạm chưa có ảnh nào');
-    } catch { toast('Không đọc được bộ nhớ tạm'); }
+      toast(tr('There is no image on the clipboard'));
+    } catch { toast(tr("Couldn't read the clipboard")); }
   };
   const page = cur().panes.find(x => x.id !== id && isWeb(x.url)) ?? curPane();
-  const e = h('div', { class: 'glass picker', role: 'dialog', 'aria-label': 'Chọn ảnh để tải lên' }, h('div', { class: 'row' }, h('h3', { class: 'grow' }, many ? 'Chọn ảnh để tải lên' : 'Chọn một ảnh để tải lên'), ib('x', 'Đóng (Esc)', closeLayer)),
-    h('div', { class: 'pickacts' }, act('folder', 'Chọn từ máy', 'Mở hộp thoại của Windows', own, 'go'), act('crop', 'Cắt từ trang đang mở', title(page), () => capture(page, f => give([f]))), act('paste', 'Dán ảnh', 'Ảnh vừa sao chép', paste)),
-    list.length ? h('div', { class: 'pickgrid' }, list.map((f, i) => { const t = h('div', { class: 'pickcell' }, h('button', { class: 'm', title: `${f.path.split('\\').pop()}, ${size(f.size)}`, 'aria-pressed': false, onclick: b => { if (!many) { closeLayer(); return give([f.path]); } on.has(i) ? on.delete(i) : on.add(i); b.currentTarget.setAttribute('aria-pressed', on.has(i)); ok.disabled = !on.size; ok.textContent = on.size ? `Tải lên ${on.size} ảnh` : 'Tải lên'; } }, h('img', { src: `pic/${i}?${f.at}`, alt: f.path.split('\\').pop(), loading: 'lazy', decoding: 'async', draggable: false })), ib('crop', 'Cắt trước khi tải lên', () => open(() => cutFile(i)))); return t; })) : h('p', { class: 'soft' }, 'Ảnh bạn chụp bằng Ctrl+Shift+S và ảnh mới tải về sẽ nằm ở đây.'),
+  const e = h('div', { class: 'glass picker', role: 'dialog', 'aria-label': tr('Choose images to upload') }, h('div', { class: 'row' }, h('h3', { class: 'grow' }, many ? tr('Choose images to upload') : tr('Choose an image to upload')), ib('x', tr('Close (Esc)'), closeLayer)),
+    h('div', { class: 'pickacts' }, act('folder', tr('Choose from this computer'), tr('Open the Windows dialog'), own, 'go'), act('crop', tr('Crop from an open page'), title(page), () => capture(page, f => give([f]))), act('paste', tr('Paste image'), tr('Copied image'), paste)),
+    list.length ? h('div', { class: 'pickgrid' }, list.map((f, i) => { const t = h('div', { class: 'pickcell' }, h('button', { class: 'm', title: `${f.path.split('\\').pop()}, ${size(f.size)}`, 'aria-pressed': false, onclick: b => { if (!many) { closeLayer(); return give([f.path]); } on.has(i) ? on.delete(i) : on.add(i); b.currentTarget.setAttribute('aria-pressed', on.has(i)); ok.disabled = !on.size; ok.textContent = on.size ? tr('Upload {0} {0|image|images}', on.size) : tr('Upload'); } }, h('img', { src: `pic/${i}?${f.at}`, alt: f.path.split('\\').pop(), loading: 'lazy', decoding: 'async', draggable: false })), ib('crop', tr('Crop before uploading'), () => open(() => cutFile(i)))); return t; })) : h('p', { class: 'soft' }, tr('Pictures you take with Ctrl+Shift+S and newly downloaded images will be here.')),
     many && list.length ? h('div', { class: 'row', style: 'justify-content:flex-end' }, ok) : null);
   float(e, null, { focus: false });
 }

@@ -55,7 +55,7 @@ fn folder() -> Option<PathBuf> {
     unsafe {
         let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
         d.SetOptions(d.GetOptions().ok()? | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM).ok()?;
-        d.SetTitle(w!("Chọn nơi cài Shifter")).ok()?;
+        d.SetTitle(w!("Choose where to install Shifter")).ok()?;
         d.Show(None).ok()?;
         let p = d.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
         let s = p.to_string().ok();
@@ -70,7 +70,7 @@ fn has_engine() -> bool {
 
 fn ask(exe: &Path) -> bool {
     if !has_engine() {
-        if choose("Máy này thiếu WebView2", "Shifter cần Microsoft Edge WebView2 để hiện trang web. Hãy cài từ trang của Microsoft rồi mở lại bộ cài này.", &["Tải WebView2 từ Microsoft"]) == 1 {
+        if choose("This computer has no WebView2", "Shifter needs Microsoft Edge WebView2 to show web pages. Install it from Microsoft's site, then open this installer again.", &["Get WebView2 from Microsoft"]) == 1 {
             unsafe { ShellExecuteW(None, w!("open"), w!("https://go.microsoft.com/fwlink/p/?LinkId=2124703"), None, None, SW_SHOWNORMAL); }
         }
         return true;
@@ -78,8 +78,8 @@ fn ask(exe: &Path) -> bool {
     let old = installed();
     let mut dir = old.clone().unwrap_or_else(|| own(&known(&FOLDERID_LocalAppData).unwrap_or_default().join("Programs")));
     loop {
-        let go = if old.is_some() { "Cập nhật Shifter" } else { "Cài Shifter" };
-        match choose(&format!("{go} {}", env!("CARGO_PKG_VERSION")), "Chỉ cài cho tài khoản Windows này, không cần quyền quản trị. Dữ liệu của bạn nằm cùng thư mục và được giữ nguyên khi cập nhật.", &[&format!("{go}\n{}", dir.display()), "Chọn thư mục khác", "Chạy luôn, không cài\nDữ liệu nằm cạnh file này"]) {
+        let go = if old.is_some() { "Update Shifter" } else { "Install Shifter" };
+        match choose(&format!("{go} {}", env!("CARGO_PKG_VERSION")), "Installs for this Windows account only, no administrator rights needed. Your data stays in the same folder and is kept when you update.", &[&format!("{go}\n{}", dir.display()), "Choose another folder", "Run without installing\nData is kept beside this file"]) {
             1 => {
                 match install(exe, &dir) { Ok(to) => { let _ = Command::new(to).spawn(); } Err(e) => fatal(&e) }
                 return true;
@@ -116,7 +116,7 @@ pub fn note(exe: &Path, version: &str) {
 
 /// Puts the program in place. A Shifter that is running keeps its old file until it closes.
 fn install(exe: &Path, dir: &Path) -> Result<PathBuf, String> {
-    let e = |x: &dyn std::fmt::Display| format!("Không cài được vào {}\n{x}", dir.display());
+    let e = |x: &dyn std::fmt::Display| format!("Couldn't install to {}\n{x}", dir.display());
     fs::create_dir_all(dir).map_err(|x| e(&x))?;
     let (to, new) = (dir.join("Shifter.exe"), dir.join("Shifter.exe.moi"));
     if fs::canonicalize(exe).ok() != fs::canonicalize(&to).ok() || !to.exists() {
@@ -127,7 +127,7 @@ fn install(exe: &Path, dir: &Path) -> Result<PathBuf, String> {
     let (key, path) = (uninstall_key(), to.display().to_string());
     for (k, v) in [("DisplayName", name()), ("DisplayVersion", env!("CARGO_PKG_VERSION").into()), ("Publisher", "Shifter".into()), ("DisplayIcon", format!("{path},0")), ("InstallLocation", dir.display().to_string()),
         ("UninstallString", format!("\"{path}\" --uninstall")), ("QuietUninstallString", format!("\"{path}\" --uninstall --quiet"))] {
-        if !reg_set(&key, k, &v) { return Err(e(&"Windows không cho ghi thông tin gỡ cài đặt")); }
+        if !reg_set(&key, k, &v) { return Err(e(&"Windows refused to save the uninstall information")); }
     }
     for k in ["NoModify", "NoRepair"] { unsafe { let _ = RegSetKeyValueW(HKEY_CURRENT_USER, &HSTRING::from(&key), &HSTRING::from(k), REG_DWORD.0, Some(&1u32 as *const _ as _), 4); } }
     if let Some(l) = shortcut() { link(&l, &to).map_err(|x| e(&x))?; }
@@ -138,7 +138,7 @@ fn link(at: &Path, to: &Path) -> Win<()> {
         let l: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
         l.SetPath(&HSTRING::from(to))?;
         l.SetWorkingDirectory(&HSTRING::from(to.parent().unwrap_or(to)))?;
-        l.SetDescription(w!("Trình duyệt Shifter"))?;
+        l.SetDescription(w!("Shifter browser"))?;
         l.cast::<IPersistFile>()?.Save(&HSTRING::from(at), true)
     }
 }
@@ -157,11 +157,11 @@ fn running(exe: &Path) -> bool {
 fn remove(exe: &Path, quiet: bool, with_data: bool) {
     let Some(dir) = exe.parent() else { return };
     // Only the installed copy may take itself away, never one that is merely carried around.
-    if installed().and_then(|d| fs::canonicalize(d).ok()) != fs::canonicalize(dir).ok() { if quiet { std::process::exit(1) } fatal("Bản Shifter này không được cài bằng bộ cài. Muốn bỏ thì xoá thư mục của nó."); }
-    if running(exe) { if quiet { std::process::exit(2) } fatal("Shifter đang chạy. Hãy đóng mọi cửa sổ, cả biểu tượng cạnh đồng hồ, rồi gỡ lại."); }
+    if installed().and_then(|d| fs::canonicalize(d).ok()) != fs::canonicalize(dir).ok() { if quiet { std::process::exit(1) } fatal("This Shifter wasn't installed by the installer. To remove it, delete its folder."); }
+    if running(exe) { if quiet { std::process::exit(2) } fatal("Shifter is running. Close every window and its icon near the clock, then uninstall again."); }
     let data = dir.join("data");
     let with_data = if quiet { with_data } else {
-        match choose("Gỡ Shifter", &format!("Dữ liệu gồm tab, dấu trang, lịch sử, mật khẩu và mọi hồ sơ, nằm ở {}", data.display()), &["Gỡ và giữ dữ liệu\nCài lại vào cùng thư mục thì mọi thứ còn nguyên", "Gỡ và xoá dữ liệu\nDữ liệu vào Thùng rác của Windows"]) { 1 => false, 2 => true, _ => return }
+        match choose("Uninstall Shifter", &format!("Your data is the tabs, bookmarks, history, passwords and all profiles in {}", data.display()), &["Uninstall and keep the data\nInstall to the same folder later and everything is still there", "Uninstall and delete the data\nThe data goes to the Windows Recycle Bin"]) { 1 => false, 2 => true, _ => return }
     };
     if with_data && data.exists() { if let Err(e) = many::bin(&data) { if quiet { std::process::exit(3) } fatal(&e); } }
     let mine = |cmd: Option<String>| cmd.is_some_and(|c| c.to_lowercase().contains(&exe.to_string_lossy().to_lowercase()));
@@ -179,7 +179,7 @@ fn remove(exe: &Path, quiet: bool, with_data: bool) {
     for f in ["Shifter.exe.cu", "Shifter.exe.moi"] { let _ = fs::remove_file(dir.join(f)); }
     // A program cannot delete its own file, so a helper does once this one has ended. `rmdir` leaves a folder that still holds something.
     let _ = Command::new("cmd.exe").raw_arg("/d /c ping -n 3 127.0.0.1 >nul & del /f /q \"%SHIFTER_EXE%\" & rmdir \"%SHIFTER_DIR%\"").env("SHIFTER_EXE", exe).env("SHIFTER_DIR", dir).current_dir(std::env::temp_dir()).creation_flags(NO_WINDOW).spawn();
-    if !quiet { unsafe { MessageBoxW(Some(HWND::default()), &HSTRING::from(if with_data { "Đã gỡ Shifter." } else { "Đã gỡ Shifter. Dữ liệu của bạn vẫn còn." }), w!("Shifter"), MB_ICONINFORMATION); } }
+    if !quiet { unsafe { MessageBoxW(Some(HWND::default()), &HSTRING::from(if with_data { "Shifter is uninstalled." } else { "Shifter is uninstalled. Your data is still there." }), w!("Shifter"), MB_ICONINFORMATION); } }
 }
 fn values(key: &str) -> Vec<String> {
     let (mut k, mut out) = (HKEY::default(), vec![]);

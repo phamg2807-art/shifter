@@ -1,4 +1,5 @@
 //! Shifter's own interface: its files, the one web view it lives in, and the shortcuts every view gives up to it.
+use crate::words::tr;
 use crate::{command::command, emit, extra, many, page::{place, round}, web::{read, stream, View, HOME}, App};
 use serde_json::{json, Value};
 use std::{borrow::Cow, rc::Rc};
@@ -20,12 +21,14 @@ static FILES: &[(&str, &str, &[u8])] = {
         font!("vietnamese-300"), font!("vietnamese-400"), font!("vietnamese-500"), font!("vietnamese-600"),
     ] } }
     macro_rules! font { ($name:literal) => { (concat!("font/", $name), "font/woff2", include_bytes!(concat!("../ui/font/be-vietnam-pro-", $name, "-normal.woff2"))) } }
-    ui!("app.js", "bar.js", "base.js", "board.js", "chat.js", "crop.js", "dev.js", "dock.js", "events.js", "ext.js", "extra.js", "float.js", "flow.js", "hands.js", "hello.js", "history.js", "home.js", "hull.js", "icons.js", "keys.js", "lab.js", "library.js", "many.js", "marks.js", "move.js", "omni.js", "pages.js", "peek.js", "player.js", "quick.js", "read.js", "renew.js", "settings.js", "side.js", "skin.js", "sky.js", "state.js", "study.js", "tabs.js", "talk.js", "tools.js", "tree.js")
+    ui!("app.js", "bar.js", "base.js", "board.js", "chat.js", "crop.js", "dev.js", "dock.js", "events.js", "ext.js", "extra.js", "float.js", "flow.js", "hands.js", "hello.js", "history.js", "home.js", "hull.js", "icons.js", "keys.js", "lab.js", "library.js", "many.js", "marks.js", "move.js", "omni.js", "pages.js", "peek.js", "player.js", "quick.js", "read.js", "renew.js", "settings.js", "side.js", "skin.js", "sky.js", "state.js", "study.js", "tabs.js", "talk.js", "tools.js", "tree.js", "vi.js", "words.js")
 };
 
 fn asset(a: &App, path: &str) -> Option<(Cow<'static, [u8]>, &'static str)> {
     if let Some(f) = FILES.iter().find(|f| f.0 == path) {
-        return Some((f.2.into(), f.1));
+        // The interface reads its language from its own page.
+        let page = path.is_empty() && crate::words::vi();
+        return Some((if page { String::from_utf8_lossy(f.2).replacen("lang=\"en\"", "lang=\"vi\"", 1).into_bytes().into() } else { f.2.into() }, f.1));
     }
     if path == "wall" {
         return Some((std::fs::read(a.home.join("wall")).ok()?.into(), "image/jpeg"));
@@ -99,7 +102,7 @@ pub fn interface(a: &'static App, v: Rc<View>, url: String) -> Result<()> {
             match k {
                 // The whole engine is gone and every page with it: only a new Shifter brings them back.
                 COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED => {
-                    if a.died.0 >= 3 { crate::fatal("Nhân web liên tục bị dừng. Hãy khởi động lại máy rồi mở Shifter."); }
+                    if a.died.0 >= 3 { crate::fatal(tr("The web engine keeps stopping. Restart the computer, then open Shifter.", "Nhân web liên tục bị dừng. Hãy khởi động lại máy rồi mở Shifter.")); }
                     // The first window brings the others back.
                     if a.who.win == 0 || many::open(&a.class).first().is_none_or(|w| w.0 != 0 && w.1 == a.hwnd) { many::again(false); }
                     std::process::exit(1);

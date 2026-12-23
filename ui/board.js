@@ -1,4 +1,5 @@
 // The AI workspace board: widgets the user picks, sizes and orders. Each workspace keeps its own.
+import { tr } from './words.js';
 import { h, save, set, store, S, cur, paneOf, icon, ib, menu, form, toast, openTab, openSet, space, fav, title, hostOf, uid, when, copied } from './app.js';
 import { places } from './home.js';
 import { meters, complete, findModels, modelBox, toggle, running, rich, watch, addNote, editNote, editJob, openLab } from './lab.js';
@@ -6,21 +7,21 @@ import { timer, cards, cardSide, days, addDay } from './study.js';
 import { whenText, nextRun, openFlow, busy } from './flow.js';
 
 const AI = [['Claude', 'https://claude.ai/new'], ['ChatGPT', 'https://chatgpt.com/'], ['Gemini', 'https://gemini.google.com/app'], ['Perplexity', 'https://www.perplexity.ai/'], ['Hugging Face', 'https://huggingface.co/models'], ['AI Studio', 'https://aistudio.google.com/']];
-const PROMPTS = [['Tóm tắt', 'Tóm tắt nội dung sau thành 5 ý chính bằng tiếng Việt:\n'], ['Giải thích mã', 'Giải thích đoạn mã sau, từng phần làm gì và có lỗi nào không:\n'], ['Viết lại', 'Viết lại đoạn sau cho gọn và rõ, giữ nguyên ý:\n'], ['Dịch sang Anh', 'Dịch sang tiếng Anh tự nhiên:\n']];
+const PROMPTS = [[tr('Summarise'), tr('Summarise the following in 5 key points:\n')], [tr('Explain code'), tr('Explain the following code: what each part does and whether it has any bugs:\n')], [tr('Rewrite'), tr('Rewrite the following to be concise and clear, keeping the meaning:\n')], [tr('Translate to English'), tr('Translate into natural English:\n')]];
 export const LAYOUTS = {
-  lab: ['Phòng điều khiển', [['ask', 8], ['sites', 4], ['meters', 12], ['models', 4], ['jobs', 4], ['autos', 4]]],
-  write: ['Viết và nghiên cứu', [['ask', 8], ['prompts', 4], ['notes', 8], ['sets', 4], ['sites', 6], ['tasks', 6]]],
-  study: ['Góc học tập', [['focus', 4], ['cards', 8], ['tasks', 4], ['days', 4], ['notes', 4], ['tiles', 12]]],
-  code: ['Lập trình', [['tasks', 4], ['jobs', 8], ['sets', 4], ['ask', 8], ['meters', 12]]],
+  lab: [tr('Control room'), [['ask', 8], ['sites', 4], ['meters', 12], ['models', 4], ['jobs', 4], ['autos', 4]]],
+  write: [tr('Writing and research'), [['ask', 8], ['prompts', 4], ['notes', 8], ['sets', 4], ['sites', 6], ['tasks', 6]]],
+  study: [tr('Study corner'), [['focus', 4], ['cards', 8], ['tasks', 4], ['days', 4], ['notes', 4], ['tiles', 12]]],
+  code: [tr('Coding'), [['tasks', 4], ['jobs', 8], ['sets', 4], ['ask', 8], ['meters', 12]]],
 };
 const soft = t => h('p', { class: 'soft' }, t);
 const more = (t, run) => h('button', { onclick: run }, t);
 let prompt = null; // fills the question box, when the board has one
 
 const W = {
-  ask: ['Hỏi AI', 'chat', e => {
-    const box = h('textarea', { rows: 2, placeholder: 'Hỏi model đang chọn', 'aria-label': 'Câu hỏi' }), who = h('small', { class: 'soft grow cutoff' }), out = h('div', { class: 'msg answer', hidden: true }), acts = h('div', { class: 'row', hidden: true });
-    const send = h('button', { class: 'btn go', 'aria-label': 'Gửi', onclick: () => run() }, icon('send'));
+  ask: [tr('Ask AI'), 'chat', e => {
+    const box = h('textarea', { rows: 2, placeholder: tr('Ask the selected model'), 'aria-label': tr('Question') }), who = h('small', { class: 'soft grow cutoff' }), out = h('div', { class: 'msg answer', hidden: true }), acts = h('div', { class: 'row', hidden: true });
+    const send = h('button', { class: 'btn go', 'aria-label': tr('Send'), onclick: () => run() }, icon('send'));
     let last = '';
     const run = async () => {
       const q = box.value.trim();
@@ -30,52 +31,52 @@ const W = {
       send.disabled = false;
     };
     box.onkeydown = v => { if (v.key === 'Enter' && !v.shiftKey && !v.isComposing) { v.preventDefault(); run(); } };
-    acts.append(h('button', { class: 'btn', onclick: () => { addNote({ title: box.value.trim().slice(0, 80), text: last }); toast('Đã lưu vào ghi chú'); } }, 'Lưu ghi chú'), h('button', { class: 'btn', onclick: () => { copied(last, 'Đã chép câu trả lời'); } }, 'Chép'));
+    acts.append(h('button', { class: 'btn', onclick: () => { addNote({ title: box.value.trim().slice(0, 80), text: last }); toast(tr('Saved to notes')); } }, tr('Save as note')), h('button', { class: 'btn', onclick: () => { copied(last, tr('Answer copied')); } }, tr('Copy')));
     e.append(h('div', { class: 'ask' }, box, h('div', { class: 'row', style: 'padding:2px 4px 4px 11px' }, who, send)), out, acts);
-    findModels().then(() => { who.textContent = set.model?.id ?? 'Chưa có model nào. Mở Lab, mục Model để thêm.'; });
+    findModels().then(() => { who.textContent = set.model?.id ?? tr('No model yet. Add one in Lab, under Models.'); });
     prompt = t => { box.value = t; box.focus(); box.setSelectionRange(t.length, t.length); };
     return () => { prompt = null; };
-  }, () => more('Trò chuyện dài', () => openLab('chat'))],
-  meters: ['Thông số máy', 'pulse', meters],
-  models: ['Model', 'chip', e => { e.append(modelBox()); }, () => more('Quản lý', () => openLab('models')), 'models'],
-  jobs: ['Tiến trình', 'term', e => { e.append(...store.jobs.length ? store.jobs.map(j => h('div', { class: 'li' }, h('span', { class: `dot${running.has(j.id) ? ' run' : ''}` }), h('span', { class: 'm' }, j.name), toggle(j))) : [soft('Server model, bot, script. Bật tắt ngay từ đây.'), h('button', { class: 'btn', onclick: () => editJob() }, 'Thêm tiến trình')]); }, () => more('Quản lý', () => openLab('jobs')), 'jobs'],
-  autos: ['Workflow', 'bolt', e => { const l = [...store.flows].sort((a, b) => b.on - a.on); e.append(...l.length ? l.slice(0, 6).map(f => h('button', { class: 'li', onclick: () => openFlow(f) }, h('span', { class: `dot${busy.has(f.id) ? ' run' : f.ok === false ? ' bad' : f.on ? ' run' : ''}` }), h('span', { class: 'm' }, f.name, h('small', {}, whenText(f))), nextRun(f, h('time', { class: 'num' }), t => when(t / 1000)))) : [soft('Shifter đọc trang, hỏi AI, chạy lệnh rồi báo lại theo giờ bạn đặt.'), h('button', { class: 'btn', onclick: () => openLab('flows') }, 'Tạo workflow')]); }, () => more('Quản lý', () => openLab('flows')), 'autos'],
-  tasks: ['Việc', 'check', e => {
-    const list = h('div'), add = h('input', { class: 'line', placeholder: 'Thêm việc rồi nhấn Enter', 'aria-label': 'Thêm việc' });
+  }, () => more(tr('Longer chat'), () => openLab('chat'))],
+  meters: [tr('Machine stats'), 'pulse', meters],
+  models: [tr('Models'), 'chip', e => { e.append(modelBox()); }, () => more(tr('Manage'), () => openLab('models')), 'models'],
+  jobs: [tr('Processes'), 'term', e => { e.append(...store.jobs.length ? store.jobs.map(j => h('div', { class: 'li' }, h('span', { class: `dot${running.has(j.id) ? ' run' : ''}` }), h('span', { class: 'm' }, j.name), toggle(j))) : [soft(tr('Model servers, bots, scripts. Start and stop them from here.')), h('button', { class: 'btn', onclick: () => editJob() }, tr('Add a process'))]); }, () => more(tr('Manage'), () => openLab('jobs')), 'jobs'],
+  autos: [tr('Workflows'), 'bolt', e => { const l = [...store.flows].sort((a, b) => b.on - a.on); e.append(...l.length ? l.slice(0, 6).map(f => h('button', { class: 'li', onclick: () => openFlow(f) }, h('span', { class: `dot${busy.has(f.id) ? ' run' : f.ok === false ? ' bad' : f.on ? ' run' : ''}` }), h('span', { class: 'm' }, f.name, h('small', {}, whenText(f))), nextRun(f, h('time', { class: 'num' }), t => when(t / 1000)))) : [soft(tr('Shifter reads pages, asks AI, runs commands and reports back when you want it to.')), h('button', { class: 'btn', onclick: () => openLab('flows') }, tr('Create a workflow'))]); }, () => more(tr('Manage'), () => openLab('flows')), 'autos'],
+  tasks: [tr('Tasks'), 'check', e => {
+    const list = h('div'), add = h('input', { class: 'line', placeholder: tr('Type a task and press Enter'), 'aria-label': tr('Add a task') });
     const draw = () => list.replaceChildren(...store.tasks.filter(t => t.col < 2).slice(0, 7).map(t => h('label', { class: 'li' }, h('input', { type: 'checkbox', class: 'tick', onchange: () => { t.col = 2; save('tasks'); setTimeout(draw, 260); } }), h('span', { class: 'm' }, t.text))));
     add.onkeydown = v => { const x = add.value.trim(); if (v.key !== 'Enter' || v.isComposing || !x) return; store.tasks.unshift({ id: uid(), text: x, col: 0 }); save('tasks'); add.value = ''; draw(); };
     draw(); e.append(list, add);
-  }, () => more('Mở bảng', () => openLab('board'))],
-  notes: ['Ghi chú', 'edit', e => { e.append(...store.notes.length ? store.notes.slice(0, 5).map(n => h('button', { class: 'li', onclick: () => editNote(n) }, h('span', { class: 'm' }, n.title || (n.text ?? '').slice(0, 90)))) : [soft('Ghi chú từ AI, từ trang web và của bạn.')]); }, () => more('Thêm', () => editNote()), 'board'],
-  prompts: ['Câu lệnh mẫu', 'book', e => {
+  }, () => more(tr('Open board'), () => openLab('board'))],
+  notes: [tr('Notes'), 'edit', e => { e.append(...store.notes.length ? store.notes.slice(0, 5).map(n => h('button', { class: 'li', onclick: () => editNote(n) }, h('span', { class: 'm' }, n.title || (n.text ?? '').slice(0, 90)))) : [soft(tr('Notes from AI, from web pages and your own.'))]); }, () => more(tr('Add'), () => editNote()), 'board'],
+  prompts: [tr('Saved prompts'), 'book', e => {
     const list = set.prompts ??= PROMPTS.map(([name, text]) => ({ name, text }));
-    const use = p => { if (prompt) return prompt(p.text); copied(p.text, 'Đã chép câu lệnh'); };
-    e.append(...list.map(p => h('div', { class: 'li' }, h('button', { class: 'm', style: 'text-align:left', title: p.text, onclick: () => use(p) }, p.name), ib('edit', `Sửa ${p.name}`, () => editPrompt(p)))));
-  }, () => more('Thêm', () => editPrompt()), 'prompts'],
-  sites: ['Trang AI', 'globe', e => { e.append(h('div', { class: 'tray' }, AI.map(([n, u]) => h('button', { class: 'tile', title: u, onclick: () => openTab(u) }, fav(u), h('span', {}, n))))); }, () => more('Mở 3 trang cạnh nhau', () => openSet({ panes: AI.slice(0, 3).map(x => x[1]) }))],
-  sets: ['Bộ màn hình', 'split', e => {
+    const use = p => { if (prompt) return prompt(p.text); copied(p.text, tr('Prompt copied')); };
+    e.append(...list.map(p => h('div', { class: 'li' }, h('button', { class: 'm', style: 'text-align:left', title: p.text, onclick: () => use(p) }, p.name), ib('edit', tr('Edit {0}', p.name), () => editPrompt(p)))));
+  }, () => more(tr('Add'), () => editPrompt()), 'prompts'],
+  sites: [tr('AI sites'), 'globe', e => { e.append(h('div', { class: 'tray' }, AI.map(([n, u]) => h('button', { class: 'tile', title: u, onclick: () => openTab(u) }, fav(u), h('span', {}, n))))); }, () => more(tr('Open 3 side by side'), () => openSet({ panes: AI.slice(0, 3).map(x => x[1]) }))],
+  sets: [tr('Pane sets'), 'split', e => {
     const l = set.sets ?? [];
-    e.append(...l.length ? l.map(s => h('div', { class: 'li' }, h('span', { class: 'row', style: 'gap:3px' }, s.panes.map(u => fav(u))), h('button', { class: 'm', style: 'text-align:left', onclick: () => openSet(s) }, s.name), ib('x', `Xoá ${s.name}`, () => { l.splice(l.indexOf(s), 1); save('settings'); watch.tell('sets'); }))) : [soft('Lưu các trang đang chia đôi, chia bốn để mở lại cả bộ bằng một lần bấm.')]);
-  }, () => more('Lưu bộ đang mở', b => {
+    e.append(...l.length ? l.map(s => h('div', { class: 'li' }, h('span', { class: 'row', style: 'gap:3px' }, s.panes.map(u => fav(u))), h('button', { class: 'm', style: 'text-align:left', onclick: () => openSet(s) }, s.name), ib('x', tr('Delete {0}', s.name), () => { l.splice(l.indexOf(s), 1); save('settings'); watch.tell('sets'); }))) : [soft(tr('Save the pages you have side by side and reopen them all with one click.'))]);
+  }, () => more(tr('Save the open set'), b => {
     const l = S.tabs.filter(t => t.panes.length > 1);
-    l.length ? menu(l.map(t => ({ text: t.panes.map(title).join(' + ').slice(0, 60), icon: 'split', run: () => saveSet(t) })), b.currentTarget) : toast('Chưa có tab nào đang chia màn hình');
+    l.length ? menu(l.map(t => ({ text: t.panes.map(title).join(' + ').slice(0, 60), icon: 'split', run: () => saveSet(t) })), b.currentTarget) : toast(tr('No tab is split right now'));
   }), 'sets'],
-  focus: ['Tập trung', 'clock', timer],
-  cards: ['Thẻ ôn', 'cards', cards, cardSide, 'cards'],
-  days: ['Ngày thi', 'cap', days, () => more('Thêm', addDay), 'days'],
-  tiles: ['Lối tắt', 'star', (e, p) => { const t = h('div', { class: 'tray' }); e.append(t); places(t, p); }],
+  focus: [tr('Focus'), 'clock', timer],
+  cards: [tr('Flashcards'), 'cards', cards, cardSide, 'cards'],
+  days: [tr('Exam dates'), 'cap', days, () => more(tr('Add'), addDay), 'days'],
+  tiles: [tr('Shortcuts#home'), 'star', (e, p) => { const t = h('div', { class: 'tray' }); e.append(t); places(t, p); }],
 };
 
 export function saveSet(t) {
-  form('Lưu bộ màn hình', [{ k: 'name', label: 'Tên', val: t.panes.map(p => hostOf(p.url) || title(p)).join(', ').slice(0, 60) }], 'Lưu', v => {
-    if (!v.name) return 'Đặt tên cho bộ này';
+  form(tr('Save this set'), [{ k: 'name', label: tr('Name'), val: t.panes.map(p => hostOf(p.url) || title(p)).join(', ').slice(0, 60) }], tr('Save'), v => {
+    if (!v.name) return tr('Give this set a name');
     (set.sets ??= []).push({ name: v.name, panes: t.panes.map(p => p.url), x: t.x, y: t.y, rows: t.rows });
-    save('settings'); setTimeout(() => watch.tell('sets')); toast('Đã lưu bộ màn hình');
+    save('settings'); setTimeout(() => watch.tell('sets')); toast(tr('Set saved'));
   });
 }
 function editPrompt(p) {
-  form(p ? 'Sửa câu lệnh' : 'Câu lệnh mới', [{ k: 'name', label: 'Tên', val: p?.name }, { k: 'text', label: 'Nội dung', val: p?.text, area: 6 }], 'Lưu', v => {
-    if (!v.name || !v.text) return 'Cần có tên và nội dung';
+  form(p ? tr('Edit prompt') : tr('New prompt'), [{ k: 'name', label: tr('Name'), val: p?.name }, { k: 'text', label: tr('Content'), val: p?.text, area: 6 }], tr('Save'), v => {
+    if (!v.name || !v.text) return tr('A name and some content are needed');
     p ? Object.assign(p, v) : set.prompts.push(v);
     save('settings'); setTimeout(() => watch.tell('prompts'));
   });
@@ -107,7 +108,7 @@ export function boardView(root, p = paneOf(cur())) {
     return e;
   };
   const move = (x, d) => { const l = w.board, i = l.indexOf(x), j = i + d; if (j < 0 || j >= l.length) return; l.splice(i, 1); l.splice(j, 0, x); keep(); };
-  const tools = x => h('span', { class: 'side row', style: 'gap:0' }, ib('back', 'Đưa lên trước', () => move(x, -1)), ib('fwd', 'Đưa ra sau', () => move(x, 1)), ib('full', 'Đổi độ rộng', () => { x[1] = { 4: 6, 6: 8, 8: 12 }[x[1]] ?? 4; keep(); }), ib('x', 'Bỏ khỏi bảng', () => { w.board.splice(w.board.indexOf(x), 1); keep(); }));
+  const tools = x => h('span', { class: 'side row', style: 'gap:0' }, ib('back', tr('Move earlier'), () => move(x, -1)), ib('fwd', tr('Move later'), () => move(x, 1)), ib('full', tr('Change width'), () => { x[1] = { 4: 6, 6: 8, 8: 12 }[x[1]] ?? 4; keep(); }), ib('x', tr('Remove from board'), () => { w.board.splice(w.board.indexOf(x), 1); keep(); }));
   /** Puts cards in place and lets each one slide from where it was. */
   const order = () => {
     const from = new Map([...grid.children].map(c => [c, c.getBoundingClientRect()]));
@@ -121,9 +122,9 @@ export function boardView(root, p = paneOf(cur())) {
     order();
     const left = Object.keys(W).filter(k => !w.board.some(x => x[0] === k));
     bar.replaceChildren(h('h1', { class: 'grow' }, w.name),
-      ...(edit ? [h('button', { class: 'btn', onclick: b => menu(Object.entries(LAYOUTS).map(([, [n, l]]) => ({ text: n, icon: 'max', run: () => { w.board = l.map(x => [...x]); keep(); } })), b.currentTarget) }, 'Mẫu có sẵn'),
-        h('button', { class: 'btn', disabled: !left.length, onclick: b => menu(left.map(k => ({ text: W[k][0], icon: W[k][1], run: () => { w.board.push([k, 4]); keep(); } })), b.currentTarget) }, icon('plus'), 'Thêm ô')] : []),
-      h('button', { class: `btn${edit ? ' go' : ''}`, onclick: () => { edit = !edit; draw(); } }, icon(edit ? 'check' : 'edit'), edit ? 'Xong' : 'Sắp xếp'));
+      ...(edit ? [h('button', { class: 'btn', onclick: b => menu(Object.entries(LAYOUTS).map(([, [n, l]]) => ({ text: n, icon: 'max', run: () => { w.board = l.map(x => [...x]); keep(); } })), b.currentTarget) }, tr('Ready-made layouts')),
+        h('button', { class: 'btn', disabled: !left.length, onclick: b => menu(left.map(k => ({ text: W[k][0], icon: W[k][1], run: () => { w.board.push([k, 4]); keep(); } })), b.currentTarget) }, icon('plus'), tr('Add a widget'))] : []),
+      h('button', { class: `btn${edit ? ' go' : ''}`, onclick: () => { edit = !edit; draw(); } }, icon(edit ? 'check' : 'edit'), edit ? tr('Done') : tr('Arrange')));
   };
   const un = watch(t => { for (const [x, e] of els) if (W[x[0]][4] === t) fill(x, e.body); });
   root.append(bar, grid);

@@ -1,9 +1,10 @@
 // Settings: one section at a time, with a search across all of them.
+import { tr, LANG, LOCALE } from './words.js';
 import { h, empty, ask, post, save, set, store, info, S, icon, ib, size, ENGINES, SITES, TINTS, hostOf, menu, toast, trust, wear, render, redraw, accent, SIDES, sideKind, setSide, openPage, plain, COMMANDS, float, closeLayer, pressed, copied } from './app.js';
 import { moveView } from './move.js';
 import { homeSet, BACKS, setBack } from './home.js';
 import { openLab } from './lab.js';
-import { goPrivate } from './extra.js';
+import { goPrivate, PRIV } from './extra.js';
 import { keySheet } from './keys.js';
 import { strokes } from './peek.js';
 import { peopleView } from './many.js';
@@ -11,90 +12,100 @@ import { renew } from './renew.js';
 
 let at = 'look', prefs = null;
 const opt = (t, s, c) => h('div', { class: 'opt' }, h('div', {}, t, s ? h('small', {}, s) : null), c);
-const seg = (now, opts, act) => h('div', { class: 'seg', role: 'group' }, opts.map(([v, t]) => h('button', { 'aria-pressed': now === v, onclick: b => { pressed(b); act(v); } }, t)));
+const seg = (now, opts, act, look = 'seg') => h('div', { class: look, role: 'group' }, opts.map(([v, t]) => h('button', { 'aria-pressed': now === v, onclick: b => { pressed(b); act(v); } }, t)));
 const mine = (k, opts, then = () => {}) => seg(set[k], opts, v => { set[k] = v; save('settings'); then(v); });
 const sw = (on, act, name) => h('input', { type: 'checkbox', class: 'sw', checked: on, 'aria-label': name, onchange: v => act(v.target.checked) });
 const btn = (t, act, cls = '') => h('button', { class: `btn ${cls}`, onclick: act }, t);
 const pref = async o => { prefs = await ask('prefs', { set: o }); return prefs; };
-const PERM = { 1: 'Micro', 2: 'Camera', 3: 'Vị trí', 4: 'Thông báo', 5: 'Cảm biến', 6: 'Đọc bộ nhớ tạm', 7: 'Tải nhiều file', 8: 'Đọc và ghi file', 9: 'Tự phát', 10: 'Phông chữ trên máy', 11: 'MIDI', 12: 'Quản lý cửa sổ' };
+const PERM = { 1: tr('Microphone'), 2: 'Camera', 3: tr('Location'), 4: tr('Notifications'), 5: tr('Sensors'), 6: tr('Read the clipboard'), 7: tr('Download several files'), 8: tr('Read and write files'), 9: tr('Autoplay'), 10: tr('Fonts on this computer'), 11: 'MIDI', 12: tr('Window management') };
 
 /** The sections in the order they are listed. Those in APART start a new cluster. */
 const APART = new Set(['start', 'shield', 'ai', 'move']);
+/** Changes the language. The host then loads the interface again, once what was just written down is safe. */
+export function speakIn(v) {
+  if (v === LANG) return;
+  if (S.tabs.some(t => t.ws === PRIV)) { redraw(); return toast(tr('Close your private tabs first, changing the language would lose them')); }
+  save(); save('settings');
+  setTimeout(() => ask('lang', { vi: v === 'vi' }).catch(toast), 500);
+}
+export const langs = look => seg(LANG, [['en', 'English'], ['vi', 'Tiếng Việt']], speakIn, look);
+
 const SECTIONS = {
-  look: ['Giao diện', 'brush', () => [
-    h('div', { class: 'looks', role: 'group', 'aria-label': 'Nền' }, [['light', 'Sáng'], ['dark', 'Tối'], ['oled', 'OLED'], ['auto', 'Theo Windows']].map(([k, n]) => h('button', { class: `lookbox ${k}`, 'aria-pressed': set.theme === k, onclick: b => { pressed(b); set.theme = k; save('settings'); redraw(); } }, h('i', { 'aria-hidden': true }, h('u'), h('u'), h('u'), h('b')), n))),
-    h('p', { class: 's' }, 'OLED tắt hẳn điểm ảnh ở nền. Không gian Xem phim luôn tối.'),
-    opt('Màu', 'Mỗi không gian có màu riêng, hoặc dùng một màu cho tất cả', h('div', { class: 'dots' }, [['', 'Theo không gian', ''], ...Object.entries(TINTS).map(([k, t]) => [k, t[0], accent(k)])].map(([k, n, c]) => h('button', { class: c ? '' : 'mix', title: n, 'aria-label': n, 'aria-pressed': set.oneTint === k, style: `--c:${c}`, onclick: b => { set.oneTint = k; save('settings'); wear(); pressed(b); } })))),
-    opt('Độ trong của khung kính', 'Phần khung quanh trang để lộ màn hình phía sau', mine('glass', [['clear', 'Trong'], ['soft', 'Vừa'], ['solid', 'Đục']], wear)),
-    opt('Bo góc', '', mine('round', [[11, 'Gọn'], [18, 'Vừa'], [26, 'Tròn']], render)),
-    opt('Chuyển động', '', mine('motion', [['full', 'Uyển chuyển'], ['calm', 'Nhanh gọn'], ['off', 'Tắt']], wear)),
-    opt('Sức máy', `${info.weak ? `Máy này có ${info.weak[0]} luồng xử lý và ${size(info.weak[1])} RAM. ` : ''}Chế độ nhẹ bỏ kính mờ và trời mây động, cho tab ngủ sớm.`, mine('perf', [[undefined, 'Tự chọn'], ['full', 'Đủ đẹp'], ['lite', 'Nhẹ nhất']], () => { redraw(); toast('Số tiến trình web đổi sau khi mở lại Shifter'); })),
-    opt('Thanh bên', 'Tự ẩn: đưa chuột vào mép trái để hiện. Kéo mép để đổi độ rộng.', seg(sideKind(), Object.entries(SIDES), v => { setSide(v); render(); })),
-    opt('Giao diện của các trang web', 'Trang nào hỗ trợ chế độ tối sẽ theo lựa chọn này', seg(prefs.set.scheme ?? 'ship', [['ship', 'Theo Shifter'], ['light', 'Sáng'], ['dark', 'Tối'], ['auto', 'Theo Windows']], v => pref({ scheme: v }))),
-    opt('Cỡ mặc định của trang', 'Áp dụng cho trang mở từ bây giờ', seg(prefs.set.zoom ?? 1, [[.9, '90%'], [1, '100%'], [1.1, '110%'], [1.25, '125%']], v => pref({ zoom: v }))),
-    opt('Dựng lại từ đầu', 'Đi lại các bước chọn màu, cách dùng và chuyển động', btn('Mở', () => openPage('hello'))),
+  look: [tr('Appearance'), 'brush', () => [
+    opt(tr('Language'), tr('Shifter and your open pages load again'), langs()),
+    h('div', { class: 'looks', role: 'group', 'aria-label': tr('Theme') }, [['light', tr('Light')], ['dark', tr('Dark')], ['oled', 'OLED'], ['auto', tr('Follow Windows')]].map(([k, n]) => h('button', { class: `lookbox ${k}`, 'aria-pressed': set.theme === k, onclick: b => { pressed(b); set.theme = k; save('settings'); redraw(); } }, h('i', { 'aria-hidden': true }, h('u'), h('u'), h('u'), h('b')), n))),
+    h('p', { class: 's' }, tr('OLED turns background pixels fully off. The Cinema space is always dark.')),
+    opt(tr('Colour'), tr('Each space has its own colour, or use one colour for all of them'), h('div', { class: 'dots' }, [['', tr('By space'), ''], ...Object.entries(TINTS).map(([k, t]) => [k, t[0], accent(k)])].map(([k, n, c]) => h('button', { class: c ? '' : 'mix', title: n, 'aria-label': n, 'aria-pressed': set.oneTint === k, style: `--c:${c}`, onclick: b => { set.oneTint = k; save('settings'); wear(); pressed(b); } })))),
+    opt(tr('Glass frame'), tr('How much of the desktop shows through the frame around the page'), mine('glass', [['clear', tr('Clear')], ['soft', tr('Medium')], ['solid', tr('Solid')]], wear)),
+    opt(tr('Corners'), '', mine('round', [[11, tr('Tight')], [18, tr('Medium')], [26, tr('Round')]], render)),
+    opt(tr('Motion'), '', mine('motion', [['full', tr('Fluid')], ['calm', tr('Quick')], ['off', tr('Off')]], wear)),
+    opt(tr('Performance'), tr('{0}The light mode drops frosted glass and the moving sky, and puts tabs to sleep early.', info.weak ? tr('This computer has {0} threads and {1} of RAM. #set', info.weak[0], size(info.weak[1])) : ''), mine('perf', [[undefined, tr('Choose for me')], ['full', tr('Best looking')], ['lite', tr('Lightest')]], () => { redraw(); toast(tr('The number of web processes changes after you reopen Shifter')); })),
+    opt(tr('Sidebar'), tr('Auto-hide: move the mouse to the left edge to show it. Drag its edge to change the width.'), seg(sideKind(), Object.entries(SIDES), v => { setSide(v); render(); })),
+    opt(tr('Look of websites'), tr('Sites with a dark mode will follow this choice'), seg(prefs.set.scheme ?? 'ship', [['ship', tr('Follow Shifter')], ['light', tr('Light')], ['dark', tr('Dark')], ['auto', tr('Follow Windows')]], v => pref({ scheme: v }))),
+    opt(tr('Default page zoom'), tr('Applies to pages opened from now on'), seg(prefs.set.zoom ?? 1, [[.9, '90%'], [1, '100%'], [1.1, '110%'], [1.25, '125%']], v => pref({ zoom: v }))),
+    opt(tr('Set up again'), tr('Go through colour, uses and motion once more'), btn(tr('Open'), () => openPage('hello'))),
   ]],
-  home: ['Trang chủ', 'home', () => {
+  home: [tr('Home'), 'home', () => {
     const o = homeSet(), flip = (k, n, s) => opt(n, s, sw(o[k], v => { set.home = { ...homeSet(), [k]: v }; save('settings'); }, n));
     return [h('div', { class: 'swabs big' }, BACKS.map(([k, n]) => h('button', { class: `swab ${k}`, 'aria-pressed': o.back === k, onclick: async b => { const e = b.currentTarget; if (await setBack(k)) [...e.parentNode.children].forEach(x => x.setAttribute('aria-pressed', x === e)); } }, h('i'), n))),
-      flip('clock', 'Đồng hồ'), flip('tray', 'Lối tắt', 'Bấm chuột phải để sửa, kéo để đổi chỗ'),
-      opt('Đặt lại lối tắt', 'Quay về các trang bạn hay mở nhất', btn('Đặt lại', () => { set.tiles = null; save('settings'); toast('Lối tắt lại theo lịch sử'); }))];
+      flip('clock', tr('Clock')), flip('tray', tr('Shortcuts#home'), tr('Right-click to edit, drag to move')),
+      opt(tr('Reset shortcuts'), tr('Go back to the sites you open most'), btn(tr('Reset'), () => { set.tiles = null; save('settings'); toast(tr('Shortcuts follow your history again')); }))];
   }],
-  start: ['Khởi động và tab', 'bolt', () => [
-    opt('Khi mở Shifter', '', mine('boot', [['last', 'Mở lại các tab'], ['new', 'Thêm trang chủ']])),
-    opt('Ảnh xem trước khi rê vào tab', 'Ảnh chỉ nằm trong bộ nhớ, mất khi đóng Shifter', sw(set.card, v => { set.card = v; save('settings'); }, 'Ảnh xem trước')),
-    opt('Cho tab nền ngủ sau', 'Tab ngủ không dùng CPU', mine('sleep', [[5, '5 phút'], [10, '10 phút'], [30, '30 phút'], [0, 'Không ngủ']])),
-    opt('Trả hết RAM của tab ngủ sau', 'Tab sẽ tải lại khi bạn quay về', mine('drop', [[30, '30 phút'], [60, '1 giờ'], [240, '4 giờ'], [0, 'Không bao giờ']])),
-    opt('Cử chỉ chuột phải', 'Giữ chuột phải rồi vạch một nét trên trang. Tắt nếu bạn hay kéo bằng chuột phải trong bản đồ hay game.', sw(!!set.strokes, v => { set.strokes = v; save('settings'); post('strokes', { on: v }); show(); }, 'Cử chỉ chuột phải')),
+  start: [tr('Startup and tabs'), 'bolt', () => [
+    opt(tr('When Shifter opens'), '', mine('boot', [['last', tr('Reopen my tabs')], ['new', tr('Also open home')]])),
+    opt(tr('Preview when pointing at a tab'), tr('Previews stay in memory only and are gone when Shifter closes'), sw(set.card, v => { set.card = v; save('settings'); }, tr('Previews'))),
+    opt(tr('Put background tabs to sleep after'), tr('Sleeping tabs use no CPU'), mine('sleep', [[5, tr('5 min')], [10, tr('10 min')], [30, tr('30 min')], [0, tr('Never sleep')]])),
+    opt(tr('Free all RAM of sleeping tabs after'), tr('The tab reloads when you come back'), mine('drop', [[30, tr('30 min')], [60, tr('1 hour')], [240, tr('4 hours')], [0, tr('Never')]])),
+    opt(tr('Mouse gestures'), tr('Hold the right button and draw a stroke on the page. Turn this off if you often drag with the right button in maps or games.'), sw(!!set.strokes, v => { set.strokes = v; save('settings'); post('strokes', { on: v }); show(); }, tr('Mouse gestures'))),
     set.strokes ? h('div', { class: 'keys' }, strokes().map(([k, n]) => h('div', {}, h('span', {}, n), h('kbd', {}, k)))) : '',
-    ...Object.entries(set.rules ?? {}).map(([k, w]) => opt(k, `Luôn mở ở ${S.ws.find(x => x.id === w)?.name ?? 'một không gian đã xoá'}`, btn('Bỏ', () => { delete set.rules[k]; save('settings'); show(); }))),
-    opt('Giữ Shifter chạy nền khi đóng cửa sổ', 'Workflow vẫn chạy đúng giờ. Các tab được cho ngủ, thoát hẳn từ biểu tượng ở khay hệ thống.', sw(!!set.stay, v => { set.stay = v; save('settings'); post('stay', { on: v }); }, 'Chạy nền')),
-    opt('Mở cùng Windows', 'Shifter nằm sẵn ở khay hệ thống, không hiện cửa sổ', sw(!!info.autorun, async v => { info.autorun = await ask('autorun', { on: v }); if (v && !set.stay) { set.stay = true; save('settings'); post('stay', { on: true }); show(); } }, 'Mở cùng Windows')),
-    opt('Trình duyệt mặc định', 'Đăng ký Shifter với Windows, rồi bạn chọn Shifter trong cửa sổ vừa mở', btn('Đặt', async () => { if (!await ask('default')) toast('Windows không cho đăng ký'); })),
-    opt('Bảng chọn ảnh khi trang đòi tải ảnh lên', 'Cắt từ trang, dán từ bộ nhớ tạm hoặc lấy ảnh vừa chụp. Áp dụng cho tab mở sau đó.', sw(set.pick !== false, v => { set.pick = v; save('settings'); }, 'Bảng chọn ảnh')),
-    opt('Thư mục tải xuống', prefs.folder, btn('Đổi', async () => { const d = await ask('folder'); if (d) { prefs.folder = d; show(); } })),
+    ...Object.entries(set.rules ?? {}).map(([k, w]) => opt(k, tr('Always opens in {0}', S.ws.find(x => x.id === w)?.name ?? tr('a deleted space')), btn(tr('Remove'), () => { delete set.rules[k]; save('settings'); show(); }))),
+    opt(tr('Keep Shifter running when the window closes'), tr('Workflows still run on time. Tabs go to sleep. Quit from the icon in the system tray.'), sw(!!set.stay, v => { set.stay = v; save('settings'); post('stay', { on: v }); }, tr('Run in background'))),
+    opt(tr('Start with Windows'), tr('Shifter waits in the system tray without a window'), sw(!!info.autorun, async v => { info.autorun = await ask('autorun', { on: v }); if (v && !set.stay) { set.stay = true; save('settings'); post('stay', { on: true }); show(); } }, tr('Start with Windows'))),
+    opt(tr('Default browser'), tr('Registers Shifter with Windows, then you choose Shifter in the window that opens'), btn(tr('Set'), async () => { if (!await ask('default')) toast(tr('Windows refused to register Shifter')); })),
+    opt(tr('Picture picker when a site asks for an upload'), tr('Crop from a page, paste from the clipboard or use a picture you just took. Applies to tabs opened afterwards.'), sw(set.pick !== false, v => { set.pick = v; save('settings'); }, tr('Picture picker'))),
+    opt(tr('Downloads folder'), prefs.folder, btn(tr('Change#it'), async () => { const d = await ask('folder'); if (d) { prefs.folder = d; show(); } })),
   ]],
-  search: ['Tìm kiếm', 'search', () => [
-    opt('Công cụ tìm kiếm', '', mine('engine', Object.entries(ENGINES).map(([k, v]) => [k, v[0]]))),
-    opt('Gợi ý khi gõ', 'Gửi chữ bạn gõ tới Google để lấy gợi ý', sw(set.suggest, v => { set.suggest = v; save('settings'); }, 'Gợi ý khi gõ')),
-    h('h2', {}, 'Tìm thẳng trên một trang'), h('p', { class: 's' }, 'Gõ từ khoá, dấu cách rồi nội dung. Gõ phép tính như 12,5*4 để ra kết quả ngay.'),
+  search: [tr('Search'), 'search', () => [
+    opt(tr('Search engine'), '', mine('engine', Object.entries(ENGINES).map(([k, v]) => [k, v[0]]))),
+    opt(tr('Suggestions while typing'), tr('Sends what you type to Google to get suggestions'), sw(set.suggest, v => { set.suggest = v; save('settings'); }, tr('Suggestions while typing'))),
+    h('h2', {}, tr('Search a site directly')), h('p', { class: 's' }, tr('Type the keyword, a space, then what you want. Type a sum such as 12.5*4 to see the result right away.')),
     h('div', { class: 'keys' }, Object.entries(SITES).map(([k, v]) => h('div', {}, h('span', {}, v[0]), h('kbd', {}, `${k} …`)))),
   ]],
-  keys: ['Phím tắt', 'key', () => [opt('Phím cho GitHub và trang AI', 'Xem hết và đổi theo ý bạn. Ctrl+/ mở bảng này ở bất cứ trang nào.', btn('Mở', keySheet)), h('div', { class: 'keys' }, [...COMMANDS().filter(c => c.key).map(c => [c.text, c.key]), ['Đóng màn hình hoặc tab', 'Ctrl+W'], ['Thanh địa chỉ', 'Ctrl+L'], ['Lệnh nhanh', 'F2'], ['Chuyển màn hình trong tab', 'F6'], ['Tab kế tiếp', 'Ctrl+Tab'], ['Tab thứ 1 đến 9', 'Ctrl+1…9'], ['Không gian làm việc', 'Alt+1…9'], ['Dấu trang', 'Ctrl+D'], ['Tắt tiếng tab', 'Ctrl+Shift+M'], ['Kết quả tìm kế tiếp', 'F3'], ['YouTube: chậm, nhanh, về 1x', '[  ]  \\']].map(([t, k]) => h('div', {}, h('span', {}, t), h('kbd', {}, k))))]],
-  shield: ['Riêng tư', 'shield', () => {
-    const kinds = { history: ['Lịch sử', true], cache: ['Bộ nhớ đệm', true], cookies: ['Cookie và dữ liệu trang, bạn sẽ bị đăng xuất', false], passwords: ['Mật khẩu đã lưu', false], forms: ['Dữ liệu biểu mẫu', false] };
+  keys: [tr('Shortcuts'), 'key', () => [opt(tr('Keys for GitHub and AI sites'), tr('See them all and change them. Ctrl+/ opens this sheet on any page.'), btn(tr('Open'), keySheet)), h('div', { class: 'keys' }, [...COMMANDS().filter(c => c.key).map(c => [c.text, c.key]), [tr('Close pane or tab'), 'Ctrl+W'], [tr('Address bar'), 'Ctrl+L'], [tr('Quick commands'), 'F2'], [tr('Next pane in the tab'), 'F6'], [tr('Next tab'), 'Ctrl+Tab'], [tr('Tab 1 to 9'), 'Ctrl+1…9'], [tr('Spaces'), 'Alt+1…9'], [tr('Bookmarks'), 'Ctrl+D'], [tr('Mute tab'), 'Ctrl+Shift+M'], [tr('Next search result'), 'F3'], [tr('YouTube: slower, faster, back to 1x'), '[  ]  \\']].map(([t, k]) => h('div', {}, h('span', {}, t), h('kbd', {}, k))))]],
+  shield: [tr('Privacy'), 'shield', () => {
+    const kinds = { history: [tr('History'), true], cache: [tr('Cache'), true], cookies: [tr('Cookies and site data, you will be signed out'), false], passwords: [tr('Saved passwords'), false], forms: [tr('Form data'), false] };
     const on = new Set(Object.keys(kinds).filter(k => kinds[k][1]));
     let span = 3600;
     return [
-      opt('Duyệt ẩn danh', 'Hồ sơ riêng, xoá sạch khi đóng tab ẩn danh cuối cùng. Ctrl+Shift+N', btn('Mở', () => goPrivate())),
-      opt('Bộ lọc quảng cáo', info.filters ? `EasyList, EasyPrivacy, uBlock và ABPVN. Đã chặn ${(info.blocked ?? 0).toLocaleString('vi-VN')}.` : 'Đang tải bộ lọc', btn('Cập nhật ngay', () => { post('filters'); toast('Đang cập nhật bộ lọc'); })),
-      opt('Trang lừa đảo và mã độc', 'Luôn bị chặn, theo danh sách nằm trên máy bạn. Địa chỉ bạn vào không gửi đi đâu.'),
-      opt('Bỏ mã theo dõi khỏi liên kết', 'Gỡ phần như fbclid, utm. Dùng kết nối mã hoá khi trang có, và báo mọi trang đừng bán dữ liệu của bạn. Có tác dụng với tab mở sau.', sw(prefs.set.clean !== false, v => pref({ clean: v }), 'Bỏ mã theo dõi')),
-      opt('Chống theo dõi của Chromium', 'Mức chặt có thể làm hỏng một số trang đăng nhập', seg(prefs.set.track ?? 'balanced', [['none', 'Tắt'], ['balanced', 'Cân bằng'], ['strict', 'Chặt']], v => pref({ track: v }))),
-      opt('Lưu mật khẩu', '', sw(prefs.set.passwords !== false, v => pref({ passwords: v }), 'Lưu mật khẩu')),
-      opt('Lưu địa chỉ và biểu mẫu', '', sw(prefs.set.forms !== false, v => pref({ forms: v }), 'Lưu biểu mẫu')),
-      h('h2', {}, 'Trang không chặn quảng cáo'),
-      info.trusted.length ? info.trusted.map(t => h('div', { class: 'li' }, icon('globe'), h('span', { class: 'm' }, t), ib('x', `Chặn lại trên ${t}`, () => { trust(t, false); show(); }))) : h('p', { class: 's' }, 'Chưa có trang nào. Bấm hình ổ khoá trên thanh địa chỉ để thêm.'),
-      h('h2', {}, 'Xoá dữ liệu duyệt web'),
-      opt('Khoảng thời gian', '', seg(span, [[3600, '1 giờ'], [86400, '1 ngày'], [604800, '7 ngày'], [0, 'Tất cả']], v => { span = v; })),
+      opt(tr('Private browsing'), tr('A separate profile, erased when the last private tab closes. Ctrl+Shift+N'), btn(tr('Open'), () => goPrivate())),
+      opt(tr('Ad filters'), info.filters ? tr('EasyList, EasyPrivacy, uBlock and ABPVN. {0} blocked so far.', (info.blocked ?? 0).toLocaleString(LOCALE)) : tr('Loading filters'), btn(tr('Update now'), () => { post('filters'); toast(tr('Updating filters')); })),
+      opt(tr('Phishing and malware sites'), tr('Always blocked, using a list kept on this computer. The addresses you visit are not sent anywhere.')),
+      opt(tr('Remove trackers from links'), tr('Strips parts such as fbclid and utm. Uses encrypted connections where a site has them, and tells every site not to sell your data. Applies to tabs opened afterwards.'), sw(prefs.set.clean !== false, v => pref({ clean: v }), tr('Remove trackers'))),
+      opt(tr('Chromium tracking prevention'), tr('Strict may break signing in on some sites'), seg(prefs.set.track ?? 'balanced', [['none', tr('Off')], ['balanced', tr('Balanced')], ['strict', tr('Strict')]], v => pref({ track: v }))),
+      opt(tr('Save passwords'), '', sw(prefs.set.passwords !== false, v => pref({ passwords: v }), tr('Save passwords'))),
+      opt(tr('Save addresses and forms'), '', sw(prefs.set.forms !== false, v => pref({ forms: v }), tr('Save forms'))),
+      h('h2', {}, tr('Sites where ads are allowed')),
+      info.trusted.length ? info.trusted.map(t => h('div', { class: 'li' }, icon('globe'), h('span', { class: 'm' }, t), ib('x', tr('Block ads again on {0}', t), () => { trust(t, false); show(); }))) : h('p', { class: 's' }, tr('None yet. Click the lock in the address bar to add one.')),
+      h('h2', {}, tr('Clear browsing data')),
+      opt(tr('Time range'), '', seg(span, [[3600, tr('1 hour')], [86400, tr('1 day')], [604800, tr('7 days')], [0, tr('All time')]], v => { span = v; })),
       ...Object.entries(kinds).map(([k, [n]]) => h('label', { class: 'li' }, h('input', { type: 'checkbox', class: 'tick', checked: on.has(k), onchange: v => v.target.checked ? on.add(k) : on.delete(k) }), h('span', { class: 'm' }, n))),
-      h('div', { class: 'row', style: 'margin-top:12px' }, btn('Xoá các mục đã chọn', b => { if (!on.size) return toast('Chọn ít nhất một mục'); menu([{ text: 'Xoá, không khôi phục được', icon: 'x', warn: true, run: async () => { await ask('clear', { kinds: [...on], since: span ? Math.floor(Date.now() / 1000) - span : 0 }); toast('Đã xoá dữ liệu đã chọn'); } }], b.currentTarget); }, 'warn')),
+      h('div', { class: 'row', style: 'margin-top:12px' }, btn(tr('Delete selected items'), b => { if (!on.size) return toast(tr('Choose at least one item')); menu([{ text: tr("Delete, this can't be undone"), icon: 'x', warn: true, run: async () => { await ask('clear', { kinds: [...on], since: span ? Math.floor(Date.now() / 1000) - span : 0 }); toast(tr('Selected data deleted')); } }], b.currentTarget); }, 'warn')),
     ];
   }],
-  perms: ['Quyền trang web', 'lock', () => {
-    const box = h('div', {}, h('p', { class: 's' }, 'Đang đọc'));
-    ask('perms').then(l => box.replaceChildren(...(l.length ? l.map(x => opt(hostOf(x.site) || x.site, PERM[x.kind] ?? 'Quyền khác', h('div', { class: 'row' }, seg(x.state, [[1, 'Cho phép'], [2, 'Chặn']], v => ask('permset', { ...x, state: v })), ib('x', 'Hỏi lại lần sau', async () => { await ask('permset', { ...x, state: 0 }); show(); })))) : [h('p', { class: 's' }, 'Khi bạn cho phép hoặc chặn một trang dùng camera, micro, vị trí hay thông báo, trang đó sẽ hiện ở đây.')])), () => box.replaceChildren(h('p', { class: 's' }, 'Không đọc được các quyền. Mở lại mục này để thử lần nữa.')));
+  perms: [tr('Site permissions'), 'lock', () => {
+    const box = h('div', {}, h('p', { class: 's' }, tr('Reading')));
+    ask('perms').then(l => box.replaceChildren(...(l.length ? l.map(x => opt(hostOf(x.site) || x.site, PERM[x.kind] ?? tr('Other permission'), h('div', { class: 'row' }, seg(x.state, [[1, tr('Allow')], [2, tr('Block')]], v => ask('permset', { ...x, state: v })), ib('x', tr('Ask again next time'), async () => { await ask('permset', { ...x, state: 0 }); show(); })))) : [h('p', { class: 's' }, tr('When you let a site use your camera, microphone, location or notifications, or block it, the site will be listed here.'))])), () => box.replaceChildren(h('p', { class: 's' }, tr("Couldn't read the permissions. Open this section again to retry."))));
     return [box];
   }],
-  ai: ['AI và tiện ích', 'chip', () => [opt('Máy chủ và model', `${set.servers.length} máy chủ bạn thêm. LM Studio và Ollama được tự dò.`, btn('Mở', () => openLab('models'))), opt('Đang dùng', set.model?.id ?? 'Chưa chọn model'),
-    opt('Trò chuyện', 'Ctrl+Shift+A mở Lab cạnh trang đang đọc', btn('Mở', () => openLab('chat'))), opt('Workflow', `${store.flows.filter(f => f.on).length} đang bật`, btn('Mở', () => openLab('flows'))),
-    opt('Tiện ích', 'Tính năng của Shifter và tiện ích từ Chrome Web Store nằm trong thư viện', btn('Mở', () => openPage('exts')))]],
-  move: ['Nhập dữ liệu', 'down', () => [moveView()]],
-  people: ['Hồ sơ', 'user', () => [peopleView()]],
-  about: ['Giới thiệu', 'info', () => {
-    const disk = h('small', {}, 'Đang đo');
-    ask('disk').then(b => { disk.textContent = `${size(b)} ở ${info.home}`; });
-    return [opt('Shifter', `Phiên bản ${prefs.version}`, btn('Tìm bản mới', async b => { const v = b.currentTarget; v.disabled = true; await renew(true); v.disabled = false; })), opt('Tự tìm bản mới', 'Mỗi ngày hỏi GitHub một lần. Bạn luôn được chọn cập nhật hay bỏ qua.', sw(set.renew !== false, v => { set.renew = v; save('settings'); }, 'Tự tìm bản mới')), opt('Nhân web', `WebView2 ${prefs.engine}`), opt('Báo cáo lỗi', 'Chỉ nằm trên máy bạn, Shifter không tự gửi đi đâu', btn('Xem', async () => { const t = await ask('report'); float(h('div', { class: 'glass modal extbox', role: 'dialog', 'aria-label': 'Báo cáo lỗi' }, h('h3', {}, 'Báo cáo lỗi'), t ? h('pre', { class: 'out' }, t.slice(0, 6000)) : h('p', { class: 'soft' }, 'Chưa ghi nhận lỗi nào.'), h('div', { class: 'row end' }, t ? h('button', { class: 'btn', onclick: () => { copied(t, 'Đã sao chép báo cáo'); } }, 'Sao chép') : null, h('button', { class: 'btn', onclick: closeLayer }, 'Đóng')))); })), opt('Sao lưu', 'Mỗi ngày một bản, giữ năm bản gần nhất trong thư mục backup. Gồm tab, dấu trang, ghi chú, lịch sử và cài đặt.', btn('Mở thư mục', () => post('file', { path: `${info.home}\\backup` }))), h('div', { class: 'opt' }, h('div', {}, 'Dữ liệu', disk), btn('Mở thư mục', () => post('file', { path: info.home })))];
+  ai: [tr('AI and extensions'), 'chip', () => [opt(tr('Servers and models'), tr('{0} {0|server|servers} added by you. LM Studio and Ollama are found automatically.', set.servers.length), btn(tr('Open'), () => openLab('models'))), opt(tr('In use'), set.model?.id ?? tr('No model selected')),
+    opt(tr('Chat'), tr('Ctrl+Shift+A opens Lab beside the page you are reading'), btn(tr('Open'), () => openLab('chat'))), opt(tr('Workflows'), tr('{0} turned on', store.flows.filter(f => f.on).length), btn(tr('Open'), () => openLab('flows'))),
+    opt(tr('Extensions'), tr("Shifter's own features and extensions from the Chrome Web Store are in the library"), btn(tr('Open'), () => openPage('exts')))]],
+  move: [tr('Import data'), 'down', () => [moveView()]],
+  people: [tr('Profiles'), 'user', () => [peopleView()]],
+  about: [tr('About'), 'info', () => {
+    const disk = h('small', {}, tr('Measuring'));
+    ask('disk').then(b => { disk.textContent = tr('{0} in {1}', size(b), info.home); });
+    return [opt('Shifter', tr('Version {0}', prefs.version), btn(tr('Check now'), async b => { const v = b.currentTarget; v.disabled = true; await renew(true); v.disabled = false; })), opt(tr('Check for new versions'), tr('Asks GitHub once a day. You always choose whether to update or skip.'), sw(set.renew !== false, v => { set.renew = v; save('settings'); }, tr('Check for new versions'))), opt(tr('Web engine'), `WebView2 ${prefs.engine}`), opt(tr('Crash reports'), tr('Kept on this computer only. Shifter never sends them anywhere'), btn(tr('View'), async () => { const t = await ask('report'); float(h('div', { class: 'glass modal extbox', role: 'dialog', 'aria-label': tr('Crash reports') }, h('h3', {}, tr('Crash reports')), t ? h('pre', { class: 'out' }, t.slice(0, 6000)) : h('p', { class: 'soft' }, tr('No crashes recorded.')), h('div', { class: 'row end' }, t ? h('button', { class: 'btn', onclick: () => { copied(t, tr('Report copied')); } }, tr('Copy#it')) : null, h('button', { class: 'btn', onclick: closeLayer }, tr('Close'))))); })), opt(tr('Backups'), tr('One a day, the last five are kept in the backup folder. They hold tabs, bookmarks, notes, history and settings.'), btn(tr('Open folder'), () => post('file', { path: `${info.home}\\backup` }))), h('div', { class: 'opt' }, h('div', {}, tr('Data'), disk), btn(tr('Open folder'), () => post('file', { path: info.home })))];
   }],
 };
 
@@ -102,8 +113,8 @@ let show = () => {};
 /** Opens the settings at one section. */
 export const openSettings = k => { at = k; openPage('settings'); show(); };
 export async function settingsPage(e) {
-  const nav = h('nav', { 'aria-label': 'Mục cài đặt' }), body = h('div', { class: 'body' }), q = h('input', { class: 'field', placeholder: 'Tìm cài đặt', 'aria-label': 'Tìm cài đặt' });
-  e.append(h('div', { class: 'prefs' }, h('aside', {}, h('h1', {}, 'Cài đặt'), q, nav), body));
+  const nav = h('nav', { 'aria-label': tr('Settings sections') }), body = h('div', { class: 'body' }), q = h('input', { class: 'field', placeholder: tr('Search settings'), 'aria-label': tr('Search settings') });
+  e.append(h('div', { class: 'prefs' }, h('aside', {}, h('h1', {}, tr('Settings')), q, nav), body));
   prefs = await ask('prefs');
   let pool = null;
   const search = () => {
@@ -114,7 +125,7 @@ export async function settingsPage(e) {
     // Built once for a whole search: some sections ask the engine and measure the disk.
     pool ??= Object.values(SECTIONS).map(([n, , f]) => [n, f().flat(9).filter(x => x?.textContent)]);
     const hits = pool.flatMap(([n, l]) => { const all = plain(n).includes(k), some = l.filter(x => all || plain(x.textContent).includes(k)); return some.length ? [h('h2', {}, n), ...some] : []; });
-    body.replaceChildren(h('div', { class: 'in' }, hits.length ? hits : empty('search', 'Không có cài đặt nào khớp', 'Thử một từ khác, có dấu hay không dấu đều được.')));
+    body.replaceChildren(h('div', { class: 'in' }, hits.length ? hits : empty('search', tr('No settings match'), tr('Try another word.'))));
   };
   show = () => { pool = null; search(); };
   q.oninput = search;

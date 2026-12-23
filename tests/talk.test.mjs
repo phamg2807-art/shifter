@@ -33,7 +33,7 @@ assert.equal(needs('make', undefined, false, known), '');
 assert.deepEqual(urlsIn('xem https://a.vn/b, và (https://c.vn/d).'), ['https://a.vn/b', 'https://c.vn/d']);
 
 const now = new Date(2026, 11, 23, 12).getTime();
-assert.deepEqual(byDay([{ at: now - 9 * 864e5 }, { at: now }, { at: now - 864e5 }], now).map(g => g[0]), ['Hôm nay', 'Hôm qua', 'Cũ hơn']);
+assert.deepEqual(byDay([{ at: now - 9 * 864e5 }, { at: now }, { at: now - 864e5 }], now).map(g => g[0]), ['Today', 'Yesterday', 'Older']);
 
 const src = 'let a = "x // y"; // z\nif (1) {}';
 assert.equal(paint(src).map(p => p[1]).join(''), src);

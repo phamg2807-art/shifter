@@ -1,11 +1,12 @@
 // Shortcuts that fit the page being read: GitHub, AI chats, and a bridge between any page and an AI chat.
+import { tr } from './words.js';
 import { h, ask, post, S, set, save, cur, curPane, hostOf, isWeb, title, icon, ib, float, closeLayer, toast, openTab, activate, live, plain, COMMANDS, exam, go, paneDone, copied } from './app.js';
 import { arrows } from './extra.js';
 import { peek } from './peek.js';
 
 const run = (p, js, gesture = true) => ask('cdp', { id: p.id, m: 'Runtime.evaluate', p: { expression: js, awaitPromise: true, returnByValue: true, userGesture: gesture } }).then(r => { if (r.exceptionDetails) throw r.exceptionDetails.text; return r.result?.value; });
-const copy = (t, say) => { if (!t) return toast('Không thấy gì để chép trên trang này'); copied(t, say); };
-const text = (p, js, say) => run(p, js).then(t => copy(t, say), () => toast('Trang này không cho đọc'));
+const copy = (t, say) => { if (!t) return toast(tr('Nothing to copy on this page')); copied(t, say); };
+const text = (p, js, say) => run(p, js).then(t => copy(t, say), () => toast(tr("This page can't be read")));
 
 // ---------------------------------------------------------------- AI chats
 export const CHATS = {
@@ -39,7 +40,7 @@ async function parcel(p, sel) {
 }
 /** Puts text into an AI chat and leaves sending to the user. */
 export async function sendTo(sel, from = curPane()) {
-  if (from && !isWeb(from.url)) return toast('Mở một trang web trước');
+  if (from && !isWeb(from.url)) return toast(tr('Open a web page first'));
   const body = await parcel(from, sel), [name, url, host] = CHATS[set.aiSite] ?? CHATS.chatgpt, ws = S.cur;
   let t = S.tabs.find(t => t.ws === ws && t.panes.some(p => host.test(hostOf(p.url)) && chatOf(p.url))), p = t?.panes.find(p => host.test(hostOf(p.url)));
   if (p && live.has(p.id)) { t.focus = t.panes.indexOf(p); activate(t); } else { p = openTab(url, { beside: cur().panes.length < 2 }); await paneDone(p.id, 25000).catch(() => {}); }
@@ -51,7 +52,7 @@ export async function sendTo(sel, from = curPane()) {
     }
     await new Promise(r => setTimeout(r, 400));
   }
-  copy(body, `${name} chưa mở ô chat. Nội dung đã nằm trong bộ nhớ tạm.`);
+  copy(body, tr('{0} has no chat box open yet. The text is on your clipboard.', name));
 }
 
 // ---------------------------------------------------------------- GitHub
@@ -62,21 +63,21 @@ const file = u => /^https:\/\/github\.com\/[^/]+\/[^/]+\/blob\//.test(u);
 
 // id, icon, name, default keys, when it fits, what it does
 const LIST = [
-  ['send', 'send', () => `Gửi đoạn bôi đen hoặc trang này sang ${aiName()}`, 'alt+g', p => isWeb(p.url) && !chatOf(p.url), p => sendTo(null, p)],
-  ['md', 'link', 'Chép liên kết dạng Markdown', 'alt+m', p => isWeb(p.url), p => copy(`[${title(p).replace(/[[\]]/g, '')}](${p.url})`, 'Đã chép liên kết Markdown')],
-  ['code', 'code', 'Chép khối mã cuối cùng', 'alt+c', p => chatOf(p.url), p => text(p, LASTCODE, 'Đã chép khối mã')],
-  ['answer', 'copy', 'Chép câu trả lời cuối cùng', 'alt+a', p => chatOf(p.url), p => text(p, answer(p), 'Đã chép câu trả lời')],
-  ['box', 'edit', 'Nhảy vào ô chat', 'alt+i', p => chatOf(p.url), async p => { if (await focusBox(p).catch(() => false)) post('act', { id: p.id, a: 'focus' }); else toast('Chưa thấy ô chat'); }],
-  ['new', 'plus', 'Cuộc trò chuyện mới', 'alt+n', p => chatOf(p.url), p => go(p, CHATS[chatOf(p.url)][1])],
-  ['clone', 'term', 'Chép lệnh git clone', 'alt+c', p => repo(p.url), p => copy(`git clone ${repo(p.url).base}.git`, 'Đã chép lệnh clone')],
-  ['raw', 'copy', 'Chép nội dung file', 'alt+r', p => file(p.url), p => text(p, `fetch(location.pathname.replace('/blob/','/raw/')).then(r=>r.ok?r.text():'')`, 'Đã chép cả file')],
-  ['diff', 'split', 'Chép diff của pull request', 'alt+x', p => pull(p.url), p => text(p, `fetch(${JSON.stringify(pull(p.url))}+'.diff').then(r=>r.ok?r.text():'')`, 'Đã chép diff, dán vào AI để nhờ xem')],
-  ['editor', 'edit', 'Mở repo trong VS Code trên web', 'alt+e', p => repo(p.url), p => openTab(p.url.replace('//github.com', '//github.dev'))],
-  ['home', 'home', 'Trang chính của repo', 'alt+h', p => repo(p.url), p => go(p, repo(p.url).base)],
+  ['send', 'send', () => tr('Send the selection or this page to {0}', aiName()), 'alt+g', p => isWeb(p.url) && !chatOf(p.url), p => sendTo(null, p)],
+  ['md', 'link', tr('Copy link as Markdown'), 'alt+m', p => isWeb(p.url), p => copy(`[${title(p).replace(/[[\]]/g, '')}](${p.url})`, tr('Markdown link copied'))],
+  ['code', 'code', tr('Copy the last code block'), 'alt+c', p => chatOf(p.url), p => text(p, LASTCODE, tr('Code block copied'))],
+  ['answer', 'copy', tr('Copy the last answer'), 'alt+a', p => chatOf(p.url), p => text(p, answer(p), tr('Answer copied'))],
+  ['box', 'edit', tr('Jump to the chat box'), 'alt+i', p => chatOf(p.url), async p => { if (await focusBox(p).catch(() => false)) post('act', { id: p.id, a: 'focus' }); else toast(tr('No chat box found')); }],
+  ['new', 'plus', tr('New chat#site'), 'alt+n', p => chatOf(p.url), p => go(p, CHATS[chatOf(p.url)][1])],
+  ['clone', 'term', tr('Copy git clone command'), 'alt+c', p => repo(p.url), p => copy(`git clone ${repo(p.url).base}.git`, tr('Clone command copied'))],
+  ['raw', 'copy', tr('Copy file contents'), 'alt+r', p => file(p.url), p => text(p, `fetch(location.pathname.replace('/blob/','/raw/')).then(r=>r.ok?r.text():'')`, tr('File copied'))],
+  ['diff', 'split', tr("Copy the pull request's diff"), 'alt+x', p => pull(p.url), p => text(p, `fetch(${JSON.stringify(pull(p.url))}+'.diff').then(r=>r.ok?r.text():'')`, tr('Diff copied, paste it to an AI for review'))],
+  ['editor', 'edit', tr('Open the repo in VS Code for the web'), 'alt+e', p => repo(p.url), p => openTab(p.url.replace('//github.com', '//github.dev'))],
+  ['home', 'home', tr('Repo home'), 'alt+h', p => repo(p.url), p => go(p, repo(p.url).base)],
   ['issues', 'info', 'Issues', 'alt+i', p => repo(p.url), p => go(p, `${repo(p.url).base}/issues`)],
   ['pulls', 'split', 'Pull requests', 'alt+p', p => repo(p.url), p => go(p, `${repo(p.url).base}/pulls`)],
   ['actions', 'play', 'Actions', 'alt+a', p => repo(p.url), p => go(p, `${repo(p.url).base}/actions`)],
-  ['log', 'clock', 'Lịch sử commit', 'alt+l', p => repo(p.url), p => go(p, `${repo(p.url).base}/commits`)],
+  ['log', 'clock', tr('Commit history'), 'alt+l', p => repo(p.url), p => go(p, `${repo(p.url).base}/commits`)],
 ];
 const keyOf = a => set.keys?.[a[0]] ?? a[3], name = a => typeof a[2] === 'function' ? a[2]() : a[2];
 export const fits = (p = curPane()) => LIST.filter(a => { try { return a[4](p); } catch { return false; } });
@@ -87,9 +88,9 @@ export function tellKeys() { const v = exam.on ? [] : [...fits().map(keyOf), ...
 // ---------------------------------------------------------------- other keys for Shifter's own commands
 /** Runs the command the user gave this combination to. A command that got another one no longer answers to its first. */
 export function moved(k) {
-  const l = COMMANDS(), at = l.find(c => set.combos?.[c.text] === k);
+  const l = COMMANDS(), at = l.find(c => set.combos?.[c.id] === k);
   if (at) { at.run(); return true; }
-  return l.some(c => set.combos?.[c.text] !== undefined && c.first?.toLowerCase() === k);
+  return l.some(c => set.combos?.[c.id] !== undefined && c.first?.toLowerCase() === k);
 }
 let taker = null;
 /** While a new combination is being recorded, those the host catches first go there too. */
@@ -100,25 +101,25 @@ export function comboOf(v) {
   const c = /^(?:Key|Digit)(.)$|^(F\d+)$/.exec(v.code), n = (c?.[1] ?? c?.[2])?.toLowerCase();
   return n && [v.ctrlKey && 'ctrl', v.altKey && 'alt', v.shiftKey && 'shift', n].filter(Boolean).join('+');
 }
-export function devKey(k) { const p = curPane(), a = fits(p).find(a => keyOf(a) === k); if (a) { closeLayer(); Promise.resolve(a[5](p)).catch(() => toast('Không làm được trên trang này')); } return !!a; }
+export function devKey(k) { const p = curPane(), a = fits(p).find(a => keyOf(a) === k); if (a) { closeLayer(); Promise.resolve(a[5](p)).catch(() => toast(tr("Can't do that on this page"))); } return !!a; }
 /** The open page's actions, for the command box. */
 export const pageCommands = () => fits().map(a => [name(a), a[1], () => a[5](curPane()), keyOf(a) && pretty(keyOf(a))]);
 export const special = p => isWeb(p.url) && (!!chatOf(p.url) || !!repo(p.url));
 
-const WHERE = [['Trang đang mở', a => fits().includes(a)], ['Khi ở GitHub', a => LIST.indexOf(a) >= 6], ['Khi ở trang AI', a => LIST.indexOf(a) >= 2 && LIST.indexOf(a) < 6]];
+const WHERE = [[tr('Current page'), a => fits().includes(a)], [tr('On GitHub'), a => LIST.indexOf(a) >= 6], [tr('On AI sites'), a => LIST.indexOf(a) >= 2 && LIST.indexOf(a) < 6]];
 /** Every shortcut on one sheet. Press a key's label to give it another combination. */
 export function keySheet() {
-  const p = curPane(), body = h('div', { class: 'sheetkeys' }), q = h('input', { placeholder: 'Tìm phím tắt', 'aria-label': 'Tìm phím tắt' });
+  const p = curPane(), body = h('div', { class: 'sheetkeys' }), q = h('input', { placeholder: tr('Search shortcuts'), 'aria-label': tr('Search shortcuts') });
   const record = (a, b) => {
-    b.textContent = 'Bấm tổ hợp mới'; b.classList.add('on');
+    b.textContent = tr('Press new keys'); b.classList.add('on');
     const own = !!a.text, end = () => { taker = null; removeEventListener('keydown', on, true); save('settings'); told = '-'; tellKeys(); draw(); };
     const put = k => {
       if (own) {
-        const l = COMMANDS(), was = l.find(c => c.text !== a.text && c.key?.toLowerCase() === k);
-        if (k && !usable(k)) { toast('Dùng Ctrl hoặc Alt cùng một chữ cái, hoặc một phím F'); return end(); }
-        if (was) { toast(`Tổ hợp này đang dùng cho “${was.text}”`); return end(); }
-        if (k === a.first?.toLowerCase()) delete set.combos?.[a.text]; else (set.combos ??= {})[a.text] = k;
-      } else if (k && (!/^alt\+(shift\+)?[a-z0-9]$/.test(k) || /^alt\+[1-9d]$/.test(k))) toast('Dùng Alt cùng một chữ cái, có thể thêm Shift'); else (set.keys ??= {})[a[0]] = k;
+        const l = COMMANDS(), was = l.find(c => c.id !== a.id && c.key?.toLowerCase() === k);
+        if (k && !usable(k)) { toast(tr('Use Ctrl or Alt with a letter, or an F key')); return end(); }
+        if (was) { toast(tr('These keys are already used for “{0}”', was.text)); return end(); }
+        if (k === a.first?.toLowerCase()) delete set.combos?.[a.id]; else (set.combos ??= {})[a.id] = k;
+      } else if (k && (!/^alt\+(shift\+)?[a-z0-9]$/.test(k) || /^alt\+[1-9d]$/.test(k))) toast(tr('Use Alt with a letter, optionally with Shift')); else (set.keys ??= {})[a[0]] = k;
       end();
     };
     const on = v => {
@@ -130,26 +131,26 @@ export function keySheet() {
     addEventListener('keydown', on, true);
   };
   const caps = k => k.split('+').map(x => h('kbd', {}, x));
-  const line = a => h('div', { class: 'li' }, icon(a[1]), h('button', { class: 'm', disabled: !fits(p).includes(a), onclick: () => { closeLayer(); a[5](p); } }, name(a)), h('button', { class: 'keycap', title: 'Bấm để đổi phím', onclick: b => record(a, b.currentTarget) }, keyOf(a) ? caps(pretty(keyOf(a))) : 'Đặt phím'));
-  const ship = c => h('div', { class: 'li' }, icon(c.icon), h('button', { class: 'm', onclick: () => { closeLayer(); c.run(); } }, c.text), h('button', { class: `keycap${set.combos?.[c.text] === undefined ? '' : ' mine'}`, title: 'Bấm để đổi phím. Backspace để bỏ phím.', onclick: b => record(c, b.currentTarget) }, c.key ? caps(c.key) : 'Đặt phím'));
-  const PARTS = [['Shifter', () => COMMANDS().filter((c, i, l) => l.findIndex(x => x.text === c.text) === i && !LIST.some(a => name(a) === c.text)).sort((a, b) => !a.key - !b.key)], ['GitHub', () => LIST.filter(a => WHERE[1][1](a))], ['Web AI', () => LIST.filter(a => WHERE[2][1](a))], ['Mọi trang', () => LIST.slice(0, 2)]];
+  const line = a => h('div', { class: 'li' }, icon(a[1]), h('button', { class: 'm', disabled: !fits(p).includes(a), onclick: () => { closeLayer(); a[5](p); } }, name(a)), h('button', { class: 'keycap', title: tr('Click to change the keys'), onclick: b => record(a, b.currentTarget) }, keyOf(a) ? caps(pretty(keyOf(a))) : tr('Set keys')));
+  const ship = c => h('div', { class: 'li' }, icon(c.icon), h('button', { class: 'm', onclick: () => { closeLayer(); c.run(); } }, c.text), h('button', { class: `keycap${set.combos?.[c.id] === undefined ? '' : ' mine'}`, title: tr('Click to change the keys. Backspace removes them.'), onclick: b => record(c, b.currentTarget) }, c.key ? caps(c.key) : tr('Set keys')));
+  const PARTS = [['Shifter', () => COMMANDS().filter((c, i, l) => l.findIndex(x => x.text === c.text) === i && !LIST.some(a => name(a) === c.text)).sort((a, b) => !a.key - !b.key)], ['GitHub', () => LIST.filter(a => WHERE[1][1](a))], ['Web AI', () => LIST.filter(a => WHERE[2][1](a))], [tr('Any page'), () => LIST.slice(0, 2)]];
   let part = repo(p.url) ? 1 : chatOf(p.url) ? 2 : 0;
-  const tabs = h('div', { class: 'seg', role: 'group', 'aria-label': 'Nhóm phím' }, PARTS.map(([n], i) => h('button', { onclick: () => { part = i; q.value = ''; draw(); } }, n)));
+  const tabs = h('div', { class: 'seg', role: 'group', 'aria-label': tr('Shortcut groups') }, PARTS.map(([n], i) => h('button', { onclick: () => { part = i; q.value = ''; draw(); } }, n)));
   const draw = () => {
     const w = plain(q.value.trim()), l = w ? PARTS.flatMap(x => x[1]()).filter((a, i, all) => all.indexOf(a) === i && plain(a.text ?? name(a)).includes(w)) : PARTS[part][1]();
     [...tabs.children].forEach((b, i) => b.setAttribute('aria-pressed', !w && i === part));
     ai.hidden = !w && part === 0; back.hidden = !Object.keys(set.combos ?? {}).length && !Object.keys(set.keys ?? {}).length;
     body.replaceChildren(...l.map(a => a.text ? ship(a) : line(a)));
-    if (!l.length) body.append(h('p', { class: 'soft' }, 'Không có phím nào khớp'));
+    if (!l.length) body.append(h('p', { class: 'soft' }, tr('No shortcuts match')));
   };
-  const to = h('select', { class: 'field', 'aria-label': 'AI nhận nội dung', onchange: () => { set.aiSite = to.value; save('settings'); draw(); } }, Object.entries(CHATS).map(([k, c]) => h('option', { value: k, selected: k === (set.aiSite ?? 'chatgpt') }, c[0]))), ai = h('label', { class: 'aipick' }, 'Gửi sang', to);
+  const to = h('select', { class: 'field', 'aria-label': tr('AI that receives the text'), onchange: () => { set.aiSite = to.value; save('settings'); draw(); } }, Object.entries(CHATS).map(([k, c]) => h('option', { value: k, selected: k === (set.aiSite ?? 'chatgpt') }, c[0]))), ai = h('label', { class: 'aipick' }, tr('Send to'), to);
   q.oninput = draw;
-  const back = h('button', { class: 'btn', onclick: () => { delete set.combos; delete set.keys; save('settings'); told = '-'; tellKeys(); draw(); toast('Mọi phím đã về như ban đầu'); } }, 'Đặt lại hết');
-  float(h('div', { class: 'glass keysheet', role: 'dialog', 'aria-label': 'Phím tắt' }, h('div', { class: 'row' }, h('h3', { class: 'grow' }, 'Phím tắt'), h('label', { class: 'find' }, icon('search'), q), ib('x', 'Đóng (Esc)', closeLayer)), h('div', { class: 'row' }, tabs, h('span', { class: 'grow' }), ai, back), h('div', { class: 'sheetroll' }, body)), null, { focus: false });
+  const back = h('button', { class: 'btn', onclick: () => { delete set.combos; delete set.keys; save('settings'); told = '-'; tellKeys(); draw(); toast(tr('All shortcuts are back to default')); } }, tr('Reset all'));
+  float(h('div', { class: 'glass keysheet', role: 'dialog', 'aria-label': tr('Shortcuts') }, h('div', { class: 'row' }, h('h3', { class: 'grow' }, tr('Shortcuts')), h('label', { class: 'find' }, icon('search'), q), ib('x', tr('Close (Esc)'), closeLayer)), h('div', { class: 'row' }, tabs, h('span', { class: 'grow' }), ai, back), h('div', { class: 'sheetroll' }, body)), null, { focus: false });
   draw(); q.focus();
 }
 /** The same actions as a menu under the address bar's button. */
 export function keyMenu(at) {
-  const p = curPane(), l = fits(p), e = h('div', { class: 'glass menu', role: 'menu' }, l.map(a => h('button', { role: 'menuitem', onclick: () => { closeLayer(); a[5](p); } }, icon(a[1]), h('span', { class: 'cutoff' }, name(a)), h('span', { class: 'k' }, keyOf(a) ? pretty(keyOf(a)) : ''))), h('hr'), h('button', { role: 'menuitem', onclick: () => { closeLayer(); keySheet(); } }, icon('key'), 'Đổi phím tắt', h('span', { class: 'k' }, 'Ctrl+/')));
+  const p = curPane(), l = fits(p), e = h('div', { class: 'glass menu', role: 'menu' }, l.map(a => h('button', { role: 'menuitem', onclick: () => { closeLayer(); a[5](p); } }, icon(a[1]), h('span', { class: 'cutoff' }, name(a)), h('span', { class: 'k' }, keyOf(a) ? pretty(keyOf(a)) : ''))), h('hr'), h('button', { role: 'menuitem', onclick: () => { closeLayer(); keySheet(); } }, icon('key'), tr('Change shortcuts'), h('span', { class: 'k' }, 'Ctrl+/')));
   arrows(e); float(e, at);
 }

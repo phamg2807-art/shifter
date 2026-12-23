@@ -2,6 +2,7 @@
 //! Cookies, passwords, form data and site storage move while no web engine runs, still encrypted:
 //! both browsers seal them with a key only this Windows account can open, and Shifter's profile is
 //! seeded with the other browser's sealed key, so nothing is ever decrypted here.
+use crate::words::tr;
 use crate::{browsers::{fox, source, sources, Source}, db::Db};
 use rusqlite::Connection;
 use serde_json::{json, Value};
@@ -47,11 +48,11 @@ fn share_key(s: &Source, ship: &Path, tmp: &Path, write: bool) -> Result<(), Str
     let viv = &s.root;
     let (theirs, path) = (read_json(&viv.join("Local State"))["os_crypt"].clone(), ship.join("Local State"));
     let mut state = read_json(&path);
-    if !theirs["encrypted_key"].is_string() { return Err(format!("Không đọc được khoá mã hoá của {}", s.name)); }
+    if !theirs["encrypted_key"].is_string() { return Err(say!("Couldn't read the encryption key of {}", "Không đọc được khoá mã hoá của {}", s.name)); }
     if state["os_crypt"]["encrypted_key"] == theirs["encrypted_key"] { return Ok(()); }
     if twins(&s.profile.join("Login Data"), &ship.join("Default/Login Data"), tmp) > 0 { return Ok(()); }
     let own: i64 = Connection::open_in_memory().map_err(|e| e.to_string()).and_then(|db| with_copy(&db, &ship.join("Default/Login Data"), tmp, |c| c.query_row("SELECT count(*) FROM src.logins WHERE length(password_value) > 3", [], |r| r.get(0)))).unwrap_or(0);
-    if own > 0 { return Err(format!("Shifter đang giữ {own} mật khẩu bằng khoá khác với {}, gộp vào sẽ làm mất chúng. Hãy dùng file mật khẩu", s.name)); }
+    if own > 0 { return Err(say!("Shifter keeps {own} passwords under another key than {}, and merging would lose them. Use a password file instead", "Shifter đang giữ {own} mật khẩu bằng khoá khác với {}, gộp vào sẽ làm mất chúng. Hãy dùng file mật khẩu", s.name)); }
     if !write { return Ok(()); }
     if !state.is_object() { state = json!({}); }
     state["os_crypt"] = theirs;
@@ -123,7 +124,7 @@ pub fn with_copy<T>(db: &Connection, from: &Path, tmp: &Path, run: impl FnOnce(&
 
 /// Everything that needs no restart. Returns bookmarks, notes and tabs for the UI, plus counts.
 pub fn open_data(db: &Db, home: &Path, from: &str) -> Result<Value, String> {
-    let s = source(from).ok_or("Không tìm thấy trình duyệt này trên máy")?;
+    let s = source(from).ok_or(tr("This browser was not found on this computer", "Không tìm thấy trình duyệt này trên máy"))?;
     let d = s.profile;
     if s.fox { return Ok(fox(&db.0, &d, &home.join("import.tmp"))); }
     let roots = read_json(&d.join("Bookmarks"));
@@ -134,14 +135,14 @@ pub fn open_data(db: &Db, home: &Path, from: &str) -> Result<Value, String> {
     let tmp = home.join("import.tmp");
     let mut errors = vec![];
     let mut take = |what: &str, r: Result<usize, String>| r.unwrap_or_else(|e| { errors.push(format!("{what}: {e}")); 0 });
-    let hist = take("Lịch sử", with_copy(&db.0, &d.join("History"), &tmp, |c| {
+    let hist = take(tr("History", "Lịch sử"), with_copy(&db.0, &d.join("History"), &tmp, |c| {
         let n = c.execute(
             "INSERT INTO hist SELECT url, title, max(1, visit_count), max(0, last_visit_time / 1000000 - ?1) FROM src.urls WHERE hidden = 0 AND url LIKE 'http%'
              ON CONFLICT(url) DO UPDATE SET visits = max(visits, excluded.visits), last = max(last, excluded.last)", [EPOCH])?;
         c.execute("INSERT OR IGNORE INTO dl(path,url,size,at) SELECT target_path, tab_url, total_bytes, start_time / 1000000 - ?1 FROM src.downloads WHERE state = 1 AND target_path <> ''", [EPOCH])?;
         Ok(n)
     }));
-    let icons = take("Biểu tượng", with_copy(&db.0, &d.join("Favicons"), &tmp, |c| {
+    let icons = take(tr("Icons", "Biểu tượng"), with_copy(&db.0, &d.join("Favicons"), &tmp, |c| {
         let mut st = c.prepare("SELECT m.page_url, b.image_data FROM src.icon_mapping m JOIN src.favicon_bitmaps b ON b.icon_id = m.icon_id WHERE b.width BETWEEN 16 AND 64 AND length(b.image_data) > 0 ORDER BY b.width")?;
         let mut rows = st.query([])?;
         let mut best = std::collections::HashMap::new();
@@ -254,28 +255,28 @@ pub fn wait_free(default: &Path, tries: u32) -> bool {
 /// Everything that could stop the sealed import, found out while Shifter is still open: a restart must never end in an error
 /// that was known before it.
 pub fn check(profile: &Path, tmp: &Path, from: &str) -> Value {
-    let Some(s) = source(from) else { return json!({"why": "Không tìm thấy trình duyệt này trên máy"}) };
+    let Some(s) = source(from) else { return json!({"why": tr("This browser was not found on this computer", "Không tìm thấy trình duyệt này trên máy")}) };
     if s.fox { return json!({"why": ""}); }
     let ship = profile.join("EBWebView");
-    if !ship.join("Default/Login Data").exists() { return json!({"why": "Kho mật khẩu của Shifter chưa sẵn sàng. Mở một trang web rồi thử lại"}); }
+    if !ship.join("Default/Login Data").exists() { return json!({"why": tr("Shifter's password store is not ready. Open a web page and try again", "Kho mật khẩu của Shifter chưa sẵn sàng. Mở một trang web rồi thử lại")}); }
     if let Err(e) = share_key(&s, &ship, tmp, false) { return json!({"why": e}); }
     // Chrome, Edge and Brave seal new secrets so that only they can open them.
     let (free, shut): (i64, i64) = Connection::open_in_memory().map_err(|e| e.to_string()).and_then(|db| with_copy(&db, &s.profile.join("Login Data"), tmp, |c| c.query_row(
         "SELECT coalesce(sum(substr(hex(password_value), 1, 6) = '763130'), 0), coalesce(sum(substr(hex(password_value), 1, 6) = '763230'), 0) FROM src.logins", [], |r| Ok((r.get(0)?, r.get(1)?))))).unwrap_or((0, 0));
     let bound = shut > 0 || read_json(&s.root.join("Local State"))["os_crypt"]["app_bound_encrypted_key"].is_string();
-    if bound && free == 0 { return json!({"why": format!("{} khoá cookie và mật khẩu để chỉ riêng nó mở được. Hãy xuất mật khẩu ra file rồi chọn ở dưới", s.name)}); }
+    if bound && free == 0 { return json!({"why": say!("{} locks its cookies and passwords so only it can open them. Export the passwords to a file and choose it below", "{} khoá cookie và mật khẩu để chỉ riêng nó mở được. Hãy xuất mật khẩu ra file rồi chọn ở dưới", s.name)}); }
     json!({"ok": true, "free": free, "shut": shut, "bound": bound, "busy": crate::system::running(s.exe) || !wait_free(&s.profile, 1)})
 }
 
 /// Runs at start-up, before the web engine opens the profile.
 pub fn sealed_data(profile: &Path, tmp: &Path, first: bool, from: &str) -> Value {
-    let Some(s) = source(from) else { return json!({"errors": ["Không tìm thấy trình duyệt để nhập"]}) };
+    let Some(s) = source(from) else { return json!({"errors": [tr("The browser to import from was not found", "Không tìm thấy trình duyệt để nhập")]}) };
     let (d, ship) = (s.profile.clone(), profile.join("EBWebView/Default"));
     let mut errors: Vec<String> = vec![];
     let mut out = json!({"from": s.name, "cookies": 0, "logins": 0, "forms": 0});
     for (dir, who) in [(&ship, "Shifter"), (&d, s.name)] {
         if !wait_free(dir, 60) {
-            out["errors"] = json!([format!("{who} vẫn còn chạy ngầm và giữ dữ liệu. Đóng hẳn {who} rồi thử lại")]);
+            out["errors"] = json!([say!("{who} is still running in the background and holds the data. Quit {who} and try again", "{who} vẫn còn chạy ngầm và giữ dữ liệu. Đóng hẳn {who} rồi thử lại")]);
             return out;
         }
     }
@@ -304,7 +305,7 @@ pub fn sealed_data(profile: &Path, tmp: &Path, first: bool, from: &str) -> Value
         }
         std::io::Result::Ok(())
     })();
-    match r { Ok(()) => out["site"] = true.into(), Err(e) => errors.push(format!("Dữ liệu trang: {e}")) }
+    match r { Ok(()) => out["site"] = true.into(), Err(e) => errors.push(say!("Site data: {e}", "Dữ liệu trang: {e}")) }
     out["errors"] = json!(errors);
     out
 }
@@ -388,7 +389,7 @@ fn moves_sealed_rows_without_touching_them() {
     assert_eq!(read_json(&state)["os_crypt"], json!({"encrypted_key": "K", "audit_enabled": true}));
     // Another key: passwords already in Shifter win, an empty vault takes Vivaldi's key and keeps other settings.
     fs::write(&state, r#"{"os_crypt":{"encrypted_key":"other"},"x":1}"#).unwrap();
-    assert!(sealed_data(&prof, &t.join("tmp"), false, "vivaldi")["errors"][0].as_str().unwrap().contains("1 mật khẩu"));
+    assert!(sealed_data(&prof, &t.join("tmp"), false, "vivaldi")["errors"][0].as_str().unwrap().contains("1 passwords"));
     sql(&own, "DELETE FROM logins");
     let from = source("vivaldi").unwrap();
     share_key(&from, &prof.join("EBWebView"), &t.join("tmp"), false).unwrap();

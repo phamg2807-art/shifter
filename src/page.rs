@@ -6,7 +6,7 @@ use crate::{
     prefs::{backdrop, private_prefs, BLACK_ON, CLEAN, DARK, OLED},
     shell::resized,
     web::{create, flag, later, light, read, Home, Pane},
-    App,
+    words, App,
 };
 use serde_json::{json, Value};
 use std::{cell::Cell, rc::Rc, sync::atomic::Ordering, time::{Duration, Instant}};
@@ -223,7 +223,7 @@ fn packed(a: &App, k: &str) -> bool {
 fn tube(a: &App, p: &Pane, url: &str) -> Result<()> {
     if p.tube.get() || !host(url).is_some_and(is_tube) || !packed(a, "youtube") { return Ok(()) }
     p.tube.set(true);
-    let js = format!("(()=>{{const SHIP_LITE={},SHIP_PRIV={};{YOUTUBE_JS}\n}})()", light(a), p.private);
+    let js = format!("(()=>{{const SHIP_LITE={},SHIP_PRIV={};{}\n{YOUTUBE_JS}\n}})()", light(a), p.private, words::for_page());
     unsafe { p.view.wv.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(js), None) }
 }
 /// Every address the first line of youtube.js accepts.
@@ -391,7 +391,7 @@ fn arrived(a: &'static App, id: &str, p: &Rc<Pane>) -> Result<()> {
                 }
             }
             if let (false, Some(p)) = (ok, w.upgrade()) {
-                let _ = p.view.wv.ExecuteScript(&HSTRING::from(ERROR_JS), None);
+                let _ = p.view.wv.ExecuteScript(&HSTRING::from(format!("{{{}\n{ERROR_JS}}}", words::for_page())), None);
             }
             let n = w.upgrade().map_or(0, |p| p.blocked.get());
             let title = w.upgrade().map_or(String::new(), |p| read(|x| p.view.wv.DocumentTitle(x)));

@@ -1,7 +1,7 @@
-## Đổi gì, vì sao
+## What changes, and why
 
-## Đã kiểm tra
+## Checked
 
-- [ ] `.\check.ps1` đạt
-- [ ] Giao diện: đã xem ở nền sáng, tối và OLED
-- [ ] Kết nối mạng mới đã ghi vào `PRIVACY.md`
+- [ ] `.\check.ps1` passes
+- [ ] Interface: looked at in light, dark and OLED, in English and Vietnamese
+- [ ] New network connections are listed in `PRIVACY.md` and `PRIVACY.vi.md`

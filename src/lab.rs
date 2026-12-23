@@ -1,4 +1,5 @@
 //! Local machine services for the Lab: AI servers, processes, hardware stats.
+use crate::words::tr;
 use crate::{db::Db, emit, on_ui, system::NO_WINDOW};
 use serde_json::{json, Value};
 use std::{
@@ -40,7 +41,7 @@ impl Lab {
     /// `input` goes to the command's standard input, never into the command line, so text from a page cannot become a command.
     pub fn start(&self, id: &str, cmd: &str, cwd: &str, input: Option<String>) -> Result<(), String> {
         if self.jobs.borrow().contains_key(id) {
-            return Err("Tiến trình này đang chạy".into());
+            return Err(tr("This process is already running", "Tiến trình này đang chạy").into());
         }
         let mut c = Command::new("cmd");
         c.raw_arg(format!("/S /C \"{cmd}\"")).creation_flags(NO_WINDOW).env("PYTHONIOENCODING", "utf-8").stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() }).stdout(Stdio::piped()).stderr(Stdio::piped());
@@ -48,7 +49,7 @@ impl Lab {
             c.current_dir(cwd);
         }
         let job = unsafe { CreateJobObjectW(None, PCWSTR::null()) }.map_err(|e| e.to_string())?;
-        let mut child = c.spawn().map_err(|e| { unsafe { let _ = CloseHandle(job); } format!("Không chạy được: {e}") })?;
+        let mut child = c.spawn().map_err(|e| { unsafe { let _ = CloseHandle(job); } say!("Couldn't run it: {e}", "Không chạy được: {e}") })?;
         // The job makes sure a stopped command takes its whole process tree with it.
         let job = unsafe {
             let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
@@ -58,7 +59,7 @@ impl Lab {
                 // Without it nothing could stop the command later. One that is already over has nothing to stop.
                 if !matches!(child.try_wait(), Ok(Some(_))) {
                     let _ = (child.kill(), CloseHandle(job));
-                    return Err(format!("Không chạy được: {}", e.message()));
+                    return Err(say!("Couldn't run it: {}", "Không chạy được: {}", e.message()));
                 }
             }
             job
@@ -113,7 +114,7 @@ impl Lab {
                     if code >= 400 { return Err(why(code, &text)); }
                     // Servers that ignore "stream" answer in one piece.
                     let v: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
-                    if let Some(v) = reply.take(part(&v["choices"][0]["message"]).ok_or("Máy chủ trả lời không đúng kiểu OpenAI")?) { send(v); }
+                    if let Some(v) = reply.take(part(&v["choices"][0]["message"]).ok_or(tr("The server did not answer the OpenAI way", "Máy chủ trả lời không đúng kiểu OpenAI"))?) { send(v); }
                     return Ok(());
                 }
                 for line in BufReader::new(res.into_body().into_reader()).lines() {
@@ -183,9 +184,9 @@ fn part(m: &Value) -> Option<Value> {
 fn why(code: u16, text: &str) -> String {
     let v: Value = serde_json::from_str(text).unwrap_or(Value::Null);
     let said = v["error"]["message"].as_str().or(v["error"].as_str()).or(v["message"].as_str()).unwrap_or("").chars().take(300).collect::<String>();
-    let plain = match code { 401 | 403 => "Khoá API sai hoặc không có quyền", 402 => "Tài khoản AI hết tiền hoặc hết lượt", 404 => "Địa chỉ hoặc model không tồn tại", 413 => "Cuộc trò chuyện quá dài với model này", 429 => "Đã chạm giới hạn của máy chủ", _ => "Máy chủ báo lỗi" };
+    let plain = match code { 401 | 403 => tr("The API key is wrong or has no access", "Khoá API sai hoặc không có quyền"), 402 => tr("The AI account is out of credit", "Tài khoản AI hết tiền hoặc hết lượt"), 404 => tr("The address or model does not exist", "Địa chỉ hoặc model không tồn tại"), 413 => tr("The chat is too long for this model", "Cuộc trò chuyện quá dài với model này"), 429 => tr("You reached the server's limit", "Đã chạm giới hạn của máy chủ"), _ => tr("The server reported an error", "Máy chủ báo lỗi") };
     if code == 0 { return if said.is_empty() { plain.into() } else { format!("{plain}: {said}") }; }
-    if said.is_empty() { format!("{plain} (mã {code})") } else { format!("{plain} (mã {code}): {said}") }
+    if said.is_empty() { say!("{plain} (code {code})", "{plain} (mã {code})") } else { say!("{plain} (code {code}): {said}", "{plain} (mã {code}): {said}") }
 }
 
 type Server = (String, String, Option<String>);
@@ -199,8 +200,8 @@ pub fn models(own: Vec<Server>) -> Value {
             let mut res = req.call().map_err(|e| e.to_string())?;
             let text = res.body_mut().read_to_string().map_err(|e| e.to_string())?;
             if res.status().as_u16() >= 400 { return Err(why(res.status().as_u16(), &text)); }
-            let v: Value = serde_json::from_str(&text).map_err(|_| "Địa chỉ này không trả về danh sách model".to_string())?;
-            let list = v["data"].as_array().or(v.as_array()).ok_or("Địa chỉ này không trả về danh sách model")?;
+            let v: Value = serde_json::from_str(&text).map_err(|_| tr("This address returned no list of models", "Địa chỉ này không trả về danh sách model").to_string())?;
+            let list = v["data"].as_array().or(v.as_array()).ok_or(tr("This address returned no list of models", "Địa chỉ này không trả về danh sách model"))?;
             Ok(list.iter().filter_map(|m| m["id"].as_str()).map(|m| json!({"base": base, "id": m, "srv": id})).collect())
         };
         let r = run();
@@ -228,7 +229,7 @@ pub fn seal(data: &[u8], close: bool) -> Option<Vec<u8>> {
 
 /// Keeps an API key sealed, tied to the address it was given for. An empty key forgets it.
 pub fn set_key(db: &Db, srv: &str, base: &str, key: &str) -> Result<(), String> {
-    let v = if key.is_empty() { Value::Null } else { json!({"base": base, "key": seal(key.as_bytes(), true).ok_or("Windows không niêm phong được khoá")?}) };
+    let v = if key.is_empty() { Value::Null } else { json!({"base": base, "key": seal(key.as_bytes(), true).ok_or(tr("Windows couldn't seal the key", "Windows không niêm phong được khoá"))?}) };
     db.set(&format!("secret:{srv}"), &v).map_err(|e| e.to_string())
 }
 
@@ -242,7 +243,7 @@ pub fn key_for(db: &Db, srv: &str, base: &str) -> Option<String> {
 /// Blocking: one HTTP request for a workflow step.
 pub fn http(m: &Value) -> Result<Value, String> {
     let url = m["url"].as_str().unwrap_or("");
-    if !url.starts_with("http://") && !url.starts_with("https://") { return Err("Địa chỉ cần bắt đầu bằng http:// hoặc https://".into()); }
+    if !url.starts_with("http://") && !url.starts_with("https://") { return Err(tr("The address must start with http:// or https://", "Địa chỉ cần bắt đầu bằng http:// hoặc https://").into()); }
     let mut req = ureq::http::Request::builder().method(m["method"].as_str().unwrap_or("GET")).uri(url);
     for (k, v) in m["headers"].as_object().into_iter().flatten() { req = req.header(k, v.as_str().unwrap_or("")); }
     let a = agent(Some(Duration::from_secs(60)));
@@ -259,10 +260,10 @@ pub fn http(m: &Value) -> Result<Value, String> {
 
 pub fn write(path: &str, text: &str, append: bool) -> Result<(), String> {
     let p = std::path::Path::new(path);
-    if !p.is_absolute() { return Err("Cần đường dẫn đầy đủ, ví dụ D:\\bao-cao\\hom-nay.md".into()); }
+    if !p.is_absolute() { return Err(tr("A full path is needed, such as D:\\reports\\today.md", "Cần đường dẫn đầy đủ, ví dụ D:\\bao-cao\\hom-nay.md").into()); }
     if let Some(d) = p.parent() { std::fs::create_dir_all(d).map_err(|e| e.to_string())?; }
     let run = || if append { std::fs::OpenOptions::new().create(true).append(true).open(p)?.write_all(format!("{text}\r\n\r\n").as_bytes()) } else { std::fs::write(p, text) };
-    run().map_err(|e| format!("Không ghi được file: {e}"))
+    run().map_err(|e| say!("Couldn't write the file: {e}", "Không ghi được file: {e}"))
 }
 
 /// Processor threads and bytes of memory in this computer.
@@ -333,7 +334,7 @@ pub fn suggest(q: &str) -> Value {
     let run = || -> Option<Value> {
         let text = agent(Some(Duration::from_secs(3)))
             .get("https://suggestqueries.google.com/complete/search")
-            .query("client", "firefox").query("oe", "utf8").query("hl", "vi").query("q", q)
+            .query("client", "firefox").query("oe", "utf8").query("hl", tr("en", "vi")).query("q", q)
             .call().ok()?.body_mut().read_to_string().ok()?;
         serde_json::from_str::<Value>(&text).ok()?.get(1).cloned()
     };
@@ -344,7 +345,7 @@ pub fn suggest(q: &str) -> Value {
 fn reads_stream_lines() {
     assert_eq!(delta(r#"data: {"choices":[{"delta":{"content":"chào"}}]}"#), Ok(Some(json!({"d": "chào"}))));
     assert_eq!(delta(r#"data: {"choices":[{"delta":{"reasoning_content":"a","tool_calls":[{"index":0}]}}]}"#), Ok(Some(json!({"think": "a", "back": true, "calls": [{"index": 0}]}))));
-    assert_eq!(delta(r#"data: {"error":{"message":"đầy"}}"#), Err("Máy chủ báo lỗi: đầy".into()));
+    assert_eq!(delta(r#"data: {"error":{"message":"đầy"}}"#), Err("The server reported an error: đầy".into()));
     assert_eq!(delta("data: [DONE]"), Ok(None));
     assert_eq!(delta(""), Ok(None));
 }
@@ -365,6 +366,6 @@ fn keys_stay_sealed_and_tied_to_their_address() {
 
 #[test]
 fn explains_server_errors() {
-    assert_eq!(why(401, ""), "Khoá API sai hoặc không có quyền (mã 401)");
-    assert_eq!(why(400, r#"{"error":{"message":"bad model"}}"#), "Máy chủ báo lỗi (mã 400): bad model");
+    assert_eq!(why(401, ""), "The API key is wrong or has no access (code 401)");
+    assert_eq!(why(400, r#"{"error":{"message":"bad model"}}"#), "The server reported an error (code 400): bad model");
 }

@@ -99,7 +99,7 @@ pub fn start(a: &'static App, url: String) -> Result<()> {
         let done = CreateCoreWebView2EnvironmentCompletedHandler::create(Box::new(move |r, env| {
             let env = match (r, env) {
                 (Ok(()), Some(e)) => e,
-                (r, _) => crate::fatal(&format!("WebView2 không chạy được. {}", r.err().map(|e| e.to_string()).unwrap_or_default())),
+                (r, _) => crate::fatal(&say!("WebView2 couldn't run. {}", "WebView2 không chạy được. {}", r.err().map(|e| e.to_string()).unwrap_or_default())),
             };
             let _ = a.env.set(env);
             usual(a)?;

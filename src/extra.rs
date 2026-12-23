@@ -1,4 +1,5 @@
 //! Private pages, pictures for uploads and captures, and the page menu Shifter draws itself.
+use crate::words::tr;
 use crate::{browsers::unbase64, emit, web::{every, flag, read}, App};
 use serde_json::{json, Value};
 use std::{
@@ -159,12 +160,12 @@ pub fn recent(dirs: &[PathBuf]) -> Vec<(PathBuf, u64, u64)> {
 
 /// Writes a capture into Shifter's own folder and gives its path back.
 pub fn keep(home: &Path, name: &str, data: &str, private: bool) -> std::result::Result<PathBuf, String> {
-    let bytes = unbase64(data).ok_or("Ảnh bị hỏng")?;
+    let bytes = unbase64(data).ok_or(tr("The image is damaged", "Ảnh bị hỏng"))?;
     let mut dir = home.join("captures");
     if private { dir = dir.join("an-danh"); }
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let name = Path::new(name).file_name().ok_or("Tên file không hợp lệ")?;
-    if mime(Path::new(name)).is_none() { return Err("Chỉ lưu được ảnh".into()); }
+    let name = Path::new(name).file_name().ok_or(tr("The file name is not valid", "Tên file không hợp lệ"))?;
+    if mime(Path::new(name)).is_none() { return Err(tr("Only images can be saved", "Chỉ lưu được ảnh").into()); }
     let mut to = dir.join(name);
     for n in 2.. {
         if !to.exists() { break; }

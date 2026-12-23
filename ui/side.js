@@ -1,4 +1,5 @@
 // The sidebar: spaces, pins, tabs and groups, with their menus and dragging.
+import { tr } from './words.js';
 import { icon, mark } from './icons.js';
 import { $, h, ib, uid, hostOf, clamp, isWeb, pressed } from './base.js';
 import { S, accent, space, dark, oled, cur, title, paneOf, live, set, save, TINTS, SPACE_ICONS, MODES, has } from './state.js';
@@ -23,15 +24,15 @@ export function drawSide() {
   if (kind !== 'hide') side.classList.remove('peek', 'glass');
   if (!side.firstChild) {
     side.append(h('div', { class: 'top' }), h('div', { class: 'pins' }), h('div', { id: 'tabs', role: 'tablist', onscroll: () => tongue(0) }),
-      h('div', { class: 'newrow' }, h('button', { class: 'new', title: 'Tab mới (Ctrl+T)', onclick: newTab }, icon('plus'), h('span', { class: 't' }, 'Tab mới')), ib('grid', 'Toàn cảnh các tab (Ctrl+Shift+O)', overview)), h('div', { class: 'gap', ondblclick: newTab }), h('div', { class: 'dock', role: 'group', 'aria-label': 'Không gian' }));
-    document.body.append(h('div', { id: 'sizer', title: 'Kéo để đổi độ rộng, bấm đúp để thu gọn', ondblclick: toggleRail, onpointerdown: resizeSide }));
+      h('div', { class: 'newrow' }, h('button', { class: 'new', title: tr('New tab (Ctrl+T)'), onclick: newTab }, icon('plus'), h('span', { class: 't' }, tr('New tab'))), ib('grid', tr('Tab overview (Ctrl+Shift+O)'), overview)), h('div', { class: 'gap', ondblclick: newTab }), h('div', { class: 'dock', role: 'group', 'aria-label': tr('Spaces#nav') }));
+    document.body.append(h('div', { id: 'sizer', title: tr('Drag to change the width, double-click to fold'), ondblclick: toggleRail, onpointerdown: resizeSide }));
   }
   const [top, pins, list] = side.children, dock = $('.dock', side);
-  const chip = w => { const on = w.id === S.cur; return h('button', { class: `space${on ? ' on' : ''}`, title: `${w.name} (Alt+${S.ws.indexOf(w) + 1})`, 'aria-label': `Không gian ${w.name}`, 'aria-pressed': on, style: `--c:${accent(w.tint)}`, onclick: e => on ? chipMenu(w, e.currentTarget) : goSpace(w), oncontextmenu: e => { e.preventDefault(); chipMenu(w, e.currentTarget); } }, icon(w.icon)); };
-  if (!top.firstChild) top.append(h('button', { class: 'lg', title: 'Menu Shifter', 'aria-label': 'Menu Shifter', onclick: e => shipMenu(e.currentTarget) }, mark()),
-    h('button', { class: 'wsname', title: 'Đổi tên, biểu tượng, màu của không gian', onclick: e => chipMenu(space(), e.currentTarget) }), ib('side', 'Thu gọn thanh bên (Ctrl+B)', toggleRail));
+  const chip = w => { const on = w.id === S.cur; return h('button', { class: `space${on ? ' on' : ''}`, title: `${w.name} (Alt+${S.ws.indexOf(w) + 1})`, 'aria-label': tr('Space: {0}', w.name), 'aria-pressed': on, style: `--c:${accent(w.tint)}`, onclick: e => on ? chipMenu(w, e.currentTarget) : goSpace(w), oncontextmenu: e => { e.preventDefault(); chipMenu(w, e.currentTarget); } }, icon(w.icon)); };
+  if (!top.firstChild) top.append(h('button', { class: 'lg', title: tr('Shifter menu'), 'aria-label': tr('Shifter menu'), onclick: e => shipMenu(e.currentTarget) }, mark()),
+    h('button', { class: 'wsname', title: tr("Change the space's name, icon and colour"), onclick: e => chipMenu(space(), e.currentTarget) }), ib('side', tr('Fold the sidebar (Ctrl+B)'), toggleRail));
   const sig = JSON.stringify([S.ws, S.cur, dark(), oled()]);
-  if (dock.dataset.sig !== sig) { dock.dataset.sig = sig; top.children[1].textContent = space().name; dock.replaceChildren(...S.ws.map(chip), ib('plus', 'Thêm không gian làm việc', e => spaceMenu(null, e.currentTarget), 'add')); }
+  if (dock.dataset.sig !== sig) { dock.dataset.sig = sig; top.children[1].textContent = space().name; dock.replaceChildren(...S.ws.map(chip), ib('plus', tr('Add a space'), e => spaceMenu(null, e.currentTarget), 'add')); }
 
   S.tabs = gather(S.tabs);
   const mine = S.tabs.filter(t => t.ws === S.cur);
@@ -71,16 +72,16 @@ function drawGroup(g, l) {
   return e;
 }
 function groupMenu(g, at) {
-  const mine = () => S.tabs.filter(t => t.g === g.id), name = h('input', { class: 'field', value: g.name, 'aria-label': 'Tên nhóm', style: 'margin:4px 6px;width:calc(100% - 12px)' });
+  const mine = () => S.tabs.filter(t => t.g === g.id), name = h('input', { class: 'field', value: g.name, 'aria-label': tr('Group name'), style: 'margin:4px 6px;width:calc(100% - 12px)' });
   name.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) closeLayer(); };
-  name.oninput = () => { g.name = name.value.trim() || 'Nhóm'; drawSide(); save(); };
-  menu([name, h('div', { class: 'grid' }, Object.entries(TINTS).map(([k, t]) => h('button', { type: 'button', title: t[0], 'aria-label': `Màu ${t[0]}`, 'aria-pressed': g.tint === k, style: `--c:${accent(k)}`, onclick: b => { g.tint = k; pressed(b); drawSide(); save(); } }, h('i', { class: 'swatch' })))),
-    { text: g.shut ? 'Mở nhóm' : 'Gập nhóm', icon: 'chev', run: () => { g.shut = !g.shut; render(); } }, { text: 'Cho cả nhóm ngủ', icon: 'moon', run: () => { mine().filter(t => t !== cur()).forEach(t => t.panes.forEach(kill)); render(); } },
-    { text: 'Bỏ nhóm, giữ các tab', icon: 'out', run: () => { mine().forEach(t => delete t.g); render(); } }, '-', { text: 'Đóng cả nhóm', icon: 'x', warn: true, run: () => undoable(n => `Đã đóng ${n} tab`, () => mine().forEach(closeTab)) }], at);
+  name.oninput = () => { g.name = name.value.trim() || tr('Group'); drawSide(); save(); };
+  menu([name, h('div', { class: 'grid' }, Object.entries(TINTS).map(([k, t]) => h('button', { type: 'button', title: t[0], 'aria-label': tr('{0} colour', t[0]), 'aria-pressed': g.tint === k, style: `--c:${accent(k)}`, onclick: b => { g.tint = k; pressed(b); drawSide(); save(); } }, h('i', { class: 'swatch' })))),
+    { text: g.shut ? tr('Open group') : tr('Fold group'), icon: 'chev', run: () => { g.shut = !g.shut; render(); } }, { text: tr('Put the group to sleep'), icon: 'moon', run: () => { mine().filter(t => t !== cur()).forEach(t => t.panes.forEach(kill)); render(); } },
+    { text: tr('Ungroup, keep the tabs'), icon: 'out', run: () => { mine().forEach(t => delete t.g); render(); } }, '-', { text: tr('Close the group'), icon: 'x', warn: true, run: () => undoable(n => tr('Closed {0} {0|tab|tabs}', n), () => mine().forEach(closeTab)) }], at);
   name.select();
 }
 function newGroup(t, at) {
-  const used = new Set((S.groups ?? []).map(g => g.tint)), g = { id: uid(), name: /^([a-z][a-z\d-]*)\.[^\d]/.test(hostOf(paneOf(t).url)) ? hostOf(paneOf(t).url).split('.').at(-2) : 'Nhóm', tint: Object.keys(TINTS).find(k => !used.has(k)) ?? 'sea' };
+  const used = new Set((S.groups ?? []).map(g => g.tint)), g = { id: uid(), name: /^([a-z][a-z\d-]*)\.[^\d]/.test(hostOf(paneOf(t).url)) ? hostOf(paneOf(t).url).split('.').at(-2) : tr('Group'), tint: Object.keys(TINTS).find(k => !used.has(k)) ?? 'sea' };
   (S.groups = (S.groups ?? []).filter(x => S.tabs.some(t => t.g === x.id))).push(g);
   t.g = g.id; render();
   groupMenu(g, heads.get(g.id) ?? at);
@@ -106,8 +107,8 @@ function drawTab(t) {
   e.setAttribute('aria-selected', on);
   // A split tab shows every page it holds, side by side like the panes themselves.
   e.replaceChildren(...t.panes.map((q, i) => h('span', { class: `half${q === p && n > 1 ? ' at' : ''}${!on && rest(q) ? ' asleep' : ''}`, 'data-i': i }, fav(q.url, live.get(q.id)?.load), n < 3 || q === p ? h('span', { class: 't' }, title(q)) : null)),
-    ...[loud && h('button', { class: 'snd', title: live.get(loud.id).muted ? 'Bật tiếng' : 'Tắt tiếng', 'aria-label': 'Âm thanh', onclick: () => mute(loud) }, icon(live.get(loud.id).muted ? 'mute' : 'sound')),
-      h('button', { class: 'x', title: n > 1 ? 'Đóng cả nhóm' : 'Đóng tab', 'aria-label': 'Đóng tab', onclick: () => closeTab(t) }, icon('x'))].filter(Boolean));
+    ...[loud && h('button', { class: 'snd', title: live.get(loud.id).muted ? tr('Unmute') : tr('Mute'), 'aria-label': tr('Sound'), onclick: () => mute(loud) }, icon(live.get(loud.id).muted ? 'mute' : 'sound')),
+      h('button', { class: 'x', title: n > 1 ? tr('Close the group') : tr('Close tab'), 'aria-label': tr('Close tab'), onclick: () => closeTab(t) }, icon('x'))].filter(Boolean));
   return e;
 }
 export const mute = p => { const l = live.get(p.id); l.muted = !l.muted; act(l.muted ? 'mute' : 'unmute', p); drawSide(); };
@@ -202,31 +203,31 @@ function dragTab(t, e, d) {
   for (const [k, f] of on) (k === 'keydown' ? window : side).addEventListener(k, f, true);
 }
 
-const chipMenu = (w, at) => w.id === PRIV ? menu([{ text: `Quay lại ${outside().name}`, icon: 'back', run: pausePrivate }, { text: 'Tab ẩn danh mới', icon: 'plus', key: 'Ctrl+T', run: newTab }, { text: 'Đóng hết và xoá phiên', icon: 'x', warn: true, run: endPrivate }], at) : spaceMenu(w, at);
+const chipMenu = (w, at) => w.id === PRIV ? menu([{ text: tr('Back to {0}', outside().name), icon: 'back', run: pausePrivate }, { text: tr('New private tab'), icon: 'plus', key: 'Ctrl+T', run: newTab }, { text: tr('Close all and erase the session'), icon: 'x', warn: true, run: endPrivate }], at) : spaceMenu(w, at);
 function spaceMenu(w, at) {
   const make = !w;
   w ??= { id: uid(), icon: SPACE_ICONS.find(f => !S.ws.some(x => x.icon === f)) ?? 'globe', tint: Object.keys(TINTS).find(k => !S.ws.some(x => x.tint === k)) ?? 'sea', name: '' };
-  const name = h('input', { class: 'field', value: w.name, placeholder: 'Tên không gian', style: 'margin:4px 6px;width:calc(100% - 12px)' });
+  const name = h('input', { class: 'field', value: w.name, placeholder: tr('Space name'), style: 'margin:4px 6px;width:calc(100% - 12px)' });
   w.mode ??= 'web';
-  const keep = () => { w.name = name.value.trim() || 'Không gian mới'; if (make && !S.ws.includes(w)) S.ws.push(w); if (make) S.cur = w.id; closeLayer(); render(); };
+  const keep = () => { w.name = name.value.trim() || tr('New space'); if (make && !S.ws.includes(w)) S.ws.push(w); if (make) S.cur = w.id; closeLayer(); render(); };
   name.onkeydown = e => e.key === 'Enter' && keep();
   const pick = (kids, on, act) => h('div', { class: 'grid' }, kids.map(([k, t, body, style]) => h('button', { type: 'button', title: t, 'aria-label': t, 'aria-pressed': on() === k, style, onclick: b => { act(k); pressed(b); if (!make) { wear(); drawSide(); save(); } } }, body)));
-  const modes = h('div', { class: 'modes', role: 'group', 'aria-label': 'Kiểu không gian' }, Object.entries(MODES).filter(([k]) => has(k)).map(([k, [n, i, s]]) => h('button', { type: 'button', title: s, 'aria-pressed': w.mode === k, onclick: b => { w.mode = k; pressed(b); if (!make) redraw(); } }, icon(i), n)));
-  const m = menu([name, modes, pick(SPACE_ICONS.map(k => [k, `Biểu tượng ${k}`, icon(k)]), () => w.icon, k => { w.icon = k; }), pick(Object.entries(TINTS).map(([k, t]) => [k, `Màu ${t[0]}`, h('i', { class: 'swatch' }), `--c:${accent(k)}`]), () => w.tint, k => { w.tint = k; }),
-    { text: make ? 'Tạo không gian' : 'Xong', icon: 'check', run: keep }, !make && S.ws.filter(x => x.id !== PRIV).length > 1 && { text: 'Xoá không gian và các tab', icon: 'x', warn: true, run: () => undoable(n => `Đã xoá ${w.name} và ${n} tab`, () => { S.tabs.filter(t => t.ws === w.id).forEach(t => t.panes.forEach(kill)); S.tabs = S.tabs.filter(t => t.ws !== w.id); S.ws.splice(S.ws.indexOf(w), 1); if (S.cur === w.id) S.cur = S.ws[0].id; render(); }) }], at);
+  const modes = h('div', { class: 'modes', role: 'group', 'aria-label': tr('Kind of space') }, Object.entries(MODES).filter(([k]) => has(k)).map(([k, [n, i, s]]) => h('button', { type: 'button', title: s, 'aria-pressed': w.mode === k, onclick: b => { w.mode = k; pressed(b); if (!make) redraw(); } }, icon(i), n)));
+  const m = menu([name, modes, pick(SPACE_ICONS.map(k => [k, tr('{0} icon', k), icon(k)]), () => w.icon, k => { w.icon = k; }), pick(Object.entries(TINTS).map(([k, t]) => [k, tr('{0} colour', t[0]), h('i', { class: 'swatch' }), `--c:${accent(k)}`]), () => w.tint, k => { w.tint = k; }),
+    { text: make ? tr('Create space') : tr('Done'), icon: 'check', run: keep }, !make && S.ws.filter(x => x.id !== PRIV).length > 1 && { text: tr('Delete the space and its tabs'), icon: 'x', warn: true, run: () => undoable(n => tr('Deleted {0} and {1} {1|tab|tabs}', w.name, n), () => { S.tabs.filter(t => t.ws === w.id).forEach(t => t.panes.forEach(kill)); S.tabs = S.tabs.filter(t => t.ws !== w.id); S.ws.splice(S.ws.indexOf(w), 1); if (S.cur === w.id) S.cur = S.ws[0].id; render(); }) }], at);
   name.focus();
   return m;
 }
 function tabMenu(t, at) {
   const p = paneOf(t), web = isWeb(p.url), c = cur(), priv = t.ws === PRIV, others = () => S.tabs.filter(x => x.ws === t.ws && x !== t && !x.pin).forEach(closeTab), away = S.ws.filter(w => w.id !== t.ws && w.id !== PRIV && !priv);
   menu([
-    { text: t.pin ? 'Bỏ ghim' : 'Ghim tab', icon: 'pin', run: () => { t.pin = !t.pin; delete t.g; render(); } },
-    ...(t.pin || priv ? [] : groupOf(t) ? [{ text: 'Rời nhóm', icon: 'out', run: () => { delete t.g; const l = S.tabs.filter(x => x !== t), e = l.findLastIndex(x => x.ws === t.ws); l.splice(e + 1, 0, t); S.tabs = l; render(); } }] : [{ text: 'Cho vào nhóm mới', icon: 'folder', run: () => newGroup(t, at) }, ...(S.groups ?? []).filter(g => S.tabs.some(x => x.g === g.id && x.ws === t.ws)).slice(0, 6).map(g => ({ text: `Thêm vào ${g.name}`, icon: 'folder', run: () => { t.g = g.id; S.tabs.push(...S.tabs.splice(S.tabs.indexOf(t), 1)); render(); } }))]),
-    t !== c && c.panes.length + t.panes.length <= 4 && { text: 'Đặt cạnh trang đang xem', icon: 'split', run: () => { S.tabs.splice(S.tabs.indexOf(t), 1); c.panes.push(...t.panes); c.focus = c.panes.length - 1; render(); } },
-    web && !priv && { text: 'Giữ ở bảng bên cạnh', icon: 'side', run: () => addDock(p.url) }, web && { text: 'Nhân đôi tab', icon: 'copy', run: () => openTab(p.url) }, web && { text: 'Sao chép địa chỉ', icon: 'copy', run: () => { copied(p.url, 'Đã sao chép địa chỉ'); } },
-    web && live.has(p.id) && { text: live.get(p.id).muted ? 'Bật tiếng' : 'Tắt tiếng', icon: 'mute', run: () => mute(p) }, t !== c && !priv && { text: 'Cho tab ngủ để giảm RAM', icon: 'moon', run: () => { t.panes.forEach(kill); render(); } },
-    ...giveMenu(t, at), away.length > 0 && '-', ...away.map(w => ({ text: `Chuyển sang ${w.name}`, icon: 'out', run: () => { t.ws = w.id; delete t.g; if (S.active[S.cur] === t.id) delete S.active[S.cur]; render(); } })), '-',
-    web && !priv && S.ws.filter(w => w.id !== PRIV).length > 1 && (set.rules?.[hostOf(p.url)] === t.ws ? { text: `Thôi mở ${hostOf(p.url)} ở đây`, icon: 'x', run: () => { delete set.rules[hostOf(p.url)]; save('settings'); toast('Trang này lại mở ở không gian đang dùng'); } } : { text: `Luôn mở ${hostOf(p.url)} ở không gian này`, icon: 'pin', run: () => { (set.rules ??= {})[hostOf(p.url)] = t.ws; save('settings'); toast(`${hostOf(p.url)} sẽ luôn mở ở ${S.ws.find(w => w.id === t.ws)?.name}`); } }),
-    { text: 'Đóng các tab khác', icon: 'x', run: () => priv ? others() : undoable(n => `Đã đóng ${n} tab`, others) }, { text: 'Đóng tab', icon: 'x', key: 'Ctrl+W', warn: true, run: () => closeTab(t) },
+    { text: t.pin ? tr('Unpin') : tr('Pin tab'), icon: 'pin', run: () => { t.pin = !t.pin; delete t.g; render(); } },
+    ...(t.pin || priv ? [] : groupOf(t) ? [{ text: tr('Leave group'), icon: 'out', run: () => { delete t.g; const l = S.tabs.filter(x => x !== t), e = l.findLastIndex(x => x.ws === t.ws); l.splice(e + 1, 0, t); S.tabs = l; render(); } }] : [{ text: tr('Put in a new group'), icon: 'folder', run: () => newGroup(t, at) }, ...(S.groups ?? []).filter(g => S.tabs.some(x => x.g === g.id && x.ws === t.ws)).slice(0, 6).map(g => ({ text: tr('Add to {0}', g.name), icon: 'folder', run: () => { t.g = g.id; S.tabs.push(...S.tabs.splice(S.tabs.indexOf(t), 1)); render(); } }))]),
+    t !== c && c.panes.length + t.panes.length <= 4 && { text: tr('Put beside the current page'), icon: 'split', run: () => { S.tabs.splice(S.tabs.indexOf(t), 1); c.panes.push(...t.panes); c.focus = c.panes.length - 1; render(); } },
+    web && !priv && { text: tr('Keep in the side panel'), icon: 'side', run: () => addDock(p.url) }, web && { text: tr('Duplicate tab'), icon: 'copy', run: () => openTab(p.url) }, web && { text: tr('Copy address'), icon: 'copy', run: () => { copied(p.url, tr('Address copied')); } },
+    web && live.has(p.id) && { text: live.get(p.id).muted ? tr('Unmute') : tr('Mute'), icon: 'mute', run: () => mute(p) }, t !== c && !priv && { text: tr('Put tab to sleep to free RAM'), icon: 'moon', run: () => { t.panes.forEach(kill); render(); } },
+    ...giveMenu(t, at), away.length > 0 && '-', ...away.map(w => ({ text: tr('Move to {0}', w.name), icon: 'out', run: () => { t.ws = w.id; delete t.g; if (S.active[S.cur] === t.id) delete S.active[S.cur]; render(); } })), '-',
+    web && !priv && S.ws.filter(w => w.id !== PRIV).length > 1 && (set.rules?.[hostOf(p.url)] === t.ws ? { text: tr('Stop always opening {0} here', hostOf(p.url)), icon: 'x', run: () => { delete set.rules[hostOf(p.url)]; save('settings'); toast(tr('This site opens in the current space again')); } } : { text: tr('Always open {0} in this space', hostOf(p.url)), icon: 'pin', run: () => { (set.rules ??= {})[hostOf(p.url)] = t.ws; save('settings'); toast(tr('{0} will always open in {1}', hostOf(p.url), S.ws.find(w => w.id === t.ws)?.name)); } }),
+    { text: tr('Close other tabs'), icon: 'x', run: () => priv ? others() : undoable(n => tr('Closed {0} {0|tab|tabs}', n), others) }, { text: tr('Close tab'), icon: 'x', key: 'Ctrl+W', warn: true, run: () => closeTab(t) },
   ], at);
 }

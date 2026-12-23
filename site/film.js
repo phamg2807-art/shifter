@@ -70,7 +70,7 @@ async function start() {
 
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
   const load = async (name, wrap = gl.CLAMP_TO_EDGE) => {
-    const img = new Image(); img.src = `img/${name}.webp`; await img.decode();
+    const img = new Image(); img.src = `/img/${name}.webp`; await img.decode();
     const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, t);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img); gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
@@ -172,6 +172,6 @@ async function start() {
     if (slow > 1 / 44 && scale > .7) { scale = Math.max(.7, scale * .8); size(); slow = 0; }
   }
   raf = requestAnimationFrame(frame);
-  shots = await Promise.all(['nha', 'nhac', 'thu-vien'].map(n => load(n + cut)));
+  shots = await Promise.all((document.documentElement.lang === 'vi' ? ['nha', 'nhac', 'thu-vien'] : ['home', 'music', 'library']).map(n => load(n + cut)));
   still = ''; document.documentElement.dataset.ready = '';
 }

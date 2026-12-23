@@ -1,3 +1,4 @@
+use crate::words::tr;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
 use std::{fs, path::{Path, PathBuf}};
@@ -41,7 +42,7 @@ pub fn back_up(home: &Path) -> Result<(), String> {
     let _ = fs::remove_file(&tmp);
     let c = Connection::open(home.join("ship.db")).map_err(|x| e(&x))?;
     // A damaged source must never push good copies out.
-    if !whole(&c) { return Err("dữ liệu đang hỏng".into()); }
+    if !whole(&c) { return Err(tr("the data is damaged", "dữ liệu đang hỏng").into()); }
     c.execute("VACUUM INTO ?1", [tmp.to_string_lossy()]).map_err(|x| e(&x))?;
     fs::rename(&tmp, dir.join(format!("ship-{:012}.db", now()))).map_err(|x| e(&x))?;
     let l = copies(home);
@@ -61,26 +62,26 @@ impl Db {
         let why = match Self::open(&file) {
             Ok(db) => {
                 let v: i64 = db.0.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap_or(0);
-                if v > VERSION { return Err("Dữ liệu này thuộc về một bản Shifter mới hơn. Hãy cài bản mới nhất.".into()); }
+                if v > VERSION { return Err(tr("This data belongs to a newer Shifter. Install the latest version.", "Dữ liệu này thuộc về một bản Shifter mới hơn. Hãy cài bản mới nhất.").into()); }
                 if !crashed || whole(&db.0) { let _ = db.0.pragma_update(None, "user_version", VERSION); return Ok((db, None)); }
-                "bị hỏng".to_string()
+                tr("was damaged", "bị hỏng").to_string()
             }
-            Err(rusqlite::Error::SqliteFailure(e, _)) if matches!(e.code, rusqlite::ErrorCode::NotADatabase | rusqlite::ErrorCode::DatabaseCorrupt) => "bị hỏng".into(),
+            Err(rusqlite::Error::SqliteFailure(e, _)) if matches!(e.code, rusqlite::ErrorCode::NotADatabase | rusqlite::ErrorCode::DatabaseCorrupt) => tr("was damaged", "bị hỏng").into(),
             // Locked, no rights, disk full: the data itself may be fine, so it is left alone.
             Err(e) => return Err(e.to_string()),
         };
         let aside = home.join(format!("ship-hong-{}.db", now()));
         for x in ["", "-wal", "-shm"] {
             let from = home.join(format!("ship.db{x}"));
-            if from.exists() { fs::rename(&from, format!("{}{x}", aside.display())).map_err(|e| format!("Dữ liệu {why} và không cất đi được: {e}"))?; }
+            if from.exists() { fs::rename(&from, format!("{}{x}", aside.display())).map_err(|e| say!("The data {why} and couldn't be set aside: {e}", "Dữ liệu {why} và không cất đi được: {e}"))?; }
         }
         for p in copies(home).iter().rev() {
             if !Connection::open(p).is_ok_and(|c| whole(&c)) { continue; }
             fs::copy(p, &file).map_err(|e| e.to_string())?;
             let day = p.file_stem().and_then(|s| s.to_str()?.strip_prefix("ship-")?.parse::<i64>().ok()).map_or(0, |t| (now() - t) / 3600);
-            return Self::open(&file).map(|d| (d, Some(format!("Dữ liệu {why} nên Shifter đã lấy lại bản sao lưu cách đây {day} giờ. Tệp cũ vẫn giữ ở {}", aside.display())))).map_err(|e| e.to_string());
+            return Self::open(&file).map(|d| (d, Some(say!("The data {why}, so Shifter went back to a backup from {day} h ago. The old file is kept at {}", "Dữ liệu {why} nên Shifter đã lấy lại bản sao lưu cách đây {day} giờ. Tệp cũ vẫn giữ ở {}", aside.display())))).map_err(|e| e.to_string());
         }
-        Self::open(&file).map(|d| (d, Some(format!("Dữ liệu {why} và chưa có bản sao lưu nào. Tệp cũ vẫn giữ ở {}", aside.display())))).map_err(|e| e.to_string())
+        Self::open(&file).map(|d| (d, Some(say!("The data {why} and there is no backup yet. The old file is kept at {}", "Dữ liệu {why} và chưa có bản sao lưu nào. Tệp cũ vẫn giữ ở {}", aside.display())))).map_err(|e| e.to_string())
     }
     pub fn open(path: &Path) -> rusqlite::Result<Self> {
         let c = Connection::open(path)?;
@@ -186,7 +187,7 @@ fn survives_damage() {
     fs::write(&file, vec![7u8; 9000]).unwrap();
     assert!(back_up(&home).is_ok() && copies(&home).len() == 1);
     let (db, told) = Db::open_home(&home, true).unwrap();
-    assert!(told.unwrap().contains("sao lưu cách đây") && db.get("marks") == Some(json!(["a"])));
+    assert!(told.unwrap().contains("went back to a backup") && db.get("marks") == Some(json!(["a"])));
     assert!(fs::read_dir(&home).unwrap().flatten().any(|f| f.file_name().to_string_lossy().starts_with("ship-hong-")));
     // Data of a newer Shifter is refused and stays as it is.
     db.0.pragma_update(None, "user_version", 99).unwrap();

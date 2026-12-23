@@ -1,4 +1,5 @@
 // What the host reports, and the keys.
+import { tr } from './words.js';
 import { icon } from './icons.js';
 import { post, hostOf, h, uid, $, listen } from './base.js';
 import { info, timers, set, store, held, cur, curPane, has, live, save, intro, S, findPane, paneOf, title, secret, win, dls } from './state.js';
@@ -60,37 +61,37 @@ const EV = {
 const paneWaits = new Map();
 /** Resolves when a page opened outside any tab has finished loading. */
 export const paneDone = (id, ms) => new Promise((ok, no) => {
-  const t = setTimeout(() => { paneWaits.delete(id); no('Trang tải quá lâu'); }, ms);
-  paneWaits.set(id, good => { clearTimeout(t); paneWaits.delete(id); good ? ok() : no('Không mở được trang'); });
+  const t = setTimeout(() => { paneWaits.delete(id); no(tr('The page took too long to load')); }, ms);
+  paneWaits.set(id, good => { clearTimeout(t); paneWaits.delete(id); good ? ok() : no(tr("Couldn't open the page")); });
 });
 let paint = 0;
 /** What the host says that is not about one open page. */
 const HOST = {
   peek: m => openPeek(m.url), stroke: m => stroke(m.d, m.end),
   key: m => { if (recording(m.k)) return; if (m.k === 'esc' && drag.on) return void dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); if (m.k === 'esc') return void (peek ? endPeek() : 0); if (intro()) return void document.dispatchEvent(new CustomEvent('playkey', { detail: m.k })); if (/^(ctrl|alt)\+\d$/.test(m.k)) { const n = +m.k.at(-1), l = m.k[0] === 'c' ? S.tabs.filter(t => t.ws === S.cur) : S.ws, x = l[n === 9 ? l.length - 1 : n - 1]; if (x) m.k[0] === 'c' ? activate(x) : goSpace(x); } else { if (m.k !== 'ctrl+tab') closeLayer(); if (!moved(m.k)) KEYS[m.k] ? KEYS[m.k]() : devKey(m.k); } },
-  ctx: m => pageMenu(m), pick: m => choose(m).catch(() => toast('Không mở được hộp chọn file')),
-  nohttps: m => toast(`${hostOf(m.url)} không có kết nối mã hoá`, 'Vẫn mở', () => post('plain', { id: m.id, url: m.url.replace(/^https:/, 'http:') })),
+  ctx: m => pageMenu(m), pick: m => choose(m).catch(() => toast(tr("Couldn't open the file picker"))),
+  nohttps: m => toast(tr('{0} has no encrypted connection', hostOf(m.url)), tr('Open anyway'), () => post('plain', { id: m.id, url: m.url.replace(/^https:/, 'http:') })),
   focus: m => { const [t, p] = findPane(m.id); if (t && t === cur() && paneOf(t) !== p) { t.focus = t.panes.indexOf(p); drawSide(); drawBar(); drawPages(); drawHull(); over(); } },
   danger: m => {
     const p = findPane(m.id)[1], stay = () => { closeLayer(); const [t, p] = findPane(m.id); if (t && !live.get(p.id)?.back) closePane(t, p); };
     if (!p) return;
     const l = live.get(p.id); if (l) l.load = false;
-    float(h('div', { class: 'glass modal danger', role: 'alertdialog', 'aria-label': 'Trang nguy hiểm' }, icon('shield'), h('h3', {}, 'Shifter đã chặn trang này'), h('p', {}, h('b', {}, hostOf(m.url)), ' nằm trong danh sách trang lừa đảo hoặc phát tán mã độc. Trang có thể giả làm ngân hàng, trường học hay mạng xã hội để lấy mật khẩu của bạn.'),
-      h('div', { class: 'row end' }, h('button', { class: 'btn', onclick: () => { closeLayer(); post('risk', { id: m.id, url: m.url }); } }, 'Tôi hiểu, vẫn mở'), h('button', { class: 'btn go', onclick: stay }, 'Rời trang'))));
+    float(h('div', { class: 'glass modal danger', role: 'alertdialog', 'aria-label': tr('Dangerous page') }, icon('shield'), h('h3', {}, tr('Shifter blocked this page')), h('p', {}, h('b', {}, hostOf(m.url)), tr(' is on a list of sites that phish or spread malware. The page may pose as a bank, a school or a social network to take your password.')),
+      h('div', { class: 'row end' }, h('button', { class: 'btn', onclick: () => { closeLayer(); post('risk', { id: m.id, url: m.url }); } }, tr('I understand, open anyway')), h('button', { class: 'btn go', onclick: stay }, tr('Leave page')))));
     drawSide();
   },
   store: m => { const p = findPane(m.id)[1], s = p && storeOf(p.url); if (s) install(s); },
   child: m => { const [from] = findPane(m.from), p = { id: m.id, url: m.url || 'about:blank', title: '' }, t = { id: uid(), ws: from?.ws ?? S.cur, pin: false, g: from?.g, from: from?.id, panes: [p], focus: 0, x: .5, y: .5 }; live.set(p.id, { load: true, seen: Date.now() }); S.tabs.splice(S.tabs.indexOf(from) + 1 || S.tabs.length, 0, t); if (m.back) render(); else activate(t); },
   found: m => found(m),
-  popup: m => toast(`Đã chặn cửa sổ bật lên từ ${hostOf(m.url) || 'trang này'}`, 'Vẫn mở', () => openTab(m.url, { ws: findPane(m.id ?? m.from)[0]?.ws })),
+  popup: m => toast(tr('Blocked a pop-up from {0}', hostOf(m.url) || tr('this page')), tr('Open anyway'), () => openTab(m.url, { ws: findPane(m.id ?? m.from)[0]?.ws })),
   closeme: m => { const [t, p] = findPane(m.id); if (t) closePane(t, p); },
   noted: m => { const [t, p] = findPane(m.id); if (t) { t.focus = t.panes.indexOf(p); activate(t); } },
   sync: m => sync(m.k, m.v), tabs: m => takeTabs(m.tabs ?? [], m.how),
-  crash: m => { const [t, p] = findPane(m.id); if (!p) return; kill(p); toast(`${title(p)} vừa bị dừng`, 'Tải lại', render); },
-  stuck: m => { const p = findPane(m.id)[1]; if (p) toast(`${title(p)} không phản hồi`, 'Dừng trang', () => { kill(p); render(); }); },
+  crash: m => { const [t, p] = findPane(m.id); if (!p) return; kill(p); toast(tr('{0} has stopped working', title(p)), tr('Reload'), render); },
+  stuck: m => { const p = findPane(m.id)[1]; if (p) toast(tr('{0} is not responding', title(p)), tr('Stop page'), () => { kill(p); render(); }); },
   launch: m => { if (secret()) S.cur = S.ws[0].id; openTab(m.url); }, win: m => { if (win.max !== m.max) { win.max = m.max; drawBar(); } }, full: m => { win.full = m.on; if (!m.on) layout(false); },
-  toast: m => toast(m.text),  filters: m => { info.filters = m.ok; if (m.err) toast(m.ok ? 'Không cập nhật được bộ lọc, đang dùng bản cũ' : 'Không tải được bộ lọc quảng cáo, kiểm tra mạng'); },
-  dl: m => { const old = dls.get(m.key); if (!old) for (const [k, d] of dls) if (d.url === m.url && d.path !== m.path && d.state === 0 && d.why) dls.delete(k); /* the engine starts a broken download over by itself */ dls.set(m.key, m); if (!old) toast(`Đang tải ${m.path.split('\\').pop()}`); else if (old.state !== m.state && m.state === 1 && m.why !== 26 && m.why !== 28) toast(`Tải ${m.path.split('\\').pop()} bị ngắt`, 'Xem', () => openPage('downloads')); else if (old.state !== m.state && m.state === 2) toast(`Đã tải ${m.path.split('\\').pop()}`, 'Mở', () => post('file', { path: m.path })); const b = $('#bar .right .barx i'); if (old?.state !== m.state || !b) drawBar(); else if (m.all > 0) b.style.width = `${100 * m.got / m.all}%`; drawDownloads?.(); },
+  toast: m => toast(m.text),  filters: m => { info.filters = m.ok; if (m.err) toast(m.ok ? tr("Couldn't update the filters, using the previous ones") : tr("Couldn't download the ad filters, check your network")); },
+  dl: m => { const old = dls.get(m.key); if (!old) for (const [k, d] of dls) if (d.url === m.url && d.path !== m.path && d.state === 0 && d.why) dls.delete(k); /* the engine starts a broken download over by itself */ dls.set(m.key, m); if (!old) toast(tr('Downloading {0}', m.path.split('\\').pop())); else if (old.state !== m.state && m.state === 1 && m.why !== 26 && m.why !== 28) toast(tr('Download of {0} was interrupted', m.path.split('\\').pop()), tr('View'), () => openPage('downloads')); else if (old.state !== m.state && m.state === 2) toast(tr('Downloaded {0}', m.path.split('\\').pop()), tr('Open'), () => post('file', { path: m.path })); const b = $('#bar .right .barx i'); if (old?.state !== m.state || !b) drawBar(); else if (m.all > 0) b.style.width = `${100 * m.got / m.all}%`; drawDownloads?.(); },
   hide: m => { leavePrivate(); endPeek(false); S.tabs.forEach(t => t.panes.forEach(kill)); win.awake = false; }, back: m => { win.awake = true; forgetTab(); render(); }, front: m => { info.front = m.on; },
   os: m => { if (info.dark !== m.dark) { info.dark = m.dark; if (set.theme === 'auto') redraw(); } }, due: m => flowDue(m), renew: m => renewed(m), ai: m => labEvent(m), proc: m => labEvent(m), cdp: m => devEvent(m),
 };

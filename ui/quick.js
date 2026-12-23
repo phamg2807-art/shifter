@@ -1,4 +1,5 @@
 // Small helpers around the open tabs: page pictures, tab cards, the overview, find in page.
+import { tr } from './words.js';
 import { intro, $, h, ask, post, S, live, cur, curPane, paneOf, title, hostOf, isWeb, paneRect, fav, icon, ib, float, closeLayer, over, activate, closeTab, plain, accent, set, secret, findPane } from './app.js';
 import { PRIV } from './extra.js';
 
@@ -35,8 +36,8 @@ const picture = p => {
 };
 const state = t => {
   const l = t.panes.map(p => live.get(p.id));
-  if (l.some(x => x?.audio && !x.muted)) return 'Đang phát tiếng';
-  return t.panes.every(p => isWeb(p.url) && (!live.has(p.id) || live.get(p.id).asleep)) ? 'Đang ngủ' : '';
+  if (l.some(x => x?.audio && !x.muted)) return tr('Playing sound');
+  return t.panes.every(p => isWeb(p.url) && (!live.has(p.id) || live.get(p.id).asleep)) ? tr('Asleep') : '';
 };
 
 // ---------------------------------------------------------------- card beside the tab under the pointer
@@ -48,7 +49,7 @@ export function tabCard(t, e) {
     if (!e.isConnected || !e.matches(':hover') || intro() || $('#layer').firstChild || $('.ghost')) return;
     const p = paneOf(t), fresh = !card, note = [...new Set(t.panes.map(q => hostOf(q.url)).filter(Boolean))].join(', ');
     card ??= document.body.appendChild(h('div', { class: 'glass tabcard' }));
-    card.replaceChildren(h('div', { class: `pics n${t.panes.length}` }, t.panes.map(picture)), h('b', {}, title(p)), h('small', {}, note || 'Trang của Shifter', state(t) ? h('i', {}, state(t)) : null));
+    card.replaceChildren(h('div', { class: `pics n${t.panes.length}` }, t.panes.map(picture)), h('b', {}, title(p)), h('small', {}, note || tr('Shifter pages'), state(t) ? h('i', {}, state(t)) : null));
     const r = e.getBoundingClientRect(), s = $('#side').getBoundingClientRect();
     card.style.left = `${s.right + 10}px`;
     card.style.top = `${Math.max(54, Math.min(r.top - 8, innerHeight - card.offsetHeight - 12))}px`;
@@ -64,10 +65,10 @@ export async function overview() {
   if ($('.sheet-all')) return closeLayer();
   dropCard();
   await snapNow();
-  const input = h('input', { placeholder: 'Tìm trong các tab đang mở', 'aria-label': 'Tìm tab', spellcheck: false });
+  const input = h('input', { placeholder: tr('Search open tabs'), 'aria-label': tr('Search tabs'), spellcheck: false });
   const body = h('div', { class: 'all' }), count = h('span', { class: 'num' });
-  const e = h('div', { class: 'glass sheet-all', role: 'dialog', 'aria-label': 'Toàn cảnh các tab' },
-    h('div', { class: 'allbar' }, h('label', { class: 'find' }, icon('search'), input), count, ib('x', 'Đóng (Esc)', closeLayer)), body);
+  const e = h('div', { class: 'glass sheet-all', role: 'dialog', 'aria-label': tr('Tab overview') },
+    h('div', { class: 'allbar' }, h('label', { class: 'find' }, icon('search'), input), count, ib('x', tr('Close (Esc)'), closeLayer)), body);
   let at = cur()?.id;
   const cards = () => [...body.querySelectorAll('.tcard')];
   const mark = () => cards().forEach(c => { const on = c.dataset.id === at; c.setAttribute('aria-selected', on); if (on) c.scrollIntoView({ block: 'nearest' }); });
@@ -82,12 +83,12 @@ export async function overview() {
       return l.length ? h('section', { style: `--c:${accent(w.tint)}` }, h('h2', {}, icon(w.icon), w.name), h('div', { class: 'allgrid' }, l.map(t => {
         const c = h('div', { class: 'tcard', role: 'option', tabIndex: -1, onclick: () => open(t), onauxclick: v => v.button === 1 && shut(t) },
           h('div', { class: `pics n${t.panes.length}` }, t.panes.map(picture)),
-          h('div', { class: 'cap' }, fav(paneOf(t).url), h('span', { class: 'cutoff' }, t.panes.map(title).join(', ')), ib('x', 'Đóng tab', v => { v.stopPropagation(); shut(t); })));
+          h('div', { class: 'cap' }, fav(paneOf(t).url), h('span', { class: 'cutoff' }, t.panes.map(title).join(', ')), ib('x', tr('Close tab'), v => { v.stopPropagation(); shut(t); })));
         c.dataset.id = t.id;
         return c;
       }))) : '';
     }).filter(Boolean));
-    if (!found.length) body.append(h('p', { class: 'soft none' }, 'Không có tab nào khớp. Xoá bớt chữ để xem lại tất cả.'));
+    if (!found.length) body.append(h('p', { class: 'soft none' }, tr('No tabs match. Delete some letters to see them all again.')));
     mark();
   };
   const shut = t => { closeTab(t); post('win', { a: 'ui' }); input.focus(); draw(); };
@@ -122,13 +123,13 @@ export function find() {
   if (!isWeb(p.url)) return $(`.pg[data-id="${p.id}"] input`)?.focus();
   if (seek?.id === p.id) { post('win', { a: 'ui' }); seek.input.focus(); return seek.input.select(); }
   closeFind();
-  const input = h('input', { placeholder: 'Tìm trong trang', 'aria-label': 'Tìm trong trang', spellcheck: false, value: find.last ?? '' }), n = h('span', { class: 'num soft' });
+  const input = h('input', { placeholder: tr('Find in page'), 'aria-label': tr('Find in page'), spellcheck: false, value: find.last ?? '' }), n = h('span', { class: 'num soft' });
   const step = a => input.value && post('find', { id: p.id, a, q: input.value });
   let wait;
   input.oninput = () => { find.last = input.value; clearTimeout(wait); wait = setTimeout(() => { if (input.value) step('go'); else { n.textContent = ''; post('find', { id: p.id, a: 'stop' }); } }, 120); };
   const e = h('div', { class: 'glass float seek', role: 'search', onkeydown: v => {
     if (v.key === 'Escape') { closeFind(); post('act', { id: p.id, a: 'focus' }); } else if (v.key === 'Enter') { v.preventDefault(); step(v.shiftKey ? 'prev' : 'next'); }
-  } }, icon('search'), input, n, ib('up', 'Kết quả trước (Shift+Enter)', () => step('prev')), ib('dn', 'Kết quả sau (Enter, F3)', () => step('next')), ib('x', 'Đóng (Esc)', closeFind));
+  } }, icon('search'), input, n, ib('up', tr('Previous result (Shift+Enter)'), () => step('prev')), ib('dn', tr('Next result (Enter, F3)'), () => step('next')), ib('x', tr('Close (Esc)'), closeFind));
   document.body.append(e);
   seek = { id: p.id, e, input, n, step };
   placeFind();
@@ -147,6 +148,6 @@ export function placeFind() {
 }
 export function found(m) {
   if (seek?.id !== m.id) return;
-  seek.n.textContent = m.n ? `${Math.max(1, m.i)}/${m.n}` : 'Không thấy';
+  seek.n.textContent = m.n ? `${Math.max(1, m.i)}/${m.n}` : tr('Not found');
   seek.e.classList.toggle('miss', !m.n);
 }

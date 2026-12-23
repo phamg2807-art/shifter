@@ -1,5 +1,6 @@
 //! Sites known to cheat or to spread harmful programs. The lists are downloaded whole and looked up here,
 //! so no address the user visits is ever sent anywhere.
+use crate::words::tr;
 use std::{path::Path, time::Duration};
 
 const LISTS: [&str; 2] = [
@@ -52,7 +53,7 @@ pub fn refresh(cache: &Path) -> Result<Vec<u8>, String> {
     let mut all = String::new();
     for l in LISTS { all += &crate::block::fetch(&agent, l)?; all.push('\n'); }
     let hosts = parse(&all);
-    if hosts.len() < 500 { return Err("danh sách trang nguy hiểm trống".into()); }
+    if hosts.len() < 500 { return Err(tr("the list of dangerous sites is empty", "danh sách trang nguy hiểm trống").into()); }
     let bytes: Vec<u8> = hosts.iter().flat_map(|h| h.to_le_bytes()).collect();
     let tmp = cache.with_extension("tmp");
     std::fs::write(&tmp, &bytes).and_then(|_| std::fs::rename(&tmp, cache)).map_err(|e| e.to_string())?;

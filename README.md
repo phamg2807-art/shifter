@@ -1,75 +1,52 @@
 # Shifter
 
-Trình duyệt cho Windows viết bằng Rust, chạy trên nhân Chromium có sẵn trong máy (WebView2). Khung kính trong, trời mây thật ở trang chủ, và các không gian riêng cho duyệt web, AI, học tập, xem phim.
+A Windows browser written in Rust on top of the Chromium engine that ships with the system (WebView2). A clear glass frame, a real sky on the home page, and separate spaces for browsing, AI, study and films. The interface is in English, with Vietnamese in Settings.
 
-[English](README.en.md)
+[Tiếng Việt](README.vi.md)
 
-![Trang chủ ban ngày](docs/anh/trang-chu.webp)
+![The home page by day](docs/anh/trang-chu.webp)
 
-| Ban đêm | Thư viện | Cài đặt |
+| Night | Library | Settings |
 |---|---|---|
-| ![Nền tối](docs/anh/toi.webp) | ![Dấu trang](docs/anh/thu-vien.webp) | ![Chọn giao diện bằng hình](docs/anh/cai-dat.webp) |
+| ![Dark look](docs/anh/toi.webp) | ![Bookmarks](docs/anh/thu-vien.webp) | ![Choosing a look](docs/anh/cai-dat.webp) |
 
-## Tình trạng
+## Status
 
-**[Tải Shifter](https://sipium-shifter.vercel.app)** hoặc lấy bộ cài ở [Releases](https://github.com/phamg2807-art/shifter/releases/latest). Đây là bản dùng sớm. Hãy đọc trước khi dùng làm trình duyệt hằng ngày:
+**[Download Shifter](https://sipium-shifter.vercel.app)** or take the installer from [Releases](https://github.com/phamg2807-art/shifter/releases/latest). This is an early version. Read this before making it your daily browser:
 
-- Đợt rà soát bảo mật chưa làm xong. [SECURITY.md](SECURITY.md) ghi rõ những gì còn thiếu.
-- File exe chưa có chữ ký số của Windows, nên Windows có thể cảnh báo khi mở bộ cài. Chọn **Thông tin thêm**, rồi **Vẫn chạy**.
-- Chỉ chạy trên Windows 10 và 11, 64 bit.
+- The security review is not finished. [SECURITY.md](SECURITY.md) says what is missing.
+- The program has no Windows code signature yet, so Windows may warn when you open the installer. Choose **More info**, then **Run anyway**.
+- Windows 10 and 11, 64-bit only.
 
-Việc còn lại nằm trong [GOALS.md](GOALS.md), những gì đã đổi nằm trong [CHANGELOG.md](CHANGELOG.md).
+What has changed is in [CHANGELOG.md](CHANGELOG.md). The road ahead is in [GOALS.md](GOALS.md) (in Vietnamese).
 
-## Có gì
+## What it does
 
-- **Không gian làm việc**: mỗi không gian có màu, trang chủ và bộ tab riêng. Chia tới bốn trang trong một tab.
-- **Chặn quảng cáo và trang lừa đảo** bằng danh sách nằm trên máy, bỏ mã theo dõi khỏi liên kết.
-- **Lab AI**: trò chuyện với model trên máy (LM Studio, Ollama) hoặc máy chủ kiểu OpenAI, để AI đọc và thao tác trên trang khi bạn cho phép, workflow tự chạy theo giờ.
-- **YouTube**: phụ đề riêng, chế độ nghe nhạc có lời, đèn nền, chỉnh âm thanh.
-- **Học tập**: đồng hồ tập trung, thẻ ôn, chế độ làm bài.
-- **Dev Tools**: mạng, console, lưu trữ và tiến trình của từng trang.
-- Chế độ đọc, xem nhanh liên kết, bảng web bên cạnh, nhóm tab, cửa sổ ẩn danh, nhiều hồ sơ, cài tiện ích từ Chrome Web Store.
-- Nhập dữ liệu từ Vivaldi, Chrome, Edge, Brave, Firefox và các trình duyệt cùng họ.
-- Ba nền sáng, tối, OLED. Máy yếu có chế độ nhẹ, người không thích chuyển động có thể tắt hẳn.
+- Workspaces with their own colour, home page and tabs, and up to four pages side by side in one tab.
+- Ad, tracker and phishing blocking from lists kept on your computer.
+- An AI Lab for local models (LM Studio, Ollama) and OpenAI-style servers. With your permission the AI can read and operate a page, and workflows run on a schedule.
+- YouTube tools, study tools and developer tools, each a pack you can switch off.
+- Reader mode, link peeking, tab groups, private tabs, profiles, and extensions from the Chrome Web Store.
+- Import from Vivaldi, Chrome, Edge, Brave, Firefox and their relatives.
+- Light, dark and OLED looks, plus a light mode for weak computers and a setting that turns motion off.
 
-Lab, YouTube, Xem phim, Học tập và Dev Tools là các gói bật tắt được trong Thư viện, mục Tiện ích.
+## Build
 
-## Tự build
-
-Cần có:
-
-- [Rust](https://rustup.rs/) bản MSVC. Đã build với 1.100.1.
-- Visual Studio Build Tools, phần C++.
-- WebView2 Runtime. Windows 11 có sẵn.
+You need Rust (MSVC, built with 1.100.1), the C++ part of Visual Studio Build Tools, and the WebView2 Runtime.
 
 ```powershell
 cargo build --release --locked
 .\target\release\shifter.exe
 ```
 
-Dữ liệu nằm trong thư mục `data` cạnh file exe. Nếu thư mục đó không ghi được, dữ liệu nằm ở `%LOCALAPPDATA%\Shifter`.
+Your data lives in a `data` folder beside the program, or in `%LOCALAPPDATA%\Shifter` when that folder cannot be written.
 
-Đổi tên file exe thành tên có chữ `Setup` thì nó thành bộ cài.
+The Rust host is in `src/`, the interface in `ui/` (plain HTML, CSS and JavaScript, no framework, no build step), the website in `site/`, the tests in `tests/`. An exe whose name contains `Setup` becomes the installer. Some internal names still say `ship`, the project's first name, so that older data keeps working.
 
-## Mã nguồn
+Want to help? See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-| Thư mục | Nội dung |
-|---|---|
-| `src/` | Phần Rust: cửa sổ, trang web, cơ sở dữ liệu, bộ chặn, nhập dữ liệu, máy chủ AI, lịch chạy |
-| `site/` | Website giới thiệu. HTML, CSS, WebGL thuần |
-| `ui/` | Giao diện: HTML, CSS, JavaScript thuần, không thư viện, không bước build. Được đóng thẳng vào file exe |
-| `tests/` | Kiểm tra giao diện, và `live.mjs` lái một bản Shifter thật với dữ liệu tạm |
+## Privacy and licence
 
-Trong mã còn vài chỗ mang tên cũ là `ship` (`ship.db`, `ship.local`). Chúng được giữ để không làm hỏng dữ liệu của bản trước.
+Shifter collects nothing and has no server of its own. [PRIVACY.md](PRIVACY.md) lists every connection it opens by itself.
 
-Muốn góp sức, xem [CONTRIBUTING.md](CONTRIBUTING.md).
-
-## Riêng tư
-
-Shifter không thu thập số liệu và không có máy chủ riêng. [PRIVACY.md](PRIVACY.md) liệt kê từng kết nối mà Shifter tự mở và cách tắt.
-
-## Giấy phép
-
-[MIT](LICENSE). Thư viện, phông chữ và danh sách chặn có giấy phép riêng, xem [THIRD-PARTY.md](THIRD-PARTY.md).
-
-Shifter không liên quan tới Microsoft, Google, YouTube hay dự án Chromium.
+[MIT](LICENSE). Libraries, the font and the filter lists have their own licences: [THIRD-PARTY.md](THIRD-PARTY.md). Shifter is not affiliated with Microsoft, Google, YouTube or the Chromium project.

@@ -1,5 +1,6 @@
 // A link looked at in a floating page over the open one, and what a stroke with the right mouse button does.
 // The floating page is a tab that is not in the list yet: keeping it moves it there without loading again.
+import { tr } from './words.js';
 import { $, h, S, isWeb, openTab, cur, uid, kill, render, activate, ib, hostOf, act, ask, closePane, curPane, reopen, newTab, over, focusPage, copied } from './app.js';
 import { tellKeys } from './keys.js';
 
@@ -36,7 +37,7 @@ export function drawPeek(a, round) {
   if (!peek) return e?.remove();
   const r = peekRect(a), p = peek.panes[0];
   if (!e) {
-    e = h('div', { id: 'peek', role: 'dialog', 'aria-label': 'Xem nhanh', onpointerdown: v => { if (!v.target.closest('button')) endPeek(); } }, h('i'), h('div', { class: 'tools' }, ib('x', 'Đóng (Esc)', () => endPeek()), ib('full', 'Mở thành tab', () => keep()), ib('split', 'Đặt cạnh trang đang xem', () => keep(true)), ib('link', 'Sao chép địa chỉ', () => { copied(peek.panes[0].url, 'Đã sao chép địa chỉ'); })), h('span', { class: 'cutoff' }));
+    e = h('div', { id: 'peek', role: 'dialog', 'aria-label': tr('Quick look'), onpointerdown: v => { if (!v.target.closest('button')) endPeek(); } }, h('i'), h('div', { class: 'tools' }, ib('x', tr('Close (Esc)'), () => endPeek()), ib('full', tr('Open as a tab'), () => keep()), ib('split', tr('Put beside the current page'), () => keep(true)), ib('link', tr('Copy address'), () => { copied(peek.panes[0].url, tr('Address copied')); })), h('span', { class: 'cutoff' }));
     document.body.append(e);
   }
   e.style.cssText = `left:${a.x}px;top:${a.y}px;width:${a.w}px;height:${a.h}px;border-radius:${round}px`;
@@ -46,12 +47,12 @@ export function drawPeek(a, round) {
 }
 
 // ---------------------------------------------------------------- strokes with the right button
-const PATHS = { L: ['Trang trước', () => act('back')], R: ['Trang sau', () => act('fwd')], D: ['Tab mới', newTab], U: ['Lên đầu trang', () => ask('cdp', { id: curPane().id, m: 'Runtime.evaluate', p: { expression: "scrollTo({top:0,behavior:'smooth'})" } }).catch(() => {})], UD: ['Tải lại', () => act('reload')], DR: ['Đóng trang này', () => closePane(cur(), curPane())], DL: ['Mở lại tab vừa đóng', () => reopen()] };
+const PATHS = { L: [tr('Back#page'), () => act('back')], R: [tr('Forward'), () => act('fwd')], D: [tr('New tab'), newTab], U: [tr('Top of page'), () => ask('cdp', { id: curPane().id, m: 'Runtime.evaluate', p: { expression: "scrollTo({top:0,behavior:'smooth'})" } }).catch(() => {})], UD: [tr('Reload'), () => act('reload')], DR: [tr('Close this page'), () => closePane(cur(), curPane())], DL: [tr('Reopen closed tab'), () => reopen()] };
 export const strokes = () => Object.entries(PATHS).map(([k, v]) => [[...k].map(c => ({ L: '←', R: '→', U: '↑', D: '↓' })[c]).join(' '), v[0]]);
 export function stroke(d, end) {
   $('#stroke')?.remove();
   const a = PATHS[d];
   if (end) { over(); if (a) peek && d.length === 1 && 'LR'.includes(d) ? act(d === 'L' ? 'back' : 'fwd', peek.panes[0]) : a[1](); return; }
-  document.body.append(h('div', { id: 'stroke', class: 'float' }, h('b', {}, [...d].map(c => ({ L: '←', R: '→', U: '↑', D: '↓' })[c]).join(' ')), a?.[0] ?? 'Không có việc nào'));
+  document.body.append(h('div', { id: 'stroke', class: 'float' }, h('b', {}, [...d].map(c => ({ L: '←', R: '→', U: '↑', D: '↓' })[c]).join(' ')), a?.[0] ?? tr('Nothing to do')));
   over();
 }

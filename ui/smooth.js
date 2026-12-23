@@ -89,7 +89,7 @@ const shipSmooth = (v, cap, tell) => {
   c.className = 'ship-smooth';
   let f;
   try { f = shipFrames(c.transferControlToOffscreen()); } catch { f = null; }
-  if (!f || !v.requestVideoFrameCallback) { tell('Card đồ hoạ không hỗ trợ thêm khung hình'); return null; }
+  if (!f || !v.requestVideoFrameCallback) { tell(tr("This graphics card can't add frames")); return null; }
   let on = true, ask = 0, raf = 0, came = 0, gap = 0, media = -1, drawn = 0, screen = 0, before = 0, slow = 0, made = 0, since = 0;
   v.after(c);
   const place = () => { for (const k of ['left', 'top', 'width', 'height']) c.style[k] = v.style[k] || ''; };
@@ -109,11 +109,11 @@ const shipSmooth = (v, cap, tell) => {
     if (now < drawn - screen * .5) return;
     drawn = Math.max(drawn, now - 40) + 1000 / target();
     const k = Math.min(1, devicePixelRatio * c.clientWidth / v.videoWidth || 1);
-    if (f.g.isContextLost()) return stop('Card đồ hoạ vừa khởi động lại, đã tắt làm mượt');
+    if (f.g.isContextLost()) return stop(tr('The graphics card restarted, smoothing is off'));
     if (f.draw(Math.max(0, Math.min(1, (now - came) / gap)), Math.max(2, Math.round(v.videoWidth * k)), Math.max(2, Math.round(v.videoHeight * k)))) c.hidden = false;
     // A machine that cannot keep up gets its plain video back.
     made++; since ||= now;
-    if (now - since > 2000) { slow = made / (now - since) * 1000 < target() * .55 ? slow + 1 : 0; api.fps = Math.round(made / (now - since) * 1000); made = 0; since = now; if (slow > 2) stop('Máy không theo kịp nên đã tắt làm mượt'); }
+    if (now - since > 2000) { slow = made / (now - since) * 1000 < target() * .55 ? slow + 1 : 0; api.fps = Math.round(made / (now - since) * 1000); made = 0; since = now; if (slow > 2) stop(tr("This computer couldn't keep up, smoothing is off")); }
   };
   const frame = (now, m) => {
     if (!on) return;
@@ -125,7 +125,7 @@ const shipSmooth = (v, cap, tell) => {
     if (d < 0 || d > 250) { f.forget(); gap = 0; } else gap = gap ? gap + (d - gap) * .2 : d;
     media = m.mediaTime; came = now;
     if (gap && 1000 / gap > target() * .8 && screen) return;
-    try { f.push(v, m.width, m.height); } catch { stop('Video này không cho xử lý hình'); }
+    try { f.push(v, m.width, m.height); } catch { stop(tr("This video doesn't allow its picture to be processed")); }
   };
   ask = v.requestVideoFrameCallback(frame);
   const api = { stop, v, cap, fps: 0, busy: () => !c.hidden, set limit(n) { cap = api.cap = n; }, source: () => gap ? Math.round(1000 / gap) : 0 };

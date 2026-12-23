@@ -1,4 +1,5 @@
 //! The commands the interface may send. Each has a name `c`, and `r` when it waits for an answer.
+use crate::words::tr;
 use crate::{
     beat, browsers, care, dev, emit, ext, extra, host, import, lab, many, marks, on_ui, page,
     prefs::{self, profile},
@@ -42,7 +43,7 @@ impl Ask {
     fn result(&self, v: Answer) { tell(self.r.clone(), v) }
     /// A call to the engine answers through its own handler. One that could not even start answers here, so the interface never waits for nothing.
     fn or_tell(&self, x: Result<()>) {
-        if let Err(e) = x { self.result(Err(format!("Nhân web chưa sẵn sàng (mã {:08X})", e.code().0))); }
+        if let Err(e) = x { self.result(Err(say!("The web engine is not ready (code {:08X})", "Nhân web chưa sẵn sàng (mã {:08X})", e.code().0))); }
     }
 }
 
@@ -100,7 +101,7 @@ unsafe fn pages(q: &Ask, c: &str) -> bool {
     match c {
         "open" => {
             if let Err(e) = page::open(a, q.s("id"), q.s("url"), m["priv"] == true, None) {
-                emit(json!({"t": "toast", "text": format!("Không mở được trang: {e}")}));
+                emit(json!({"t": "toast", "text": say!("Couldn't open the page: {e}", "Không mở được trang: {e}")}));
             }
         }
         "nav" => if let Some(p) = q.pane() {
@@ -161,7 +162,7 @@ unsafe fn pages(q: &Ask, c: &str) -> bool {
         "over" => page::over(a, m),
         "cdp" => match q.pane() {
             Some(p) => dev::call(&p.view.wv, &q.s("m"), &m["p"], r),
-            None => q.result(Err("Trang đang ngủ".into())),
+            None => q.result(Err(tr("The page is asleep", "Trang đang ngủ").into())),
         },
         "watch" => if let Some(p) = q.pane() {
             let _ = dev::watch(&q.s("id"), &p.view.wv, m["on"] == true);
@@ -180,7 +181,7 @@ unsafe fn windows(q: &Ask, c: &str) -> bool {
         "save" => {
             let k = q.s("k");
             match a.db.set(&if k == "state" { a.who.key(&k) } else { k.clone() }, &m["v"]) {
-                Err(e) => emit(json!({"t": "toast", "text": format!("Không lưu được: {e}")})),
+                Err(e) => emit(json!({"t": "toast", "text": say!("Couldn't save: {e}", "Không lưu được: {e}")})),
                 Ok(_) => if many::SHARED.contains(&k.as_str()) { many::share(a, &k) },
             }
         }
@@ -234,7 +235,7 @@ unsafe fn stored(q: &Ask, c: &str) -> bool {
         }
         "markfile" => {
             let dir = profile(a).map(|p| PathBuf::from(read(|x| p.DefaultDownloadFolderPath(x)))).unwrap_or_else(|_| a.home.clone());
-            let path = dir.join(format!("dau-trang-shifter-{}.html", q.s("day")));
+            let path = dir.join(format!("{}-{}.html", tr("shifter-bookmarks", "dau-trang-shifter"), q.s("day")));
             q.result(std::fs::write(&path, marks::html(&m["marks"])).map(|_| json!(path)).map_err(|e| e.to_string()));
         }
         "histdel" => {
@@ -278,7 +279,7 @@ unsafe fn stored(q: &Ask, c: &str) -> bool {
                 });
             });
         }
-        "files" => q.reply(json!(system::pick(a, m["dir"] == true, m["multi"] == true, &[("Loại trang này nhận", &q.s("exts")), ("Mọi file", "*.*")]))),
+        "files" => q.reply(json!(system::pick(a, m["dir"] == true, m["multi"] == true, &[(tr("Types this page accepts", "Loại trang này nhận"), &q.s("exts")), (tr("All files", "Mọi file"), "*.*")]))),
         "keep" => q.result(extra::keep(&a.home, &q.s("name"), &q.s("data"), m["priv"] == true).map(|p| json!(p))),
         "wall" => {
             let to = a.home.join("wall");
@@ -287,7 +288,7 @@ unsafe fn stored(q: &Ask, c: &str) -> bool {
                 q.reply(json!(false));
                 return true;
             }
-            q.result(match system::pick(a, false, false, &[("Ảnh", "*.jpg;*.jpeg;*.png;*.webp;*.avif")]).first() {
+            q.result(match system::pick(a, false, false, &[(tr("Images", "Ảnh"), "*.jpg;*.jpeg;*.png;*.webp;*.avif")]).first() {
                 Some(p) => std::fs::copy(p, to).map(|_| json!(true)).map_err(|e| e.to_string()),
                 None => Ok(Value::Null),
             });
@@ -323,7 +324,7 @@ unsafe fn moving(q: &Ask, c: &str) -> bool {
             }
         })),
         "check" => q.reply(import::check(&a.home.join("web"), &a.home.join("check.tmp"), &q.s("from"))),
-        "csv" => q.result(std::fs::read_to_string(q.s("path")).map_err(|_| "Không đọc được file này".to_string()).and_then(|t| browsers::passwords(&t)).map(|l| json!(l.len()))),
+        "csv" => q.result(std::fs::read_to_string(q.s("path")).map_err(|_| tr("Couldn't read this file", "Không đọc được file này").to_string()).and_then(|t| browsers::passwords(&t)).map(|l| json!(l.len()))),
         // Asks the browser's windows to close, as its own close button would, then waits for it to be gone.
         "shut" => if let Some(b) = browsers::source(&q.s("from")) {
             answer(r, move || {
@@ -370,7 +371,7 @@ unsafe fn extensions(q: &Ask, c: &str) -> bool {
                 return true;
             }
             let done = ProfileAddBrowserExtensionCompletedHandler::create(Box::new(move |res, _| {
-                tell(r, res.map(|_| json!(true)).map_err(|e| format!("Nhân web không nhận tiện ích này (mã {:08X})", e.code().0)));
+                tell(r, res.map(|_| json!(true)).map_err(|e| say!("The web engine refused this extension (code {:08X})", "Nhân web không nhận tiện ích này (mã {:08X})", e.code().0)));
                 Ok(())
             }));
             q.or_tell(profile(a).and_then(|p| p.AddBrowserExtension(&HSTRING::from(to.as_path()), &done)));
@@ -403,6 +404,11 @@ unsafe fn extensions(q: &Ask, c: &str) -> bool {
 unsafe fn choices(q: &Ask, c: &str) -> bool {
     let (a, m, r) = (q.a, &q.m, q.r.clone());
     match c {
+        // Everything on screen is written anew, here and in the other windows. The answer comes only when it failed.
+        "lang" => match crate::words::choose(&a.base, m["vi"] == true) {
+            Ok(()) => { many::share(a, "lang"); a.fresh(); }
+            Err(e) => q.result(Err(say!("Couldn't save: {e}", "Không lưu được: {e}"))),
+        },
         "prefs" => {
             let now = m["set"].is_object().then(|| {
                 let mut v = a.db.get("prefs").filter(Value::is_object).unwrap_or(json!({}));

@@ -1,10 +1,11 @@
 // Colour: the look the user chose, and the page's own colour on the open tab.
+import { tr } from './words.js';
 import { icon } from './icons.js';
 import { post, $, isWeb, clamp, hostOf, ask, h } from './base.js';
 import { space, secret, TINTS, set, dark, oled, lite, cur, live, atHome, PAGES, curPane } from './state.js';
 import { rects } from './hull.js';
 
-const VEIL = ['Ẩn danh', '#c9a2ff', [], '#c9a2ff', '#c9a2ff', ['#ff8fb4', '#ff8fb4']];
+const VEIL = [tr('Private'), '#c9a2ff', [], '#c9a2ff', '#c9a2ff', ['#ff8fb4', '#ff8fb4']];
 let worn = '';
 /** Puts the look the user chose on the frame, the accent and the motion. */
 export function wear() {

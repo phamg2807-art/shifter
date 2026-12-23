@@ -21,6 +21,11 @@ fn inside(r: &RECT, p: POINT) -> bool {
 }
 
 impl App {
+    /// Loads the interface again, for a new language.
+    pub fn fresh(&self) {
+        if let Some(v) = self.ui.get() { let _ = unsafe { v.wv.Reload() }; }
+    }
+
     pub fn scale(&self) -> f64 {
         unsafe { GetDpiForWindow(self.hwnd) as f64 / 96.0 }
     }

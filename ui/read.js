@@ -1,5 +1,6 @@
-// Reader mode. `reader` runs inside the page, so it uses nothing from outside itself. The page's own markup is never
+// Reader mode. `reader` runs inside the page, so it uses nothing from outside itself but `tr` and `LOCALE`, which `read` sends along. The page's own markup is never
 // copied: a small set of elements is made anew and filled with text, so scripts, styles and trackers stay behind.
+import { tr, speak, VI, LOCALE } from './words.js';
 import { ask, set, save, curPane, isWeb, live, toast } from './app.js';
 
 export function reader(pref) {
@@ -55,7 +56,7 @@ export function reader(pref) {
   const words = text.textContent.trim().split(/\s+/).length;
   if (words < 60) return 'none';
 
-  const P = { size: 19, look: 'light', rate: 1, ...pref }, LOOKS = { light: ['#fff', '#1b2436', 'Sáng'], paper: ['#f3ecdc', '#3b3024', 'Giấy'], dark: ['#17181c', '#d9dce3', 'Tối'] };
+  const P = { size: 19, look: 'light', rate: 1, ...pref }, LOOKS = { light: ['#fff', '#1b2436', tr('Light')], paper: ['#f3ecdc', '#3b3024', tr('Paper')], dark: ['#17181c', '#d9dce3', tr('Dark')] };
   if (!LOOKS[P.look]) P.look = 'light';
   const host = document.createElement('ship-reader'), root = host.attachShadow({ mode: 'closed' }), css = new CSSStyleSheet();
   css.replaceSync(`:host{all:initial;position:fixed!important;inset:0;z-index:2147483645;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;background:var(--bg);color:var(--ink);font:var(--s)/1.7 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;transition:background .25s,color .25s}
@@ -73,11 +74,11 @@ i{width:1px;height:20px;background:color-mix(in srgb,currentColor 15%,transparen
   root.adoptedStyleSheets = [css];
   const paint = () => { host.style.setProperty('--bg', LOOKS[P.look][0]); host.style.setProperty('--ink', LOOKS[P.look][1]); host.style.setProperty('--s', `${P.size}px`); host.style.colorScheme = P.look === 'dark' ? 'dark' : 'light'; dots.forEach((b, i) => b.setAttribute('aria-pressed', Object.keys(LOOKS)[i] === P.look)); };
   const btn = (t, tip, run, c) => { const b = E('button', c, t); b.title = tip; b.setAttribute('aria-label', tip); b.onclick = run; return b; };
-  const dots = Object.entries(LOOKS).map(([k, v]) => { const b = btn('', `Nền ${v[2].toLowerCase()}`, () => { P.look = k; paint(); }, 'dot'); b.style.setProperty('--d', v[0]); return b; });
+  const dots = Object.entries(LOOKS).map(([k, v]) => { const b = btn('', tr('{0} background', v[2].toLowerCase()), () => { P.look = k; paint(); }, 'dot'); b.style.setProperty('--d', v[0]); return b; });
   // Reading aloud goes one paragraph at a time, from the first one in view.
   const parts = () => [...root.querySelectorAll('h1,.text p,.text h2,.text h3,.text h4,.text li,.text blockquote,.text figcaption')].filter(e => e.textContent.trim() && !e.querySelector('p,li'));
   let at = -1, list = [];
-  const say = window.speechSynthesis, stop = () => { at = -1; say?.cancel(); root.querySelector('.now')?.classList.remove('now'); hear.textContent = 'Nghe'; speed.hidden = true; };
+  const say = window.speechSynthesis, stop = () => { at = -1; say?.cancel(); root.querySelector('.now')?.classList.remove('now'); hear.textContent = tr('Listen'); speed.hidden = true; };
   const vi = /[ăđơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/i.test(text.textContent), lang = vi ? 'vi' : (document.documentElement.lang || 'en').slice(0, 2).toLowerCase();
   const next = () => {
     root.querySelector('.now')?.classList.remove('now');
@@ -89,18 +90,18 @@ i{width:1px;height:20px;background:color-mix(in srgb,currentColor 15%,transparen
     const r = e.getBoundingClientRect(); if (r.top < 80 || r.bottom > innerHeight - 40) e.scrollIntoView({ block: 'center', behavior: 'smooth' });
     say.speak(u);
   };
-  const hear = btn('Nghe', 'Đọc thành tiếng từ đoạn đang xem', () => {
+  const hear = btn(tr('Listen'), tr('Read aloud from the current paragraph'), () => {
     if (at >= 0) return stop();
-    if (!say?.getVoices().some(v => v.lang.toLowerCase().startsWith(lang))) { hear.textContent = lang === 'vi' ? 'Chưa có giọng tiếng Việt. Thêm ở Cài đặt Windows, Thời gian và ngôn ngữ, Giọng nói' : 'Windows chưa có giọng cho ngôn ngữ này'; setTimeout(() => { if (at < 0) hear.textContent = 'Nghe'; }, 6000); return; }
-    list = parts(); at = Math.max(0, list.findIndex(e => e.getBoundingClientRect().bottom > 90)); hear.textContent = 'Dừng'; speed.hidden = false; next();
+    if (!say?.getVoices().some(v => v.lang.toLowerCase().startsWith(lang))) { hear.textContent = lang === 'vi' ? tr('There is no Vietnamese voice yet. Add one in Windows Settings, Time & language, Speech') : tr('Windows has no voice for this language yet'); setTimeout(() => { if (at < 0) hear.textContent = tr('Listen'); }, 6000); return; }
+    list = parts(); at = Math.max(0, list.findIndex(e => e.getBoundingClientRect().bottom > 90)); hear.textContent = tr('Stop'); speed.hidden = false; next();
   });
-  const speed = btn(`${P.rate}×`, 'Tốc độ đọc', () => { const l = [.8, 1, 1.25, 1.5, 2]; P.rate = l[(l.indexOf(P.rate) + 1) % l.length]; speed.textContent = `${P.rate}×`; if (at >= 0) { const k = at; at = -1; say.cancel(); at = k; next(); } });
+  const speed = btn(`${P.rate}×`, tr('Reading speed'), () => { const l = [.8, 1, 1.25, 1.5, 2]; P.rate = l[(l.indexOf(P.rate) + 1) % l.length]; speed.textContent = `${P.rate}×`; if (at >= 0) { const k = at; at = -1; say.cancel(); at = k; next(); } });
   speed.hidden = true; say?.getVoices();
   const more = n => () => { P.size = Math.min(30, Math.max(14, P.size + n)); paint(); };
   const h = E('h1'); h.textContent = name;
-  const by2 = E('p', 'by', [by && !/^https?:/.test(by) ? by : location.hostname.replace(/^www\./, ''), isNaN(when) ? '' : when.toLocaleDateString('vi-VN'), `${Math.max(1, Math.round(words / 220))} phút đọc`].filter(Boolean).join(', '));
-  const shutB = btn('Đóng', 'Về trang gốc (Esc)', () => host.shut());
-  root.append(E('div', 'bar', E('div', '', btn('A−', 'Chữ nhỏ hơn', more(-1)), btn('A+', 'Chữ lớn hơn', more(1)), E('i'), ...dots, E('i'), hear, speed, E('i'), shutB)), E('article', '', h, by2, text));
+  const by2 = E('p', 'by', [by && !/^https?:/.test(by) ? by : location.hostname.replace(/^www\./, ''), isNaN(when) ? '' : when.toLocaleDateString(LOCALE), tr('{0} min read', Math.max(1, Math.round(words / 220)))].filter(Boolean).join(', '));
+  const shutB = btn(tr('Close'), tr('Back to the original page (Esc)'), () => host.shut());
+  root.append(E('div', 'bar', E('div', '', btn('A−', tr('Smaller text'), more(-1)), btn('A+', tr('Larger text'), more(1)), E('i'), ...dots, E('i'), hear, speed, E('i'), shutB)), E('article', '', h, by2, text));
   paint();
   const was = document.documentElement.style.overflow;
   document.documentElement.style.overflow = 'hidden';
@@ -115,10 +116,12 @@ i{width:1px;height:20px;background:color-mix(in srgb,currentColor 15%,transparen
 
 /** Opens or closes the reader on a page and keeps the look the user chose there. */
 export async function read(p = curPane()) {
-  if (!isWeb(p.url) || !live.has(p.id)) return toast('Mở một trang web trước');
+  if (!isWeb(p.url) || !live.has(p.id)) return toast(tr('Open a web page first'));
   const dark = document.documentElement.classList.contains('dark') || document.documentElement.classList.contains('oled');
-  const r = await ask('cdp', { id: p.id, m: 'Runtime.evaluate', p: { expression: `(${reader})(${JSON.stringify(set.reader ?? { look: dark ? 'dark' : 'light' })})`, awaitPromise: true, returnByValue: true, userGesture: true } }).catch(() => null), v = r?.result?.value;
-  if (v === 'none') return toast('Trang này không có bài viết để đọc');
+  // The reader works inside the page, so its words go along.
+  const code = String(reader), words = VI && Object.fromEntries(Object.entries(VI).filter(([k]) => code.includes(k)));
+  const r = await ask('cdp', { id: p.id, m: 'Runtime.evaluate', p: { expression: `(()=>{const LOCALE=${JSON.stringify(LOCALE)},tr=(${speak})(${JSON.stringify(words)});return (${reader})(${JSON.stringify(set.reader ?? { look: dark ? 'dark' : 'light' })})})()`, awaitPromise: true, returnByValue: true, userGesture: true } }).catch(() => null), v = r?.result?.value;
+  if (v === 'none') return toast(tr('There is no article to read on this page'));
   // The page could have answered anything, so only the three known choices are taken.
   if (v && typeof v === 'object') { set.reader = { size: Math.min(30, Math.max(14, Number(v.size) || 19)), look: ['light', 'paper', 'dark'].includes(v.look) ? v.look : 'light', rate: Math.min(2, Math.max(.8, Number(v.rate) || 1)) }; save('settings'); }
 }

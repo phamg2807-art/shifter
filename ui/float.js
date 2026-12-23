@@ -1,4 +1,5 @@
 // What floats above everything: panels, menus, messages, forms and tooltips.
+import { tr } from './words.js';
 import { icon } from './icons.js';
 import { post, $, h, clamp } from './base.js';
 import { exam } from './state.js';
@@ -47,7 +48,7 @@ export function form(heading, fields, ok, done) {
     return h('label', { class: 'f' }, f.label, e);
   });
   const e = h('form', { class: 'glass modal', onsubmit: v => { v.preventDefault(); const o = Object.fromEntries(Object.entries(get).map(([k, g]) => [k, g()])); const err = done(o); if (err) return toast(err); closeLayer(); } }, h('h3', {}, heading), body,
-    h('div', { class: 'row', style: 'justify-content:flex-end' }, h('button', { type: 'button', class: 'btn', onclick: closeLayer }, 'Huỷ'), h('button', { class: 'btn go' }, ok)));
+    h('div', { class: 'row', style: 'justify-content:flex-end' }, h('button', { type: 'button', class: 'btn', onclick: closeLayer }, tr('Cancel')), h('button', { class: 'btn go' }, ok)));
   return float(e);
 }
 

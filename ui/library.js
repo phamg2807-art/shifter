@@ -1,5 +1,6 @@
 // The library: bookmarks, history, downloads and extensions behind one head, under a strip of the home page's sky.
 // Each part builds its list and gives back { hint, find, enter, acts, stop }; the head stays still while the parts change.
+import { tr } from './words.js';
 import { icon } from './icons.js';
 import { h } from './base.js';
 import { PAGES, lite, info } from './state.js';
@@ -14,7 +15,7 @@ const PARTS = { marks: marksPart, history: historyPart, downloads: downloadsPart
 export const inLibrary = url => Object.hasOwn(PARTS, url.slice(5));
 
 export function libraryPage(e, p) {
-  const mood = moodOf(), names = h('nav', { class: 'libnav', 'aria-label': 'Thư viện' }, Object.keys(PARTS).map(k => h('button', { 'data-k': k, onclick: () => go(p, `ship:${k}`) }, PAGES[k][0])));
+  const mood = moodOf(), names = h('nav', { class: 'libnav', 'aria-label': tr('Library') }, Object.keys(PARTS).map(k => h('button', { 'data-k': k, onclick: () => go(p, `ship:${k}`) }, PAGES[k][0])));
   const q = h('input', { spellcheck: false }), acts = h('div', { class: 'row acts2' }), band = h('div', { class: `band ${mood}` }), body = h('div', { class: 'in' });
   const doc = h('div', { class: 'doc lib', onscroll: () => { band.classList.toggle('low', doc.scrollTop > 8); part?.scroll?.(doc); } }, band, body);
   let part = null, now = '', wait = 0, stopSky = () => {};

@@ -1,31 +1,31 @@
-# Bảo mật
+# Security
 
-## Báo lỗ hổng
+[Tiếng Việt](SECURITY.vi.md)
 
-Đừng mở issue công khai. Trên trang GitHub của dự án, vào **Security**, chọn **Report a vulnerability** để gửi riêng cho người giữ dự án. Hãy ghi phiên bản, các bước làm lại, và điều kẻ xấu có thể làm được.
+## Reporting a vulnerability
 
-Đây là dự án một người làm. Bạn sẽ được trả lời sớm nhất có thể, nhưng không có cam kết về số ngày.
+Please do not open a public issue. On the project's GitHub page, open **Security** and choose **Report a vulnerability** to write to the maintainer privately. Include the version, the steps to reproduce, and what an attacker could do.
 
-*English: please report vulnerabilities privately through **Security > Report a vulnerability** on GitHub, not in a public issue.*
+One person maintains this project. You will get an answer as soon as possible, but there is no promised number of days.
 
-## Bản nào được vá
+## Supported versions
 
-Chỉ bản mới nhất trên nhánh `main`. Chưa có bản phát hành ổn định.
+Only the newest version on the `main` branch. There is no stable release yet.
 
-## Những gì đã biết là còn thiếu
+## What is known to be missing
 
-Danh sách này để bạn tự quyết định có nên dùng Shifter lúc này không.
+This list is here so that you can decide whether to use Shifter now.
 
-- **SmartScreen đang tắt.** Trang lừa đảo vẫn bị chặn bằng danh sách trên máy, nhưng file tải xuống độc hại thì không được cảnh báo.
-- **Giao diện có quyền lớn.** Lab và Workflow chạy được lệnh trên máy. Các quyền này chưa được phần Rust kiểm tra riêng từng cái, và hộp xác nhận do giao diện vẽ.
-- **Lịch sử, ghi chú và trò chuyện chưa mã hoá** trên ổ đĩa. Người đọc được thư mục dữ liệu sẽ đọc được chúng. Khoá API thì có mã hoá.
-- **File exe chưa có chữ ký số của Windows**, nên Windows có thể cảnh báo khi bạn mở bộ cài lần đầu.
-- **Chưa có ai bên ngoài rà soát mã.**
+- **SmartScreen is off.** Phishing sites are still blocked with a list on your computer, but harmful downloads are not flagged.
+- **The interface has broad powers.** The Lab and workflows can run commands on your computer. The Rust side does not check each of these permissions separately yet, and the confirmation box is drawn by the interface.
+- **History, notes and chats are not encrypted** on disk. Anyone who can read the data folder can read them. API keys are encrypted.
+- **The program has no Windows code signature**, so Windows may warn you when you first open the installer.
+- **Nobody outside the project has reviewed the code.**
 
-## Những gì đã có
+## What is in place
 
-- Bản cập nhật được ký bằng khoá riêng của người giữ dự án. Shifter kiểm chữ ký và mã băm trước khi thay file, từ chối bản cũ hơn, và tự quay về bản trước nếu bản mới sập hai lần liền.
-- Giao diện chạy trong hồ sơ tách khỏi các trang web, và có chính sách nội dung (CSP) không cho chạy mã lạ.
-- Tiện ích được kiểm tra chữ ký của cửa hàng trước khi cài, và hiện quyền để bạn đồng ý.
-- AI không được điền mật khẩu, thẻ hay bấm thanh toán. Nút gửi, xoá, đăng phải hỏi từng lần. Nút Dừng hiện trên mọi trang khi AI đang điều khiển.
-- Lệnh trong workflow do AI viết ra phải được bạn cho phép trước lần chạy đầu.
+- Updates are signed with a private key held by the maintainer. Shifter checks the signature and the hash before it replaces any file, refuses older versions, and goes back to the previous version if the new one crashes twice in a row.
+- The interface runs in a profile separate from websites, with a content security policy that keeps foreign code out.
+- Extensions are checked against the store's signature before they are installed, and you see their permissions first.
+- The AI cannot fill in passwords or cards, or press payment buttons. Buttons that send, delete or post ask you every time. A Stop button stays on every page while the AI is in control.
+- Workflow commands written by AI need your permission before their first run.

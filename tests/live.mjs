@@ -4,6 +4,7 @@ import fs from 'node:fs'; import http from 'node:http'; import path from 'node:p
 const root = path.resolve(import.meta.dirname, '..'), exe = path.resolve(process.argv[2] ?? path.join(root, 'target/release/shifter.exe'));
 const name = `song-${process.pid}`, dir = path.join(root, 'target', 'live'), home = path.join(dir, name), desk = path.join(dir, 'desk.exe'), port = 9400 + process.pid % 500, rest = ms => new Promise(r => setTimeout(r, ms));
 fs.mkdirSync(home, { recursive: true });
+fs.writeFileSync(path.join(home, 'lang'), 'vi'); // the checks below read Vietnamese; tests/english.mjs looks at the other language
 const csc = 'C:/Windows/Microsoft.NET/Framework64/v4.0.30319/csc.exe', src = path.join(root, 'tests', 'desk.cs');
 if (!fs.existsSync(desk) || fs.statSync(desk).mtimeMs < fs.statSync(src).mtimeMs) execFileSync(csc, ['-nologo', `-out:${desk}`, src]);
 
@@ -136,8 +137,8 @@ try {
   await check('từng mục cài đặt', async () => { await run(`A.openPage('settings')`); await until(`return !!$('.prefs nav button')`); const n = await run(`return $$('.prefs nav button').length`); assert(n >= 10); for (let i = 0; i < n; i++) { await run(`$$('.prefs nav button')[${i}].click()`); await same(`return $('.prefs .body .in').textContent.length>20`, true); } });
   await check('tìm trong cài đặt', async () => { for (const [q, some] of [['mat khau', true], ['a', true], ['ram', true], ['zzzz', false]]) { await run(`const i=$('.prefs input');i.value='${q}';i.dispatchEvent(new Event('input'))`); await same(`return !$('.prefs .empty')`, some); } });
   await check('phần chào đi hết các bước rồi vào trang chủ', async () => {
-    await run(`A.openPage('hello')`); await until(`return document.querySelector('.hi')?.dataset.step==='Chào'`);
-    for (const s of ['Màu', 'Cách dùng', 'Chơi thử', 'Dữ liệu', 'Xong']) { await run(`$('.hi footer .go').click()`); assert.equal(await run(`return $('.hi').dataset.step`), s); }
+    await run(`A.openPage('hello')`); await until(`return document.querySelector('.hi')?.dataset.step==='hi'`);
+    for (const s of ['tint', 'uses', 'play', 'data', 'done']) { await run(`$('.hi footer .go').click()`); assert.equal(await run(`return $('.hi').dataset.step`), s); }
     const n = await run(`return A.S.ws.length`); await run(`$('.hi footer .go').click()`); await until(`return !$('.hi')&&!document.documentElement.classList.contains('intro')`); assert.equal(await run(`return A.S.ws.length`), n);
   });
   await check('AI trả lời từng mẩu, ghép đúng chữ, suy nghĩ và công cụ', async () => same(`const {stream}=await import('https://ship.local/lab.js');return stream([{role:'user',content:'chào'}],{model:{id:'m',base:'${web}/v1',srv:''}})`, { text: 'Xin chào', think: 'nghĩ', back: false, calls: [{ id: 'x', name: 'list_tabs', args: '{"a":1}' }] }));
@@ -169,6 +170,23 @@ try {
     await run(`$('#cham').remove();A.set.motion='full';A.redraw()`); assert.deepEqual([bg, w, z], ['rgba(0, 0, 0, 0)', 8, 8]);
   });
   await check('sáng, tối, OLED', async () => { for (const t of ['light', 'dark', 'oled']) { await run(`A.set.theme='${t}';A.redraw()`); await same(`const c=document.documentElement.classList;return c.contains('dark')+'|'+c.contains('oled')`, { light: 'false|false', dark: 'true|false', oled: 'true|true' }[t]); } });
+
+  await check('đổi sang tiếng Anh thì không còn chữ Việt nào, đổi về thì nguyên như cũ', async () => {
+    const speak = async (vi, word) => { await run(`(await import('https://ship.local/settings.js')).speakIn('${vi}')`); await rest(700); await until(`return document.documentElement.lang==='${vi}'&&$('#side .tab')&&A.PAGES.settings[0]==='${word}'`); };
+    await run(`A.store.notes.length=0;A.store.chats.length=0;A.save('notes');A.save('chats');for(const t of [...S.tabs])if(t!==cur())A.closeTab(t);A.set.combos={'Mở lại tab vừa đóng':'ctrl+alt+z'};A.save('settings')`); await rest(400);
+    await speak('en', 'Settings');
+    await same(`return [A.set.combos['Reopen closed tab'],S.ws[0].name]`, ['ctrl+alt+z', 'Main']);
+    const left = await run(`const M={};for(const f of ['settings','lab','flow','study','home','keys','extra','lab','chat','many'])M[f]=await import('https://ship.local/'+f+'.js');
+      const vi=/[àảãáạăằẳẵắặầẩẫấậèẻẽẹềểễếệìỉĩíịòỏõóọồổỗốộờởỡớợùủũúụừửữứựỳỷỹýỵđ]/i,out=new Set(),look=w=>{for(const e of document.querySelectorAll('body *')){for(const n of e.childNodes)if(n.nodeType===3)see(w,n.data);for(const a of ['title','aria-label','placeholder','alt'])see(w,e.getAttribute(a)??'');}},see=(w,t)=>{if(vi.test(t)&&!['Tiếng Việt','Nhạc thử','Cũ'].includes(t.trim()))out.add(w+': '+t.trim().slice(0,90));};
+      const step=async(w,f)=>{try{await f();}catch(e){out.add(w+' '+(e?.message??e));}await rest(160);look(w);A.closeLayer();};
+      for(const k of ['look','home','start','search','keys','shield','perms','ai','move','people','about'])await step('settings '+k,()=>M.settings.openSettings(k));
+      for(const k of ['home','chat','flows','models','jobs','board'])await step('lab '+k,()=>M.lab.openLab(k));
+      for(const k of ['start','history','marks','downloads','exts','dev','hello'])await step(k,()=>A.openPage(k));
+      await step('menu',()=>$('#side [aria-label="Shifter menu"]').click());await step('exam',M.study.examPanel);await step('home panel',M.home.homePanel);await step('keys',M.keys.keySheet);await step('job',()=>M.lab.editJob());await step('note',()=>M.lab.editNote());
+      await step('commands',()=>{for(const c of A.COMMANDS())see('command',c.text);});return [...out]`);
+    assert.deepEqual(left, []);
+    await speak('vi', 'Cài đặt'); await same(`return S.ws[0].name`, 'Chính'); await run(`delete A.set.combos;A.save('settings')`);
+  });
 
   await run(`A.openTab('${web}/giu');A.store.notes.unshift({id:'n1',title:'Giữ',text:'lại'});A.save('notes');A.save()`); await rest(900);
   const ram = await run(`return (await ask('stats')).ship/1048576`);

@@ -1,7 +1,8 @@
 // Dev Tools: what every open website is doing right now, read from its process and over the DevTools protocol.
+import { tr, LOCALE } from './words.js';
 import { h, empty, ask, post, S, live, cur, title, hostOf, isWeb, fav, icon, ib, size, toast, activate, act, kill, render, wipeSite, menu, spark, pressed, copied } from './app.js';
 
-const TABS = [['sum', 'Tổng quan', 'pulse'], ['net', 'Mạng', 'net'], ['log', 'Console', 'term'], ['store', 'Lưu trữ', 'db'], ['proc', 'Tiến trình', 'chip']];
+const TABS = [['sum', tr('Overview'), 'pulse'], ['net', tr('Network'), 'net'], ['log', 'Console', 'term'], ['store', tr('Storage'), 'db'], ['proc', tr('Processes'), 'chip']];
 let tab = 'sum', pick = null, root = null;
 const seen = new Map(); // pane id -> { net: Map, log: [], hist: {}, t0 }
 const data = id => seen.get(id) ?? seen.set(id, { net: new Map(), log: [], hist: { cpu: [], mem: [], heap: [], fps: [] } }).get(id);
@@ -10,7 +11,7 @@ const cdp = (m, p = {}, id = pick) => ask('cdp', { id, m, p });
 const run = async (expression, more = {}) => (await cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true, ...more })).result?.value;
 const pages = () => S.tabs.flatMap(t => t.panes.filter(p => isWeb(p.url)).map(p => [t, p]));
 const ms = v => v == null || !isFinite(v) ? '–' : v >= 1000 ? `${(v / 1000).toFixed(2)} s` : `${Math.round(v)} ms`;
-const num = v => v == null ? '–' : Math.round(v).toLocaleString('vi-VN');
+const num = v => v == null ? '–' : Math.round(v).toLocaleString(LOCALE);
 
 export function devPage(e) {
   root = e;
@@ -26,16 +27,16 @@ export function devPage(e) {
   const watch = id => { const now = live.get(id); if (watched === id && page === now) return; page = now; if (watched) post('watch', { id: watched, on: false }); watched = id; if (id && live.has(id)) post('watch', { id, on: true }); };
   const drawList = () => {
     const all = pages();
-    total.textContent = `${all.filter(([, p]) => live.has(p.id)).length} trang đang mở, ${procs.length} tiến trình, ${size(procs.reduce((a, p) => a + p.mem, 0))}`;
+    total.textContent = tr('{0} {0|page|pages} open, {1} {1|process|processes}, {2}', all.filter(([, p]) => live.has(p.id)).length, procs.length, size(procs.reduce((a, p) => a + p.mem, 0)));
     list.replaceChildren(...all.map(([t, p]) => {
       const mine = ofPane(p.id), on = live.has(p.id) && !live.get(p.id).asleep;
-      return h('button', { class: 'site', 'aria-pressed': p.id === pick, title: p.url, onclick: () => choose(p.id), ondblclick: () => activate(t) }, fav(p.url), h('span', { class: 'm' }, h('b', {}, title(p)), h('small', { class: 'num' }, mine.length ? `${mine.reduce((a, x) => a + x.cpu, 0).toFixed(1)}% CPU, ${size(mine.reduce((a, x) => a + x.mem, 0))}` : on ? 'Đang nối' : 'Đang ngủ')), h('span', { class: `dot${on ? ' run' : ''}` }));
+      return h('button', { class: 'site', 'aria-pressed': p.id === pick, title: p.url, onclick: () => choose(p.id), ondblclick: () => activate(t) }, fav(p.url), h('span', { class: 'm' }, h('b', {}, title(p)), h('small', { class: 'num' }, mine.length ? `${mine.reduce((a, x) => a + x.cpu, 0).toFixed(1)}% CPU, ${size(mine.reduce((a, x) => a + x.mem, 0))}` : on ? tr('Connecting') : tr('Asleep'))), h('span', { class: `dot${on ? ' run' : ''}` }));
     }), );
   };
   const drawHead = () => {
     const p = pages().find(([, p]) => p.id === pick)?.[1];
-    head.replaceChildren(h('div', { class: 'row who' }, p ? fav(p.url) : icon('globe'), h('div', { class: 'grow cutoff' }, h('b', {}, p ? title(p) : 'Chưa chọn trang'), p ? h('small', {}, p.url) : null),
-      p ? [ib('reload', 'Tải lại, bỏ qua bộ nhớ đệm', () => act('hard', p)), ib('moon', 'Cho ngủ để trả RAM', () => { if (cur().panes.includes(p)) return toast('Trang này đang hiện trên màn hình'); kill(p); render(); drawAll(); }), ib('code', 'Mở DevTools gốc của Chromium', () => act('dev', p))] : null),
+    head.replaceChildren(h('div', { class: 'row who' }, p ? fav(p.url) : icon('globe'), h('div', { class: 'grow cutoff' }, h('b', {}, p ? title(p) : tr('No page selected')), p ? h('small', {}, p.url) : null),
+      p ? [ib('reload', tr('Reload, ignoring the cache'), () => act('hard', p)), ib('moon', tr('Put to sleep to free RAM'), () => { if (cur().panes.includes(p)) return toast(tr('This page is on screen')); kill(p); render(); drawAll(); }), ib('code', tr("Open Chromium's own DevTools"), () => act('dev', p))] : null),
       h('div', { class: 'seg', role: 'tablist' }, TABS.map(([k, n, i]) => h('button', { role: 'tab', 'aria-pressed': k === tab, title: n, onclick: () => { tab = k; drawAll(); } }, icon(i), h('span', {}, n)))));
   };
   const drawAll = () => {
@@ -43,8 +44,8 @@ export function devPage(e) {
     drawList(); drawHead();
     body.className = `v-${tab}`;
     if (tab === 'proc') { stop = VIEW.proc(body, () => procs); return; }
-    if (!pick) return body.replaceChildren(empty('pulse', 'Chưa chọn trang nào', 'Mở một trang web, rồi chọn nó ở danh sách bên trái để xem mạng, console và bộ nhớ của riêng nó.'));
-    if (!live.has(pick)) return body.replaceChildren(empty('moon', 'Trang này đang ngủ', 'Tab ngủ không có tiến trình nào để xem.', h('button', { class: 'btn', onclick: () => activate(pages().find(([, p]) => p.id === pick)[0]) }, 'Mở trang')));
+    if (!pick) return body.replaceChildren(empty('pulse', tr('No page selected#yet'), tr('Open a web page, then pick it from the list on the left to see its own network, console and memory.')));
+    if (!live.has(pick)) return body.replaceChildren(empty('moon', tr('This page is asleep'), tr('A sleeping tab has no process to look at.'), h('button', { class: 'btn', onclick: () => activate(pages().find(([, p]) => p.id === pick)[0]) }, tr('Open page'))));
     watch(pick);
     stop = VIEW[tab](body, () => ofPane(pick));
   };
@@ -69,7 +70,7 @@ const push = (l, v) => { l.push(v); if (l.length > 60) l.shift(); };
 
 const VIEW = {
   sum(s, mine) {
-    const names = { cpu: 'CPU của trang', mem: 'RAM của trang', heap: 'Bộ nhớ JavaScript', fps: 'Khung hình mỗi giây' }, box = Object.fromEntries(Object.keys(names).map(k => [k, h('div', { class: 'meter' })]));
+    const names = { cpu: tr('Page CPU'), mem: tr('Page RAM'), heap: tr('JavaScript memory'), fps: tr('Frames per second') }, box = Object.fromEntries(Object.keys(names).map(k => [k, h('div', { class: 'meter' })]));
     const load = h('div', { class: 'card' }), run_ = h('div', { class: 'card' }), about = h('div', { class: 'card w12' }), frames = h('div', { class: 'card w12' }), d = data(pick), id = pick;
     s.replaceChildren(h('div', { class: 'bento' }, h('div', { class: 'card meters w12' }, Object.values(box)), load, run_, about, frames));
     const rows = l => h('dl', {}, l.filter(Boolean).map(([k, v]) => [h('dt', {}, k), h('dd', { class: 'num', title: String(v) }, v)]));
@@ -82,11 +83,11 @@ const VIEW = {
         let reg=0;try{reg=(await navigator.serviceWorker.getRegistrations()).length}catch{}
         return {dns:n.domainLookupEnd-n.domainLookupStart,tcp:n.connectEnd-n.connectStart,wait:n.responseStart-n.requestStart,get:n.responseEnd-n.responseStart,dom:n.domContentLoadedEventEnd,all:n.loadEventEnd,fcp:f&&f.startTime,lcp,cls,proto:n.nextHopProtocol,bytes:r.reduce((a,x)=>a+(x.transferSize||0),n.transferSize||0),count:r.length+1,has,reg,view:innerWidth+' × '+innerHeight,dpr:devicePixelRatio,lang:document.documentElement.lang,set:document.characterSet,up:performance.now(),scripts:document.scripts.length,css:document.styleSheets.length,imgs:document.images.length}})()`).catch(() => null);
       if (dead || !v) return;
-      const parts = [['DNS', v.dns, 'a'], ['Kết nối', v.tcp, 'b'], ['Chờ máy chủ', v.wait, 'c'], ['Nhận dữ liệu', v.get, 'd']], sum = parts.reduce((a, x) => a + Math.max(0, x[1] || 0), 0) || 1;
-      load.replaceChildren(h('h3', {}, 'Tải trang'), h('div', { class: 'parts' }, parts.map(([n, x, c]) => h('i', { class: c, title: `${n}: ${ms(x)}`, style: `flex:${Math.max(.01, x / sum)}` }))),
-        rows([...parts.map(([n, x]) => [n, ms(x)]), ['Hiện nội dung đầu tiên', ms(v.fcp)], ['Hiện phần lớn nhất', ms(v.lcp)], ['DOM sẵn sàng', ms(v.dom)], ['Tải xong', v.all ? ms(v.all) : 'Chưa xong'], ['Độ xô lệch bố cục', v.cls == null ? '–' : v.cls.toFixed(3)]]));
+      const parts = [['DNS', v.dns, 'a'], [tr('Connect'), v.tcp, 'b'], [tr('Wait for server'), v.wait, 'c'], [tr('Receive data'), v.get, 'd']], sum = parts.reduce((a, x) => a + Math.max(0, x[1] || 0), 0) || 1;
+      load.replaceChildren(h('h3', {}, tr('Page load')), h('div', { class: 'parts' }, parts.map(([n, x, c]) => h('i', { class: c, title: `${n}: ${ms(x)}`, style: `flex:${Math.max(.01, x / sum)}` }))),
+        rows([...parts.map(([n, x]) => [n, ms(x)]), [tr('First contentful paint'), ms(v.fcp)], [tr('Largest contentful paint'), ms(v.lcp)], [tr('DOM ready'), ms(v.dom)], [tr('Fully loaded'), v.all ? ms(v.all) : tr('Not finished')], [tr('Layout shift'), v.cls == null ? '–' : v.cls.toFixed(3)]]));
       const p = pages().find(([, p]) => p.id === id)?.[1];
-      about.replaceChildren(h('h3', {}, 'Thông tin trang'), rows([['Máy chủ', hostOf(p?.url ?? '')], ['Giao thức', { h2: 'HTTP/2', h3: 'HTTP/3', 'http/1.1': 'HTTP/1.1' }[v.proto] ?? (v.proto || '–')], ['Công nghệ nhận ra', v.has.join(', ') || 'Không rõ'], ['Đã tải', `${size(v.bytes)} qua ${num(v.count)} yêu cầu`], ['Script, stylesheet, ảnh', `${v.scripts}, ${v.css}, ${v.imgs}`], ['Khung nhìn', `${v.view} ở ${v.dpr}x`], ['Ngôn ngữ, bảng mã', `${v.lang || 'không khai báo'}, ${v.set}`], ['Service worker', v.reg ? `${v.reg} đang đăng ký` : 'Không có'], ['Mở được', ms(v.up)]]));
+      about.replaceChildren(h('h3', {}, tr('Page details')), rows([[tr('Server'), hostOf(p?.url ?? '')], [tr('Protocol'), { h2: 'HTTP/2', h3: 'HTTP/3', 'http/1.1': 'HTTP/1.1' }[v.proto] ?? (v.proto || '–')], [tr('Technology found'), v.has.join(', ') || tr('Unknown')], [tr('Downloaded'), tr('{0} in {1} requests', size(v.bytes), num(v.count))], [tr('Scripts, stylesheets, images'), `${v.scripts}, ${v.css}, ${v.imgs}`], [tr('Viewport'), tr('{0} at {1}x', v.view, v.dpr)], [tr('Language, encoding'), `${v.lang || tr('not declared')}, ${v.set}`], ['Service worker', v.reg ? tr('{0} registered', v.reg) : tr('None')], [tr('Opens'), ms(v.up)]]));
     };
     const quick = async () => {
       if (document.hidden) return;
@@ -94,12 +95,12 @@ const VIEW = {
       if (dead || !m) return;
       const v = Object.fromEntries(m.metrics.map(x => [x.name, x.value])), was = last; last = v;
       push(d.hist.heap, v.JSHeapUsedSize); if (fps != null) push(d.hist.fps, fps);
-      const now = { cpu: [`${(d.hist.cpu.at(-1) ?? 0).toFixed(1)}%`, 'trên toàn bộ CPU'], mem: [size(d.hist.mem.at(-1) ?? 0), `${mine().length} tiến trình`], heap: [size(v.JSHeapUsedSize), `trên ${size(v.JSHeapTotalSize)}`], fps: [fps ?? '–', fps == null ? 'trang đang ẩn' : 'đo trong nửa giây'] };
+      const now = { cpu: [`${(d.hist.cpu.at(-1) ?? 0).toFixed(1)}%`, tr('of the whole CPU')], mem: [size(d.hist.mem.at(-1) ?? 0), tr('{0} {0|process|processes}', mine().length)], heap: [size(v.JSHeapUsedSize), tr('of {0}', size(v.JSHeapTotalSize))], fps: [fps ?? '–', fps == null ? tr('the page is hidden') : tr('measured over half a second')] };
       for (const k in now) box[k].replaceChildren(h('small', {}, names[k]), h('div', { class: 'v num' }, String(now[k][0])), h('small', { class: 'num' }, now[k][1]), spark(d.hist[k]));
       const span = was ? v.Timestamp - was.Timestamp : 0, part = k => span ? `${Math.max(0, 100 * (v[k] - was[k]) / span).toFixed(1)}%` : '–';
-      run_.replaceChildren(h('h3', {}, 'Runtime'), rows([['Luồng chính bận', part('TaskDuration')], ['Chạy JavaScript', part('ScriptDuration')], ['Tính bố cục', part('LayoutDuration')], ['Tính style', part('RecalcStyleDuration')], ['Phần tử DOM', num(v.Nodes)], ['Bộ lắng nghe sự kiện', num(v.JSEventListeners)], ['Tài liệu và khung', `${num(v.Documents)}, ${num(v.Frames)}`], ['Lần tính bố cục', num(v.LayoutCount)], ['Lần tính style', num(v.RecalcStyleCount)]]));
+      run_.replaceChildren(h('h3', {}, 'Runtime'), rows([[tr('Main thread busy'), part('TaskDuration')], [tr('Running JavaScript'), part('ScriptDuration')], [tr('Layout'), part('LayoutDuration')], [tr('Style'), part('RecalcStyleDuration')], [tr('DOM elements'), num(v.Nodes)], [tr('Event listeners'), num(v.JSEventListeners)], [tr('Documents and frames'), `${num(v.Documents)}, ${num(v.Frames)}`], [tr('Layout passes'), num(v.LayoutCount)], [tr('Style passes'), num(v.RecalcStyleCount)]]));
     };
-    const drawFrames = () => frames.replaceChildren(h('h3', {}, 'Tiến trình đang chạy trang này'), ...(mine().length ? mine().map(p => procRow(p, id)) : [h('p', { class: 'soft' }, 'Đang đọc')]));
+    const drawFrames = () => frames.replaceChildren(h('h3', {}, tr('Processes running this page')), ...(mine().length ? mine().map(p => procRow(p, id)) : [h('p', { class: 'soft' }, tr('Reading'))]));
     quick(); slow(); drawFrames();
     const a = setInterval(quick, 1500), b = setInterval(slow, 6000);
     root.addEventListener('procs', drawFrames);
@@ -108,28 +109,28 @@ const VIEW = {
   },
 
   net(s) {
-    const d = data(pick), q = h('input', { class: 'field', placeholder: 'Lọc theo địa chỉ', 'aria-label': 'Lọc yêu cầu' }), rows = h('div', { class: 'rows' }), sum = h('span', { class: 'soft num' }), more = h('div', { class: 'detail' });
+    const d = data(pick), q = h('input', { class: 'field', placeholder: tr('Filter by address'), 'aria-label': tr('Filter requests') }), rows = h('div', { class: 'rows' }), sum = h('span', { class: 'soft num' }), more = h('div', { class: 'detail' });
     let kind = '', open = null, raf = 0;
-    const KIND = [['', 'Tất cả'], ['Document', 'Trang'], ['Script', 'JS'], ['Stylesheet', 'CSS'], ['XHR Fetch', 'API'], ['Image Media', 'Ảnh'], ['bad', 'Lỗi']];
+    const KIND = [['', tr('All')], ['Document', tr('Page')], ['Script', 'JS'], ['Stylesheet', 'CSS'], ['XHR Fetch', 'API'], ['Image Media', tr('Images')], ['bad', tr('Errors')]];
     const bad = r => r.fail && !r.cut || r.status >= 400 && !r.cut;
     const draw = () => {
       raf = 0;
       const all = [...d.net.values()], list = all.filter(r => (!q.value || r.url.toLowerCase().includes(q.value.toLowerCase())) && (!kind || (kind === 'bad' ? bad(r) : kind.split(' ').includes(r.type)))), t0 = all[0]?.at ?? 0, t1 = Math.max(t0 + .5, ...all.map(r => r.end ?? r.at));
-      sum.textContent = `${list.length} yêu cầu, ${size(list.reduce((a, r) => a + (r.size ?? 0), 0))}, ${all.filter(r => r.cut).length} bị Shifter chặn`;
+      sum.textContent = tr('{0} {0|request|requests}, {1}, {2} blocked by Shifter', list.length, size(list.reduce((a, r) => a + (r.size ?? 0), 0)), all.filter(r => r.cut).length);
       const end = rows.scrollHeight - rows.scrollTop - rows.clientHeight < 40;
       rows.replaceChildren(...(list.length ? list.slice(-600).map(r => { let name = r.url; try { const u = new URL(r.url); name = u.pathname.split('/').filter(Boolean).pop() || u.host; } catch {} return h('button', { class: `req${bad(r) ? ' bad' : r.cut ? ' cut' : ''}`, 'aria-pressed': r === open, title: r.url, onclick: () => { open = r; draw(); detail(r); } },
-        h('span', { class: 'st num' }, r.cut ? 'chặn' : r.fail ? 'lỗi' : r.status ?? '…'), h('span', { class: 'm' }, name, h('small', {}, hostOf(r.url))), h('span', { class: 'ty' }, r.type), h('span', { class: 'sz num' }, r.cache ? 'đệm' : r.size ? size(r.size) : ''), h('span', { class: 'du num' }, r.end ? ms((r.end - r.at) * 1000) : ''),
-        h('span', { class: 'wf' }, h('i', { style: `left:${100 * (r.at - t0) / (t1 - t0)}%;width:${Math.max(.6, 100 * ((r.end ?? t1) - r.at) / (t1 - t0))}%` }))); }) : [h('div', { class: 'empty' }, d.net.size ? 'Không có yêu cầu nào khớp' : 'Shifter ghi lại từ lúc mở mục này.', h('button', { class: 'btn', onclick: () => { d.net.clear(); act('hard', pages().find(([, p]) => p.id === pick)[1]); } }, 'Tải lại trang để ghi từ đầu'))]));
+        h('span', { class: 'st num' }, r.cut ? tr('blocked') : r.fail ? tr('error') : r.status ?? '…'), h('span', { class: 'm' }, name, h('small', {}, hostOf(r.url))), h('span', { class: 'ty' }, r.type), h('span', { class: 'sz num' }, r.cache ? tr('cache') : r.size ? size(r.size) : ''), h('span', { class: 'du num' }, r.end ? ms((r.end - r.at) * 1000) : ''),
+        h('span', { class: 'wf' }, h('i', { style: `left:${100 * (r.at - t0) / (t1 - t0)}%;width:${Math.max(.6, 100 * ((r.end ?? t1) - r.at) / (t1 - t0))}%` }))); }) : [h('div', { class: 'empty' }, d.net.size ? tr('No requests match') : tr('Shifter records from the moment you open this section.'), h('button', { class: 'btn', onclick: () => { d.net.clear(); act('hard', pages().find(([, p]) => p.id === pick)[1]); } }, tr('Reload the page to record from the start')))]));
       if (end) rows.scrollTop = rows.scrollHeight;
     };
     const detail = async r => {
-      const heads = (t, o) => o && Object.keys(o).length ? h('details', { class: 'fold', open: t === 'Phản hồi' }, h('summary', {}, icon('chev'), t), h('dl', {}, Object.entries(o).map(([k, v]) => [h('dt', {}, k), h('dd', { title: v }, v)]))) : null, body = h('div', { class: 'log' }, 'Đang đọc');
-      more.replaceChildren(h('div', { class: 'row' }, h('b', { class: 'grow cutoff' }, `${r.method} ${r.status ?? ''}`), ib('copy', 'Sao chép dạng cURL', () => { copied(`curl '${r.url.replace(/'/g, '%27')}'${r.method !== 'GET' ? ` -X ${r.method}` : ''}${Object.entries(r.req ?? {}).map(([k, v]) => ` \\\n  -H '${`${k}: ${v}`.replace(/'/g, `'\\''`)}'`).join('')}`, 'Đã sao chép lệnh cURL'); }), ib('x', 'Đóng', () => { open = null; more.replaceChildren(); draw(); })),
-        h('p', { class: 'url' }, r.url), r.fail ? h('p', { style: 'color:var(--red)' }, r.cut ? 'Bộ lọc quảng cáo của Shifter đã chặn.' : r.fail) : null, heads('Phản hồi', r.res), heads('Yêu cầu', r.req), h('h3', {}, 'Nội dung'), body);
+      const heads = (t, o) => o && Object.keys(o).length ? h('details', { class: 'fold', open: t === tr('Response') }, h('summary', {}, icon('chev'), t), h('dl', {}, Object.entries(o).map(([k, v]) => [h('dt', {}, k), h('dd', { title: v }, v)]))) : null, body = h('div', { class: 'log' }, tr('Reading'));
+      more.replaceChildren(h('div', { class: 'row' }, h('b', { class: 'grow cutoff' }, `${r.method} ${r.status ?? ''}`), ib('copy', tr('Copy as cURL'), () => { copied(`curl '${r.url.replace(/'/g, '%27')}'${r.method !== 'GET' ? ` -X ${r.method}` : ''}${Object.entries(r.req ?? {}).map(([k, v]) => ` \\\n  -H '${`${k}: ${v}`.replace(/'/g, `'\\''`)}'`).join('')}`, tr('cURL command copied')); }), ib('x', tr('Close'), () => { open = null; more.replaceChildren(); draw(); })),
+        h('p', { class: 'url' }, r.url), r.fail ? h('p', { style: 'color:var(--red)' }, r.cut ? tr("Blocked by Shifter's ad filter.") : r.fail) : null, heads(tr('Response'), r.res), heads(tr('Request'), r.req), h('h3', {}, tr('Content')), body);
       const b = r.cut ? null : await cdp('Network.getResponseBody', { requestId: r.id }).catch(() => null);
-      body.textContent = !b ? 'Không có nội dung' : b.base64Encoded ? `Dữ liệu nhị phân, ${size(b.body.length * .75)}` : pretty(b.body).slice(0, 60000) || 'Trống';
+      body.textContent = !b ? tr('No content') : b.base64Encoded ? tr('Binary data, {0}', size(b.body.length * .75)) : pretty(b.body).slice(0, 60000) || tr('Empty');
     };
-    s.replaceChildren(h('div', { class: 'row wrap tools' }, h('div', { style: 'flex:1 1 180px' }, q), h('div', { class: 'seg' }, KIND.map(([k, n]) => h('button', { 'aria-pressed': k === kind, onclick: b => { kind = k; pressed(b); draw(); } }, n))), sum, ib('x', 'Xoá danh sách', () => { d.net.clear(); draw(); })), h('div', { class: 'split2' }, rows, more));
+    s.replaceChildren(h('div', { class: 'row wrap tools' }, h('div', { style: 'flex:1 1 180px' }, q), h('div', { class: 'seg' }, KIND.map(([k, n]) => h('button', { 'aria-pressed': k === kind, onclick: b => { kind = k; pressed(b); draw(); } }, n))), sum, ib('x', tr('Clear list'), () => { d.net.clear(); draw(); })), h('div', { class: 'split2' }, rows, more));
     q.oninput = draw;
     draw();
     root.onnet = () => { raf ||= requestAnimationFrame(draw); };
@@ -138,11 +139,11 @@ const VIEW = {
   },
 
   log(s) {
-    const d = data(pick), out = h('div', { class: 'lines' }), input = h('input', { placeholder: 'Chạy JavaScript trong trang', 'aria-label': 'Lệnh JavaScript', spellcheck: false, autocomplete: 'off' });
+    const d = data(pick), out = h('div', { class: 'lines' }), input = h('input', { placeholder: tr('Run JavaScript in the page'), 'aria-label': tr('JavaScript command'), spellcheck: false, autocomplete: 'off' });
     const past = d.past ??= [];
     let at = past.length;
     const line = l => h('div', { class: `ln ${l.kind}` }, h('span', { class: 'm' }, l.text), l.from ? h('small', {}, l.from) : null);
-    const draw = () => { out.replaceChildren(...(d.log.length ? d.log.map(line) : [empty('term', 'Chưa có gì', 'Thông báo và lỗi của trang sẽ hiện ở đây.')])); out.scrollTop = out.scrollHeight; };
+    const draw = () => { out.replaceChildren(...(d.log.length ? d.log.map(line) : [empty('term', tr('Nothing yet'), tr('Messages and errors from the page will appear here.'))])); out.scrollTop = out.scrollHeight; };
     input.onkeydown = async v => {
       if (v.key === 'ArrowUp' && at > 0) { input.value = past[--at]; v.preventDefault(); } else if (v.key === 'ArrowDown') { at = Math.min(past.length, at + 1); input.value = past[at] ?? ''; }
       const x = input.value.trim();
@@ -152,7 +153,7 @@ const VIEW = {
       const r = await cdp('Runtime.evaluate', { expression: x, awaitPromise: true, replMode: true, userGesture: true, generatePreview: true }).catch(e => ({ exceptionDetails: { text: String(e) } }));
       add(d, r.exceptionDetails ? { kind: 'error', text: r.exceptionDetails.exception?.description ?? r.exceptionDetails.text } : { kind: 'out', text: show(r.result) }); draw();
     };
-    s.replaceChildren(h('div', { class: 'con' }, out, h('div', { class: 'row prompt' }, icon('chev'), input, ib('x', 'Xoá console', () => { d.log.length = 0; draw(); }))));
+    s.replaceChildren(h('div', { class: 'con' }, out, h('div', { class: 'row prompt' }, icon('chev'), input, ib('x', tr('Clear console'), () => { d.log.length = 0; draw(); }))));
     draw();
     root.onlog = draw;
     const r = root;
@@ -164,17 +165,17 @@ const VIEW = {
     const draw = async () => {
       const [c, ls, use] = await Promise.all([cdp('Network.getCookies', { urls: [p.url] }), run('(()=>{const f=s=>{try{return Object.entries(s).map(([k,v])=>[k,String(v).slice(0,400),String(v).length])}catch{return[]}};return{l:f(localStorage),s:f(sessionStorage)}})()'), cdp('Storage.getUsageAndQuota', { origin: new URL(p.url).origin }).catch(() => null)]).catch(() => [{ cookies: [] }, { l: [], s: [] }]);
       const table = (name, rows, none) => h('div', { class: 'card w12' }, h('h3', {}, name, h('span', { class: 'soft num' }, String(rows.length))), rows.length ? rows : h('p', { class: 'soft' }, none));
-      const item = (k, v, sub, del) => h('div', { class: 'li' }, h('span', { class: 'kv' }, h('b', { title: k }, k), h('span', { title: v }, v)), h('small', { class: 'soft num' }, sub), ib('x', `Xoá ${k}`, async () => { await del(); draw(); }));
-      s.replaceChildren(h('div', { class: 'bento' }, h('div', { class: 'card w12' }, h('div', { class: 'row wrap' }, h('div', { class: 'grow' }, h('h3', {}, 'Dung lượng'), h('p', { class: 'soft num' }, use ? `${use.usage ? size(use.usage) : '0 KB'}${use.usageBreakdown?.filter(x => x.usage).length ? `: ${use.usageBreakdown.filter(x => x.usage).map(x => `${x.storageType} ${size(x.usage)}`).join(', ')}` : ''}` : 'Không đọc được')), h('button', { class: 'btn warn', onclick: v => menu([{ text: `Xoá mọi dữ liệu của ${hostOf(p.url)} và đăng xuất`, icon: 'x', warn: true, run: async () => { await wipeSite(p); toast('Đã xoá dữ liệu trang'); act('reload', p); setTimeout(draw, 1200); } }], v.currentTarget) }, 'Xoá hết'))),
-        table('Cookie', (c?.cookies ?? []).map(x => item(x.name, x.httpOnly ? 'Ẩn với JavaScript' : x.value, [x.domain, x.session ? 'hết phiên' : new Date(x.expires * 1000).toLocaleDateString('vi-VN')].join(', '), () => cdp('Network.deleteCookies', { name: x.name, domain: x.domain, path: x.path }))), 'Trang này không có cookie.'),
-        table('Local storage', (ls?.l ?? []).map(([k, v, n]) => item(k, v, size(n), () => run(`localStorage.removeItem(${JSON.stringify(k)})`))), 'Trống.'), table('Session storage', (ls?.s ?? []).map(([k, v, n]) => item(k, v, size(n), () => run(`sessionStorage.removeItem(${JSON.stringify(k)})`))), 'Trống.')));
+      const item = (k, v, sub, del) => h('div', { class: 'li' }, h('span', { class: 'kv' }, h('b', { title: k }, k), h('span', { title: v }, v)), h('small', { class: 'soft num' }, sub), ib('x', tr('Delete {0}', k), async () => { await del(); draw(); }));
+      s.replaceChildren(h('div', { class: 'bento' }, h('div', { class: 'card w12' }, h('div', { class: 'row wrap' }, h('div', { class: 'grow' }, h('h3', {}, tr('Storage used')), h('p', { class: 'soft num' }, use ? `${use.usage ? size(use.usage) : '0 KB'}${use.usageBreakdown?.filter(x => x.usage).length ? `: ${use.usageBreakdown.filter(x => x.usage).map(x => `${x.storageType} ${size(x.usage)}`).join(', ')}` : ''}` : tr("Couldn't read"))), h('button', { class: 'btn warn', onclick: v => menu([{ text: tr('Delete all data for {0} and sign out', hostOf(p.url)), icon: 'x', warn: true, run: async () => { await wipeSite(p); toast(tr('Site data deleted')); act('reload', p); setTimeout(draw, 1200); } }], v.currentTarget) }, tr('Delete all')))),
+        table('Cookie', (c?.cookies ?? []).map(x => item(x.name, x.httpOnly ? tr('Hidden from JavaScript') : x.value, [x.domain, x.session ? tr('ends with session') : new Date(x.expires * 1000).toLocaleDateString(LOCALE)].join(', '), () => cdp('Network.deleteCookies', { name: x.name, domain: x.domain, path: x.path }))), tr('This site has no cookies.')),
+        table('Local storage', (ls?.l ?? []).map(([k, v, n]) => item(k, v, size(n), () => run(`localStorage.removeItem(${JSON.stringify(k)})`))), tr('Empty.')), table('Session storage', (ls?.s ?? []).map(([k, v, n]) => item(k, v, size(n), () => run(`sessionStorage.removeItem(${JSON.stringify(k)})`))), tr('Empty.'))));
     };
-    s.replaceChildren(h('div', { class: 'empty' }, 'Đang đọc'));
+    s.replaceChildren(h('div', { class: 'empty' }, tr('Reading')));
     draw();
   },
 
   proc(s, all) {
-    const draw = () => { const y = s.scrollTop; s.replaceChildren(h('div', { class: 'card' }, h('h3', {}, 'Mọi tiến trình của Shifter'), all().length ? [...all()].sort((a, b) => b.mem - a.mem).map(p => procRow(p)) : h('p', { class: 'soft' }, 'Đang đọc'))); s.scrollTop = y; };
+    const draw = () => { const y = s.scrollTop; s.replaceChildren(h('div', { class: 'card' }, h('h3', {}, tr("All of Shifter's processes")), all().length ? [...all()].sort((a, b) => b.mem - a.mem).map(p => procRow(p)) : h('p', { class: 'soft' }, tr('Reading')))); s.scrollTop = y; };
     draw();
     root.addEventListener('procs', draw);
     const r = root;
@@ -182,12 +183,12 @@ const VIEW = {
   },
 };
 
-const NAMES = { host: 'Shifter (Rust)', browser: 'Nhân Chromium', gpu: 'Đồ hoạ', utility: 'Dịch vụ mạng và âm thanh', helper: 'Hỗ trợ', page: 'Trang' };
+const NAMES = { host: 'Shifter (Rust)', browser: tr('Chromium engine'), gpu: tr('Graphics'), utility: tr('Network and audio services'), helper: tr('Helper'), page: tr('Page') };
 function procRow(p, id) {
   const hosts = [...new Set(p.frames.filter(f => !id || f.pane === id).map(f => hostOf(f.url) || f.url).filter(Boolean))], ui = p.frames.some(f => f.pane === 'ship');
-  return h('div', { class: 'proc' }, h('span', { class: 'm' }, h('b', {}, ui ? 'Giao diện Shifter' : p.kind === 'page' && hosts.length ? hosts.slice(0, 3).join(', ') + (hosts.length > 3 ? ` và ${hosts.length - 3} nữa` : '') : p.kind === 'page' ? 'Trang dự phòng' : NAMES[p.kind]), h('small', { class: 'num' }, `PID ${p.pid}${p.frames.length > 1 ? `, ${p.frames.length} khung` : ''}`)),
+  return h('div', { class: 'proc' }, h('span', { class: 'm' }, h('b', {}, ui ? tr('Shifter interface') : p.kind === 'page' && hosts.length ? hosts.slice(0, 3).join(', ') + (hosts.length > 3 ? tr(' and {0} more', hosts.length - 3) : '') : p.kind === 'page' ? tr('Spare page') : NAMES[p.kind]), h('small', { class: 'num' }, `PID ${p.pid}${p.frames.length > 1 ? `, ${p.frames.length} khung` : ''}`)),
     h('span', { class: 'num' }, `${p.cpu.toFixed(1)}%`), h('span', { class: 'num' }, size(p.mem)),
-    p.kind === 'page' && !ui ? ib('x', 'Dừng tiến trình này', async () => { if (!await ask('endproc', { pid: p.pid })) toast('Không dừng được tiến trình này'); }) : h('span', { class: 'ib' }));
+    p.kind === 'page' && !ui ? ib('x', tr('End this process'), async () => { if (!await ask('endproc', { pid: p.pid })) toast(tr("Couldn't end this process")); }) : h('span', { class: 'ib' }));
 }
 
 const show = r => r.type === 'string' ? JSON.stringify(r.value) : r.type === 'undefined' ? 'undefined' : r.preview ? `${r.preview.subtype === 'array' ? '' : `${r.description} `}${r.preview.subtype === 'array' ? '[' : '{'}${r.preview.properties.map(p => r.preview.subtype === 'array' ? p.value : `${p.name}: ${p.value}`).join(', ')}${r.preview.overflow ? ', …' : ''}${r.preview.subtype === 'array' ? ']' : '}'}` : r.description ?? String(r.value);

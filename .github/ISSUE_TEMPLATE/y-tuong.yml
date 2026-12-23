@@ -1,9 +1,9 @@
-name: Ý tưởng
-description: Điều bạn muốn Shifter làm được (Feature request)
+name: Idea
+description: Something you would like Shifter to do (Ý tưởng, viết tiếng Việt cũng được)
 labels: [enhancement]
 body:
   - type: textarea
-    attributes: { label: Bạn đang muốn làm gì, description: Kể việc bạn cần làm trước, rồi mới tới cách làm. }
+    attributes: { label: What are you trying to do, description: Start with the task, then how it could work. }
     validations: { required: true }
   - type: textarea
-    attributes: { label: Shifter nên làm thế nào }
+    attributes: { label: How should Shifter do it }

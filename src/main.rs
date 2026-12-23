@@ -1,6 +1,8 @@
 #![windows_subsystem = "windows"]
 //! Start-up and the state everything shares. Pages and the interface are separate web views composed
 //! into one window.
+#[macro_use]
+mod words;
 mod beat;
 mod block;
 mod browsers;
@@ -160,7 +162,7 @@ fn fatal(text: &str) -> ! {
 
 fn main() {
     if let Err(e) = run() {
-        fatal(&format!("Shifter không khởi động được.\n{e}"));
+        fatal(&say!("Shifter couldn't start.\n{e}", "Shifter không khởi động được.\n{e}"));
     }
 }
 
@@ -222,6 +224,7 @@ fn run() -> Result<()> {
     let class = HSTRING::from(many::class(&root, &who));
     let base = custom.unwrap_or_else(|| home_for(std::env::current_exe().ok().as_deref().and_then(Path::parent).unwrap_or(Path::new("")), std::env::var_os("LOCALAPPDATA").map(PathBuf::from)));
     let home = who.home(&base);
+    words::load(&base);
     many::stand_apart(&who);
     let restarted = args.first().is_some_and(|a| a == "--restarted");
     let quiet = args.iter().any(|a| a == "--hidden");
@@ -240,14 +243,14 @@ fn run() -> Result<()> {
         }
         std::fs::create_dir_all(&home).map_err(|_| Error::from_hresult(E_ACCESSDENIED))?;
         let crash = home.join("crash.txt");
-        std::panic::set_hook(Box::new(move |e| _ = std::fs::write(&crash, format!("Shifter {}, lúc {}\n{e}\n{}", env!("CARGO_PKG_VERSION"), db::now(), std::backtrace::Backtrace::force_capture()))));
+        std::panic::set_hook(Box::new(move |e| _ = std::fs::write(&crash, format!("Shifter {}, at {}\n{e}\n{}", env!("CARGO_PKG_VERSION"), db::now(), std::backtrace::Backtrace::force_capture()))));
         // Gone after a proper close. Still here means the last run ended suddenly; it holds how many in a row did.
         let mark = home.join("dang-chay");
         let left = std::fs::read_to_string(&mark).ok().filter(|_| who.win == 0);
         let signed_out = left.as_deref() == Some(SIGNED_OUT);
         let died = left.filter(|_| !signed_out).map_or(0, |s| s.trim().parse::<u32>().unwrap_or(0) + 1);
         if died >= 2 && renew::back(&home) { many::again(true); return Ok(()); }
-        let (db, told) = db::Db::open_home(&home, died > 0).unwrap_or_else(|e| fatal(&format!("Không mở được dữ liệu ở {}\n{e}", home.display())));
+        let (db, told) = db::Db::open_home(&home, died > 0).unwrap_or_else(|e| fatal(&say!("Couldn't open the data at {}\n{e}", "Không mở được dữ liệu ở {}\n{e}", home.display())));
         let copy = home.clone();
         if who.win == 0 {
             let _ = std::fs::write(&mark, died.to_string());

@@ -768,7 +768,7 @@ dependencies = [
 
 [[package]]
 name = "shifter"
-version = "0.4.2"
+version = "0.5.0"
 dependencies = [
  "adblock",
  "regex",

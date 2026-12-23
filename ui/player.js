@@ -1,4 +1,5 @@
 // What is playing in a tab that is not on screen: a small block in the sidebar, and a card beside it to steer the music.
+import { tr } from './words.js';
 import { $, h, ask, S, live, cur, title, hostOf, fav, icon, ib, over, activate, set, mute, secret, uid, clamp } from './app.js';
 import { PRIV } from './extra.js';
 
@@ -38,12 +39,12 @@ export function nowPlaying() {
   const loud = live.get(p.id).audio, yt = /[?&]v=([\w-]{11})/.exec(p.url)?.[1], sig = [p.id, p.title, loud, yt].join('|');
   if (e?.dataset.sig === sig) return;
   const n = h('div', { id: 'playing', class: loud ? 'loud' : '' },
-    h('button', { class: 'go', 'aria-label': `Mở ${title(p)}`, onclick: () => { shut(); t.focus = t.panes.indexOf(p); activate(t); } },
+    h('button', { class: 'go', 'aria-label': tr('Open {0}', title(p)), onclick: () => { shut(); t.focus = t.panes.indexOf(p); activate(t); } },
       h('span', { class: 'art' }, yt && t.ws !== PRIV ? h('img', { src: `https://i.ytimg.com/vi/${yt}/mqdefault.jpg`, alt: '', draggable: false }) : fav(p.url), h('span', { class: 'eq' }, h('i'), h('i'), h('i'))),
-      h('span', { class: 'm' }, h('b', { class: 'cutoff' }, title(p)), h('small', { class: 'cutoff' }, loud ? hostOf(p.url) : 'Đang tạm dừng'))),
-    bare(loud ? 'pause' : 'play', loud ? 'Tạm dừng' : 'Phát tiếp', () => flip(p)),
-    yt ? bare('next', 'Bài kế tiếp', () => skip(p)) : null,
-    bare('x', 'Dừng và ẩn', async () => { shut(); await run(p, `${MEDIA}?.pause()`); play = { off: p.id }; setTimeout(() => { if (play?.off) play = null; }, 4000); $('#playing')?.remove(); }));
+      h('span', { class: 'm' }, h('b', { class: 'cutoff' }, title(p)), h('small', { class: 'cutoff' }, loud ? hostOf(p.url) : tr('Paused')))),
+    bare(loud ? 'pause' : 'play', loud ? tr('Pause') : tr('Play'), () => flip(p)),
+    yt ? bare('next', tr('Next song'), () => skip(p)) : null,
+    bare('x', tr('Stop and hide'), async () => { shut(); await run(p, `${MEDIA}?.pause()`); play = { off: p.id }; setTimeout(() => { if (play?.off) play = null; }, 4000); $('#playing')?.remove(); }));
   n.dataset.sig = sig;
   if (e) { n.style.animation = 'none'; e.replaceWith(n); } else $('#side .dock').before(n);
 }
@@ -74,15 +75,15 @@ const soon = () => { for (const t of [250, 900, 2200]) setTimeout(look, t); };
 function open() {
   const [t, p] = spot(), at = $('#playing');
   if (card || !p || !at || $('#layer').firstChild || $('.ghost')) return;
-  const e = h('div', { class: 'glass nowcard', role: 'dialog', 'aria-label': 'Đang phát' });
-  const art = h('button', { class: 'cover', 'aria-label': 'Mở tab đang phát', onclick: () => { shut(); t.focus = t.panes.indexOf(p); activate(t); } });
+  const e = h('div', { class: 'glass nowcard', role: 'dialog', 'aria-label': tr('Playing') });
+  const art = h('button', { class: 'cover', 'aria-label': tr('Open the playing tab'), onclick: () => { shut(); t.focus = t.panes.indexOf(p); activate(t); } });
   const name = h('b'), by = h('small', { class: 'cutoff' }), now = h('span', { class: 'num' }), end = h('span', { class: 'num' });
-  const seek = line('Vị trí trong bài', 'seekline', 1, .1, v => { now.textContent = time(v); }, v => run(p, `(()=>{const m=${MEDIA};if(m)m.currentTime=${v}})()`).then(soon));
-  const vol = line('Âm lượng', 'vol', 1, .01, v => run(p, `(()=>{const m=${MEDIA},y=document.getElementById('movie_player');if(y?.setVolume)y.setVolume(${v * 100});else if(m)m.volume=${v}})()`));
-  const main = h('button', { class: 'ib big', onclick: () => flip(p) }), hush = h('button', { class: 'ib', onclick: () => { mute(p); look(); } }), nx = ib('next', 'Bài kế tiếp', () => skip(p));
+  const seek = line(tr('Position in the song'), 'seekline', 1, .1, v => { now.textContent = time(v); }, v => run(p, `(()=>{const m=${MEDIA};if(m)m.currentTime=${v}})()`).then(soon));
+  const vol = line(tr('Volume'), 'vol', 1, .01, v => run(p, `(()=>{const m=${MEDIA},y=document.getElementById('movie_player');if(y?.setVolume)y.setVolume(${v * 100});else if(m)m.volume=${v}})()`));
+  const main = h('button', { class: 'ib big', onclick: () => flip(p) }), hush = h('button', { class: 'ib', onclick: () => { mute(p); look(); } }), nx = ib('next', tr('Next song'), () => skip(p));
   const list = h('div', { class: 'upnext' });
   e.append(art, h('div', { class: 'who' }, name, by), h('div', { class: 'span' }, now, seek, end),
-    h('div', { class: 'keys' }, h('span', { class: 'hush' }, hush, vol), ib('prev', 'Phát lại từ đầu, hoặc bài trước', () => prior(p)), main, nx), list);
+    h('div', { class: 'keys' }, h('span', { class: 'hush' }, hush, vol), ib('prev', tr('Play from the start, or the previous song'), () => prior(p)), main, nx), list);
   card = { p, priv: t.ws === PRIV, e, parts: { art, name, by, now, end, seek, vol, main, hush, nx, list } };
   e.style.visibility = 'hidden';
   document.body.append(e);
@@ -112,8 +113,8 @@ async function look() {
   if (!l) return shut();
   const d = s ?? { on: l.audio, at: 0, len: 0, vol: 1, name: '', by: '', art: '', list: [] };
   const swap = (b, i, name) => { if (b.dataset.i !== i) { b.dataset.i = i; b.replaceChildren(icon(i)); b.setAttribute('aria-label', name); } };
-  swap(x.main, d.on ? 'pause' : 'play', d.on ? 'Tạm dừng' : 'Phát tiếp');
-  swap(x.hush, l.muted ? 'mute' : 'sound', l.muted ? 'Bật tiếng' : 'Tắt tiếng');
+  swap(x.main, d.on ? 'pause' : 'play', d.on ? tr('Pause') : tr('Play'));
+  swap(x.hush, l.muted ? 'mute' : 'sound', l.muted ? tr('Unmute') : tr('Mute'));
   x.nx.hidden = !d.next;
   x.vol.hidden = !s; x.seek.parentNode.hidden = !d.len;
   if (!x.vol.held) x.vol.put(d.vol);

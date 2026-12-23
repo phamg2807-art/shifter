@@ -1,4 +1,5 @@
 //! What Shifter asks of Windows itself: the registry, the tray, dialogs and the list of processes.
+use crate::words::tr;
 use crate::{emit, many, App, WM_TRAY};
 use serde_json::json;
 use std::path::Path;
@@ -45,14 +46,14 @@ pub fn register_browser() -> bool {
     let (exe, app) = (exe.display().to_string(), "Software\\Clients\\StartMenuInternet\\Shifter");
     let mut ok = true;
     let mut put = |k: String, n: &str, v: &str| ok &= reg_set(&k, n, v);
-    put("Software\\Classes\\ShifterHTML".into(), "", "Trang web");
+    put("Software\\Classes\\ShifterHTML".into(), "", tr("Web page", "Trang web"));
     put("Software\\Classes\\ShifterHTML\\DefaultIcon".into(), "", &format!("{exe},0"));
     put("Software\\Classes\\ShifterHTML\\shell\\open\\command".into(), "", &format!("\"{exe}\" \"%1\""));
     put(app.into(), "", "Shifter");
     put(format!("{app}\\DefaultIcon"), "", &format!("{exe},0"));
     put(format!("{app}\\shell\\open\\command"), "", &format!("\"{exe}\""));
     put(format!("{app}\\Capabilities"), "ApplicationName", "Shifter");
-    put(format!("{app}\\Capabilities"), "ApplicationDescription", "Trình duyệt cá nhân");
+    put(format!("{app}\\Capabilities"), "ApplicationDescription", tr("Personal browser", "Trình duyệt cá nhân"));
     for s in ["http", "https"] { put(format!("{app}\\Capabilities\\URLAssociations"), s, "ShifterHTML"); }
     for s in [".htm", ".html", ".pdf", ".svg"] { put(format!("{app}\\Capabilities\\FileAssociations"), s, "ShifterHTML"); }
     put("Software\\RegisteredApplications".into(), "Shifter", &format!("{app}\\Capabilities"));
@@ -100,8 +101,8 @@ pub fn wake(a: &App) {
 pub fn tray_menu(a: &App) {
     unsafe {
         let Ok(m) = CreatePopupMenu() else { return };
-        let _ = AppendMenuW(m, MF_STRING, 1, w!("Mở Shifter"));
-        let _ = AppendMenuW(m, MF_STRING, 2, w!("Thoát hẳn"));
+        let _ = AppendMenuW(m, MF_STRING, 1, &HSTRING::from(tr("Open Shifter", "Mở Shifter")));
+        let _ = AppendMenuW(m, MF_STRING, 2, &HSTRING::from(tr("Quit", "Thoát hẳn")));
         let mut p = POINT::default();
         let _ = GetCursorPos(&mut p);
         // Without this the menu would stay open when the user clicks elsewhere.

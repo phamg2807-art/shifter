@@ -1,11 +1,13 @@
 // First run: a small Shifter hangs in the sky as a window frame. Every choice shapes it, and at the end it grows into the real one.
+import { tr, LOCALE } from './words.js';
 import { h, set, save, info, S, cur, icon, mark, wear, render, post, TINTS, MODES, go, closeTab, uid, accent, dark, size, lite, shape, pressed } from './app.js';
+import { langs } from './settings.js';
 import { sky } from './sky.js';
 import { moveView, restart } from './move.js';
 
-const LOOKS = [['light', 'Sáng', .12], ['dark', 'Tối', .5], ['oled', 'OLED', .88]];
-const SPACES = { web: ['Chính', 'home', 'sea'], lab: ['Lab AI', 'lab', 'iris'], study: ['Học', 'cap', 'leaf'], cinema: ['Rạp', 'play', 'coral'] };
-const TABS = [['home', 'Trang mới', 'home'], ['music', 'Nhạc', 'play'], ['map', 'Bản đồ', 'globe'], ['note', 'Ghi chú', 'edit']];
+const LOOKS = [['light', tr('Light'), .12], ['dark', tr('Dark'), .5], ['oled', 'OLED', .88]];
+const SPACES = { web: [tr('Main'), 'home', 'sea'], lab: [tr('AI Lab'), 'lab', 'iris'], study: [tr('Study'), 'cap', 'leaf'], cinema: [tr('Cinema'), 'play', 'coral'] };
+const TABS = [['home', tr('Home#tab'), 'home'], ['music', tr('Music'), 'play'], ['map', tr('Maps'), 'globe'], ['note', tr('Notes'), 'edit']];
 let step = 0;
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const later = {}; // what has to be brought over with a restart, once the user is done here
@@ -15,7 +17,7 @@ function model(root, picks, tick) {
   let open = ['home'], found = '', view = picks.has('web') ? 'web' : [...picks][0], thin = false, moved = false;
   const TOP = 42, ROW = 38, FIRST = 64;
   const frame = h('div', { class: 'mframe' }), fill = h('div', { class: 'mfill' }), name = h('b'), tabs = h('div', { class: 'mtabs' }), spaces = h('div', { class: 'mspaces' }), page = h('div', { class: 'mpage' });
-  const field = h('input', { placeholder: 'Tìm kiếm hoặc nhập địa chỉ', 'aria-label': 'Thanh địa chỉ để thử', spellcheck: false, autocomplete: 'off' });
+  const field = h('input', { placeholder: tr('Search or enter an address'), 'aria-label': tr('Address bar to try'), spellcheck: false, autocomplete: 'off' });
   const el = h('div', { class: 'mini' }, frame, fill, h('div', { class: 'mhead' }, mark(), name), tabs, spaces, h('label', { class: 'mbar' }, icon('search'), field), page);
   /** The page with a tongue around the open tab, as the real window draws it. The same steps every time, so one outline can glide into another. */
   const shape = () => {
@@ -26,9 +28,9 @@ function model(root, picks, tick) {
   };
   const many = (n, c) => Array.from({ length: n }, (_, i) => h('i', { class: c, style: `--n:${i}` }));
   const HOME = {
-    web: () => [h('b', { class: 'num' }, new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })), h('span', { class: 'mfind' }, icon('search'), 'Tìm kiếm hoặc nhập địa chỉ'), h('div', { class: 'mtiles' }, many(5))],
-    lab: () => [h('div', { class: 'cell tall' }, h('b', {}, 'Hỏi AI'), many(4, 'ln'), h('i', { class: 'askx' })), h('div', { class: 'cell' }, h('b', {}, 'Ghi chú'), many(3, 'ln')), h('div', { class: 'cell' }, h('b', {}, 'Workflow'), h('div', { class: 'chain' }, many(3)))],
-    study: () => [h('div', { class: 'cell tall core' }, h('div', { class: 'mdial' }, h('b', { class: 'num' }, '25:00'))), h('div', { class: 'cell' }, h('b', {}, 'Ngày thi'), h('b', { class: 'num bigx' }, '42')), h('div', { class: 'cell' }, h('b', {}, 'Thẻ ôn'), h('div', { class: 'cardsx' }, many(3)))],
+    web: () => [h('b', { class: 'num' }, new Date().toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' })), h('span', { class: 'mfind' }, icon('search'), tr('Search or enter an address')), h('div', { class: 'mtiles' }, many(5))],
+    lab: () => [h('div', { class: 'cell tall' }, h('b', {}, tr('Ask AI')), many(4, 'ln'), h('i', { class: 'askx' })), h('div', { class: 'cell' }, h('b', {}, tr('Notes')), many(3, 'ln')), h('div', { class: 'cell' }, h('b', {}, 'Workflow'), h('div', { class: 'chain' }, many(3)))],
+    study: () => [h('div', { class: 'cell tall core' }, h('div', { class: 'mdial' }, h('b', { class: 'num' }, '25:00'))), h('div', { class: 'cell' }, h('b', {}, tr('Exam dates')), h('b', { class: 'num bigx' }, '42')), h('div', { class: 'cell' }, h('b', {}, tr('Flashcards')), h('div', { class: 'cardsx' }, many(3)))],
     cinema: () => [h('div', { class: 'film' }, icon('play')), many(4, 'thumb')],
   };
   const paper = k => h('div', { class: `paper p-${k}${k === 'home' ? ` m-${view}` : ''}` }, k === 'home' ? HOME[view]() : k === 'music' ? [h('i', { class: 'disc' }), h('div', { class: 'waves' }, many(18)), found ? h('span', {}, `YouTube: ${found}`) : null] : many(k === 'map' ? 5 : 6));
@@ -71,13 +73,13 @@ export function helloPage(e, p) {
   let v = LOOKS.find(l => l[0] === (set.theme === 'auto' ? dark() ? 'dark' : 'light' : set.theme))?.[2] ?? .12;
   const root = h('div', { class: 'hi' }, canvas), stopSky = sky(canvas, 'day'), done = new Set();
   let tasks = () => {};
-  const mini = model(root, picks, k => { if (STEPS[step][0] !== 'Chơi thử' || done.has(k)) return; done.add(k); tasks(); });
+  const mini = model(root, picks, k => { if (STEPS[step][0] !== 'play' || done.has(k)) return; done.add(k); tasks(); });
   const light = () => { v < .5 ? stopSky.turn('day', 'dusk', v < .2 ? 0 : (v - .2) / .3) : stopSky.turn('dusk', 'night', Math.min(1, (v - .5) / .28)); root.style.setProperty('--night', Math.max(0, (v - .72) / .28)); };
 
   // ---------------------------------------------------------------- the sun
   const sunStep = () => {
     const bite = shape('circle', { cy: 28, r: 30, fill: '#000' }), body = shape('svg', { viewBox: '0 0 76 76', 'aria-hidden': 'true' }, shape('mask', { id: 'bite' }, shape('rect', { width: 76, height: 76, fill: '#fff' }), bite), shape('circle', { cx: 38, cy: 38, r: 32, mask: 'url(#bite)' }));
-    const sun = h('div', { class: 'sun', role: 'slider', tabIndex: 0, 'aria-label': 'Sáng hay tối', 'aria-valuemin': 0, 'aria-valuemax': 2 }, body);
+    const sun = h('div', { class: 'sun', role: 'slider', tabIndex: 0, 'aria-label': tr('Light or dark'), 'aria-valuemin': 0, 'aria-valuemax': 2 }, body);
     const path = shape('svg', { class: 'arc', viewBox: '0 0 600 100', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, shape('path', { d: 'M0 100C150 -30 450 -30 600 100' }));
     const stops = h('div', { class: 'stops', role: 'group' }, LOOKS.map(([, n, x]) => h('button', { onclick: () => slide(x) }, n)));
     const day = h('div', { class: 'sunway' }, path, sun);
@@ -98,33 +100,33 @@ export function helloPage(e, p) {
     };
     sun.onkeydown = k => { const d = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[k.key]; if (!d) return; k.preventDefault(); const n = LOOKS.findIndex(l => l[0] === set.theme); slide(LOOKS[Math.min(2, Math.max(0, (n < 0 ? 0 : n) + d))][2]); };
     const w = S.ws.find(x => x.id === S.cur), dots = h('div', { class: 'dots big' });
-    const dye = () => dots.replaceChildren(...Object.entries(TINTS).map(([k, t]) => h('button', { title: t[0], 'aria-label': `Màu ${t[0]}`, style: `--c:${accent(k)}`, 'aria-pressed': w.tint === k, onclick: () => { w.tint = k; set.oneTint = ''; save(); save('settings'); render(); dye(); mini.paint(); } })));
+    const dye = () => dots.replaceChildren(...Object.entries(TINTS).map(([k, t]) => h('button', { title: t[0], 'aria-label': tr('{0} colour', t[0]), style: `--c:${accent(k)}`, 'aria-pressed': w.tint === k, onclick: () => { w.tint = k; set.oneTint = ''; save(); save('settings'); render(); dye(); mini.paint(); } })));
     dye(); setTimeout(put);
-    return [day, h('h1', {}, 'Kéo mặt trời tới giờ bạn thích'), h('p', {}, 'Ngày thì sáng, chiều thì tối, đêm thì đen hẳn cho màn hình OLED.'), h('div', { class: 'under' }, stops, h('button', { class: 'btn', onclick: () => { set.theme = 'auto'; save('settings'); v = dark() ? .5 : .12; light(); render(); draw(); } }, 'Theo Windows')), h('p', {}, 'Màu của bạn'), dots];
+    return [day, h('h1', {}, tr('Drag the sun to the hour you like')), h('p', {}, tr('Light by day, dark by evening, pure black at night for OLED screens.')), h('div', { class: 'under' }, stops, h('button', { class: 'btn', onclick: () => { set.theme = 'auto'; save('settings'); v = dark() ? .5 : .12; light(); render(); draw(); } }, tr('Follow Windows'))), h('p', {}, tr('Your colour')), dots];
   };
 
   // ---------------------------------------------------------------- what it is for
-  const useStep = () => [h('h1', {}, 'Bạn sẽ dùng Shifter để làm gì?'), h('p', {}, 'Mỗi thứ bạn chọn là một không gian riêng, nằm ở đáy thanh bên.'),
+  const useStep = () => [h('h1', {}, tr('What will you use Shifter for?')), h('p', {}, tr('Each one becomes its own space at the bottom of the sidebar.')),
     h('div', { class: 'uses', role: 'group' }, Object.entries(MODES).map(([k, [n, i, s]]) => h('button', { class: 'use', 'aria-pressed': picks.has(k), onclick: b => { if (!picks.has(k)) picks.add(k); else if (picks.size > 1) picks.delete(k); b.currentTarget.setAttribute('aria-pressed', picks.has(k)); mini.show(k); } }, icon(i), h('span', {}, h('b', {}, n), h('small', {}, s)), h('span', { class: 'yes' }, icon('check')))))];
 
   // ---------------------------------------------------------------- playing with it
   const playStep = () => {
-    const TASKS = [['split', 'Kéo tab Nhạc thả vào trang', 'Hai trang nằm cạnh nhau, tối đa bốn'], ['find', 'Gõ yt lofi vào ô trên', 'yt tìm YouTube, gh tìm GitHub'], ['fold', 'Bấm Ctrl+B', 'Thanh bên gọn lại, bấm lần nữa để mở']], list = h('ul', { class: 'tasks2' });
+    const TASKS = [['split', tr('Drag the Music tab onto the page'), tr('Two pages sit side by side, up to four')], ['find', tr('Type yt lofi in the bar above'), tr('yt searches YouTube, gh searches GitHub')], ['fold', tr('Press Ctrl+B'), tr('The sidebar folds away, press again to bring it back')]], list = h('ul', { class: 'tasks2' });
     tasks = () => { const next = TASKS.find(t => !done.has(t[0]))?.[0]; list.replaceChildren(...TASKS.map(([k, t, s]) => h('li', { class: `${done.has(k) ? 'ok' : ''}${k === next ? ' cur' : ''}` }, h('span', { class: 'yes' }, icon('check')), h('div', {}, h('b', {}, t), h('small', {}, s))))); };
     tasks();
-    return [h('h1', {}, 'Nghịch thử một chút'), h('p', {}, 'Cửa sổ này bấm được, kéo được.'), list];
+    return [h('h1', {}, tr('Play with it')), h('p', {}, tr('This window really works: click it, drag it.')), list];
   };
 
   // ---------------------------------------------------------------- the way through
   const STEPS = [
-    ['Chào', () => [h('div', { class: 'crest' }, mark()), h('h1', { class: 'huge' }, 'Chào bạn, đây là Shifter'), h('p', {}, 'Dựng trình duyệt của riêng bạn trong một phút.')]],
-    ['Màu', sunStep], ['Cách dùng', useStep], ['Chơi thử', playStep],
-    ['Dữ liệu', () => [h('h1', {}, 'Mang đồ cũ theo'), h('p', {}, 'Mọi thứ ở lại trên máy này.'), h('div', { class: 'sheet2' }, moveView(later))]],
-    ['Xong', () => {
-      const [cores, ram] = info.weak ?? [], say = h('small'), tell = () => { say.textContent = `${cores ? `Máy này có ${cores} luồng, ${size(ram)} RAM. ` : ''}${lite() ? 'Shifter chạy bản nhẹ: ít hiệu ứng, tab nền ngủ sớm.' : 'Shifter chạy đủ hiệu ứng.'}`; };
+    ['hi', () => [h('div', { class: 'crest' }, mark()), h('h1', { class: 'huge' }, tr('Hello, this is Shifter')), h('p', {}, tr('Build your own browser in a minute.')), h('div', { class: 'under' }, langs('stops'))]],
+    ['tint', sunStep], ['uses', useStep], ['play', playStep],
+    ['data', () => [h('h1', {}, tr('Bring your things along')), h('p', {}, tr('Everything stays on this computer.')), h('div', { class: 'sheet2' }, moveView(later))]],
+    ['done', () => {
+      const [cores, ram] = info.weak ?? [], say = h('small'), tell = () => { say.textContent = `${cores ? tr('This computer has {0} threads and {1} of RAM. ', cores, size(ram)) : ''}${lite() ? tr('Shifter runs light: fewer effects, and background tabs sleep early.') : tr('Shifter runs with every effect.')}`; };
       tell();
-      const pick = h('div', { class: 'seg', role: 'group' }, [['', 'Tự động'], ['lite', 'Nhẹ'], ['full', 'Đủ']].map(([k, n]) => h('button', { 'aria-pressed': (set.perf ?? '') === k, onclick: b => { set.perf = k; save('settings'); pressed(b); wear(); tell(); } }, n)));
-      return [h('h1', {}, 'Cửa sổ của bạn đã xong'), later.from || later.csv ? h('p', {}, 'Cookie và mật khẩu sẽ sang ngay khi bạn vào. Shifter tự mở lại một lần.') : null, h('div', { class: 'sheet2' }, h('div', { class: 'opt' }, h('div', {}, 'Sức máy', say), pick)), h('p', {}, 'Lab, dấu trang, lịch sử, tải xuống và cài đặt nằm sau biểu tượng Shifter ở góc trái.')];
+      const pick = h('div', { class: 'seg', role: 'group' }, [['', tr('Automatic')], ['lite', tr('Light#perf')], ['full', tr('Full')]].map(([k, n]) => h('button', { 'aria-pressed': (set.perf ?? '') === k, onclick: b => { set.perf = k; save('settings'); pressed(b); wear(); tell(); } }, n)));
+      return [h('h1', {}, tr('Your window is ready')), later.from || later.csv ? h('p', {}, tr('Cookies and passwords come over as you enter. Shifter restarts once by itself.')) : null, h('div', { class: 'sheet2' }, h('div', { class: 'opt' }, h('div', {}, tr('Performance'), say), pick)), h('p', {}, tr('Lab, bookmarks, history, downloads and settings are behind the Shifter icon in the top left corner.'))];
     }],
   ];
   /** Makes one workspace per chosen use. Existing workspaces and their tabs are never removed. */
@@ -137,7 +139,7 @@ export function helloPage(e, p) {
   }
   const leave = () => {
     finish();
-    const m = mini.el, r = m.getBoundingClientRect(), quick = set.motion === 'off' || calm.matches, seen = r.width > 0 && root.dataset.step !== 'Chào';
+    const m = mini.el, r = m.getBoundingClientRect(), quick = set.motion === 'off' || calm.matches, seen = r.width > 0 && root.dataset.step !== 'hi';
     root.classList.add('gone');
     // The light moves on to what the home page has, so the sky does not jump there.
     const from = v, to = dark() ? .8 : .12, t0 = performance.now(), dusk = now => { const x = Math.min(1, (now - t0) / 600); v = from + (to - from) * x; light(); if (x < 1 && root.isConnected) requestAnimationFrame(dusk); };
@@ -152,16 +154,16 @@ export function helloPage(e, p) {
   const stage = h('div', { class: 'histage' }), bar = h('i'), feet = h('footer', {});
   const draw = () => {
     step = Math.min(step, STEPS.length - 1);
-    if (root.dataset.step === 'Chơi thử') mini.reset();
+    if (root.dataset.step === 'play') mini.reset();
     root.dataset.step = STEPS[step][0]; mini.el.inert = !step;
     const last = step === STEPS.length - 1;
     stage.replaceChildren(h('div', { class: 'in' }, STEPS[step][1]()));
     bar.style.width = `${100 * (step + 1) / STEPS.length}%`;
-    feet.replaceChildren(...[step ? h('button', { class: 'btn', onclick: () => { step--; draw(); } }, 'Quay lại') : h('button', { class: 'btn', onclick: leave }, 'Bỏ qua'), h('button', { class: 'btn go next', onclick: () => { if (last) leave(); else { step++; draw(); } } }, last ? 'Vào Shifter' : step ? 'Tiếp tục' : 'Bắt đầu')]);
+    feet.replaceChildren(...[step ? h('button', { class: 'btn', onclick: () => { step--; draw(); } }, tr('Back')) : h('button', { class: 'btn', onclick: leave }, tr('Skip')), h('button', { class: 'btn go next', onclick: () => { if (last) leave(); else { step++; draw(); } } }, last ? tr('Enter Shifter') : step ? tr('Continue') : tr('Start'))]);
     feet.lastChild.focus({ preventScroll: true });
   };
   const wc = (n, t, a) => h('button', { class: `wc${a === 'close' ? ' close' : ''}`, title: t, 'aria-label': t, onclick: () => post('win', { a }) }, icon(n));
-  root.append(h('header', {}, h('span', { class: 'barx', role: 'progressbar', 'aria-label': 'Tiến độ' }, bar), h('span', { class: 'wcs' }, wc('min', 'Thu nhỏ', 'min'), wc('max', 'Phóng to', 'max'), wc('x', 'Đóng Shifter', 'close'))), stage, mini.el, feet);
+  root.append(h('header', {}, h('span', { class: 'barx', role: 'progressbar', 'aria-label': tr('Progress') }, bar), h('span', { class: 'wcs' }, wc('min', tr('Minimise'), 'min'), wc('max', tr('Maximise'), 'max'), wc('x', tr('Close Shifter'), 'close'))), stage, mini.el, feet);
   e.append(root);
   // Ctrl+B comes from the host while a page has focus, and from the interface otherwise.
   const host = m => m.detail === 'ctrl+b' && mini.fold(), own = k => { if (k.ctrlKey && k.key.toLowerCase() === 'b') k.preventDefault(); };

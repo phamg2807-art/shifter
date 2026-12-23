@@ -1,4 +1,5 @@
 // Opening, closing and moving between tabs and spaces.
+import { tr } from './words.js';
 import { uid, isWeb, hostOf, clamp, post, $ } from './base.js';
 import { S, closed, set, cur, curPane, paneOf, live, ENGINES, has, win } from './state.js';
 import { toast } from './float.js';
@@ -28,7 +29,7 @@ export function openTab(url = 'ship:start', { back = false, beside = false, ws =
     const t = { id: uid(), ws, pin, panes: [p], focus: 0, x: .5, y: .5 };
     const at = c ? S.tabs.indexOf(c) + 1 : S.tabs.length;
     S.tabs.splice(c && !c.pin ? at : S.tabs.length, 0, t);
-    if (!back) { if (ws !== S.cur) { S.cur = ws; toast(`Mở ở ${S.ws.find(w => w.id === ws)?.name}`); } S.active[ws] = t.id; }
+    if (!back) { if (ws !== S.cur) { S.cur = ws; toast(tr('Opened in {0}', S.ws.find(w => w.id === ws)?.name)); } S.active[ws] = t.id; }
   }
   if (!back) dir = 1;
   render();
@@ -77,7 +78,7 @@ export function closeTab(t) {
 export function undoable(text, act) {
   const was = { ...S, tabs: S.tabs.map(t => [t, structuredClone(t)]), ws: [...S.ws], active: { ...S.active } };
   act();
-  toast(text(was.tabs.length - S.tabs.length), 'Hoàn tác', () => {
+  toast(text(was.tabs.length - S.tabs.length), tr('Undo'), () => {
     const now = new Set(S.tabs), old = new Set(was.tabs.map(([t]) => t));
     // Tabs still open keep their own object; the closed ones come back asleep and load when opened.
     S.tabs = [...was.tabs.map(([t, copy]) => now.has(t) ? t : copy), ...S.tabs.filter(t => !old.has(t))];
@@ -98,7 +99,7 @@ export function closePane(t, p) {
 export const kill = p => { if (live.delete(p.id)) post('close', { id: p.id }); };
 export function reopen(c) {
   c = closed.includes(c) ? closed.splice(closed.indexOf(c), 1)[0] : closed.pop();
-  if (!c) return toast('Chưa có tab nào vừa đóng');
+  if (!c) return toast(tr('No recently closed tabs'));
   c.t.panes.forEach(p => { p.id = uid(); });
   S.tabs.splice(Math.min(c.at, S.tabs.length), 0, c.t);
   activate(c.t);
@@ -127,7 +128,7 @@ export function toUrl(q) {
   return ENGINES[set.engine][1] + encodeURIComponent(q);
 }
 export function goSpace(w) { if (w.id === S.cur) return; dir = S.ws.indexOf(w) > S.ws.findIndex(x => x.id === S.cur) ? 1 : -1; S.cur = w.id; render(); focusPage(); }
-export const splitNew = () => { if (cur().panes.length >= 4) return toast('Mỗi tab chứa tối đa 4 màn hình'); openTab('ship:start', { beside: true }); focusPage(); };
+export const splitNew = () => { if (cur().panes.length >= 4) return toast(tr('A tab holds up to 4 panes')); openTab('ship:start', { beside: true }); focusPage(); };
 export const labBeside = () => { if (!has('lab')) return openPage('exts'); const t = cur(), i = t.panes.findIndex(p => p.url === 'ship:lab'); if (i >= 0) return closePane(t, t.panes[i]); if (t.panes.length < 4) openTab('ship:lab', { beside: true }); };
 /** Opens the developer tools next to the page being looked at. */
 export function devBeside() {
@@ -138,7 +139,7 @@ export function devBeside() {
 }
 export function newTab() { openTab(); focusPage(); }
 /** Frees the memory of every page not on screen. Private pages stay: closing them would end their session. */
-export const sleepAll = () => { S.tabs.filter(t => t !== cur() && t.ws !== PRIV).forEach(t => t.panes.forEach(kill)); render(); toast('Các tab nền đã ngủ, RAM được trả lại'); };
+export const sleepAll = () => { S.tabs.filter(t => t !== cur() && t.ws !== PRIV).forEach(t => t.panes.forEach(kill)); render(); toast(tr('Background tabs are asleep and their RAM is free')); };
 export const toggleFull = () => { win.full = !win.full; post('win', { a: 'full', on: win.full }); };
 
 export function step(n) {

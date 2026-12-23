@@ -1,4 +1,5 @@
 //! Shifter's own developer tools: which process runs which page, and a DevTools-protocol line to any page.
+use crate::words::tr;
 use crate::{emit, web::{every, read}, App};
 use serde_json::{json, Value};
 use std::{
@@ -130,13 +131,13 @@ pub fn call(wv: &ICoreWebView2, method: &str, params: &Value, r: Value) {
     let done = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |res, out| {
         emit(match (res, serde_json::from_str::<Value>(&out)) {
             (Ok(()), Ok(v)) => json!({"r": back, "v": v}),
-            _ => json!({"r": back, "e": "Trang không trả lời lệnh này"}),
+            _ => json!({"r": back, "e": tr("The page did not answer this command", "Trang không trả lời lệnh này")}),
         });
         Ok(())
     }));
     let args = if params.is_object() { params.to_string() } else { "{}".into() };
     if unsafe { wv.CallDevToolsProtocolMethod(&HSTRING::from(method), &HSTRING::from(args), &done) }.is_err() {
-        emit(json!({"r": r, "e": "Trang không nhận lệnh này"}));
+        emit(json!({"r": r, "e": tr("The page refused this command", "Trang không nhận lệnh này")}));
     }
 }
 

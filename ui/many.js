@@ -1,4 +1,5 @@
-// Several windows, and a separate Shifter for each person ("hồ sơ").
+// Several windows, and a separate Shifter for each person.
+import { tr } from './words.js';
 import { h, ask, S, save, icon, ib, menu, form, toast, title, paneOf, render, kill, accent, TINTS, openPage } from './app.js';
 import { PRIV } from './extra.js';
 
@@ -20,43 +21,43 @@ function letGo(t) {
 }
 const alone = t => !S.tabs.some(x => x !== t && x.ws === t.ws);
 export async function moveOut(t, at) {
-  if (t.ws === PRIV) return toast('Tab ẩn danh không chuyển sang cửa sổ khác được');
-  if (alone(t)) return toast('Không gian này chỉ có một tab');
+  if (t.ws === PRIV) return toast(tr("Private tabs can't move to another window"));
+  if (alone(t)) return toast(tr('This space has only one tab'));
   try { await openWindow([t], at); letGo(t); } catch (e) { why(e); }
 }
 async function give(t, n) {
-  if (alone(t)) return toast('Không gian này chỉ có một tab');
+  if (alone(t)) return toast(tr('This space has only one tab'));
   try { await ask('give', { n, tabs: [structuredClone(t)] }); letGo(t); } catch (e) { why(e); }
 }
-const label = w => { const s = w.state, t = s?.tabs?.find(t => t.id === s.active?.[s.cur]); return `${w.n ? `Cửa sổ ${w.n}` : 'Cửa sổ đầu'}${t ? `: ${title(paneOf(t)).slice(0, 28)}` : ''}`; };
-export const giveMenu = (t, at) => t.ws === PRIV || alone(t) ? [] : [{ text: 'Chuyển sang cửa sổ', icon: 'out', run: async () => {
+const label = w => { const s = w.state, t = s?.tabs?.find(t => t.id === s.active?.[s.cur]); return `${w.n ? tr('Window {0}', w.n) : tr('First window')}${t ? `: ${title(paneOf(t)).slice(0, 28)}` : ''}`; };
+export const giveMenu = (t, at) => t.ws === PRIV || alone(t) ? [] : [{ text: tr('Move to window'), icon: 'out', run: async () => {
   const l = await ask('windows');
   if (!l.length) return moveOut(t);
-  menu([{ text: 'Cửa sổ mới', icon: 'plus', run: () => moveOut(t) }, '-', ...l.map(w => ({ text: label(w), icon: 'copy', run: () => give(t, w.n) }))], at);
+  menu([{ text: tr('New window'), icon: 'plus', run: () => moveOut(t) }, '-', ...l.map(w => ({ text: label(w), icon: 'copy', run: () => give(t, w.n) }))], at);
 } }];
 
 // ---------------------------------------------------------------- people
 const dot = (p, o) => h('i', { class: 'face', style: `--g:${accent(p.tint)}`, ...o }, (p.name || '?').trim()[0].toUpperCase());
 const enter = id => ask('person', { do: 'open', id }).catch(why);
 function add(done) {
-  form('Hồ sơ mới', [{ k: 'name', label: 'Tên' }, { k: 'tint', label: 'Màu', val: 'iris', opts: Object.entries(TINTS).map(([k, t]) => [k, t[0]]) }], 'Tạo và mở', v => {
-    if (!v.name) return 'Hồ sơ cần có tên';
+  form(tr('New profile'), [{ k: 'name', label: tr('Name') }, { k: 'tint', label: tr('Colour'), val: 'iris', opts: Object.entries(TINTS).map(([k, t]) => [k, t[0]]) }], tr('Create and open'), v => {
+    if (!v.name) return tr('The profile needs a name');
     ask('person', { do: 'add', ...v }).then(() => done?.()).catch(why);
   });
 }
 export async function manyMenu(at) {
   const { now, list } = await ask('people');
-  menu([...list.map(p => ({ text: p.id === now ? `${p.name} (đang dùng)` : p.name, icon: 'user', run: () => p.id === now || enter(p.id) })), '-', { text: 'Hồ sơ mới', icon: 'plus', run: () => add() }, { text: 'Quản lý hồ sơ', icon: 'gear', run: () => openPage('settings') }], at);
+  menu([...list.map(p => ({ text: p.id === now ? tr('{0} (in use)', p.name) : p.name, icon: 'user', run: () => p.id === now || enter(p.id) })), '-', { text: tr('New profile'), icon: 'plus', run: () => add() }, { text: tr('Manage profiles'), icon: 'gear', run: () => openPage('settings') }], at);
 }
 export function peopleView() {
   const e = h('div', { class: 'people' });
   const draw = async () => {
     const { now, list } = await ask('people');
-    const edit = p => form('Sửa hồ sơ', [{ k: 'name', label: 'Tên', val: p.name }, { k: 'tint', label: 'Màu', val: p.tint, opts: Object.entries(TINTS).map(([k, t]) => [k, t[0]]) }], 'Lưu', v => { if (!v.name) return 'Hồ sơ cần có tên'; ask('person', { do: 'name', id: p.id, ...v }).then(draw).catch(why); });
-    const drop = p => form(`Xoá hồ sơ ${p.name}?`, [{ k: 'ok', label: `Dấu trang, mật khẩu, lịch sử và mọi dữ liệu của hồ sơ này sẽ vào Thùng rác của Windows. Gõ ${p.name} để xác nhận.` }], 'Xoá hồ sơ', v => { if (v.ok !== p.name) return 'Tên chưa khớp'; ask('person', { do: 'drop', id: p.id }).then(() => { toast('Đã chuyển hồ sơ vào Thùng rác'); draw(); }).catch(why); });
-    e.replaceChildren(h('p', { class: 's' }, 'Mỗi hồ sơ có tài khoản, dấu trang, lịch sử, tiện ích và cài đặt riêng, và chạy như một Shifter riêng nên dùng thêm RAM. Hồ sơ không có khoá: ai dùng tài khoản Windows này cũng mở được.'),
-      ...list.map(p => h('div', { class: 'li' }, dot(p), h('span', { class: 'm' }, p.name, h('small', {}, p.id === now ? 'Đang dùng' : p.open ? 'Đang mở' : '')), p.id === now ? null : h('button', { class: 'btn', onclick: () => enter(p.id) }, 'Mở'), p.id ? ib('edit', `Sửa hồ sơ ${p.name}`, () => edit(p)) : null, p.id && p.id !== now ? ib('x', `Xoá hồ sơ ${p.name}`, () => drop(p)) : null)),
-      h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn go', onclick: () => add(draw) }, 'Hồ sơ mới')));
+    const edit = p => form(tr('Edit profile'), [{ k: 'name', label: tr('Name'), val: p.name }, { k: 'tint', label: tr('Colour'), val: p.tint, opts: Object.entries(TINTS).map(([k, t]) => [k, t[0]]) }], tr('Save'), v => { if (!v.name) return tr('The profile needs a name'); ask('person', { do: 'name', id: p.id, ...v }).then(draw).catch(why); });
+    const drop = p => form(tr('Delete the profile {0}?', p.name), [{ k: 'ok', label: tr('Bookmarks, passwords, history and all other data of this profile will go to the Windows Recycle Bin. Type {0} to confirm.', p.name) }], tr('Delete profile'), v => { if (v.ok !== p.name) return tr("The name doesn't match"); ask('person', { do: 'drop', id: p.id }).then(() => { toast(tr('Profile moved to the Recycle Bin')); draw(); }).catch(why); });
+    e.replaceChildren(h('p', { class: 's' }, tr('Each profile has its own accounts, bookmarks, history, extensions and settings, and runs as a separate Shifter, so it uses more RAM. Profiles are not locked: anyone using this Windows account can open them.')),
+      ...list.map(p => h('div', { class: 'li' }, dot(p), h('span', { class: 'm' }, p.name, h('small', {}, p.id === now ? tr('In use') : p.open ? tr('Open now') : '')), p.id === now ? null : h('button', { class: 'btn', onclick: () => enter(p.id) }, tr('Open')), p.id ? ib('edit', tr('Edit the profile {0}', p.name), () => edit(p)) : null, p.id && p.id !== now ? ib('x', tr('Delete the profile {0}', p.name), () => drop(p)) : null)),
+      h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn go', onclick: () => add(draw) }, tr('New profile'))));
   };
   draw();
   return e;

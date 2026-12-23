@@ -1,4 +1,5 @@
 //! Extensions from the Chrome and Edge stores: fetched as signed packages, checked, and unpacked for WebView2.
+use crate::words::tr;
 use crate::{import, lab};
 use serde_json::Value;
 use std::{fs, io::Read, os::windows::process::CommandExt, path::Path, process::Command, time::Duration};
@@ -16,15 +17,15 @@ fn address(id: &str, edge: bool, engine: &str, have: Option<&str>) -> String {
 
 /// Fetches an extension into `home/ext/new` and tells what it is and what it may do. Nothing runs yet.
 pub fn fetch(home: &Path, id: &str, edge: bool, engine: &str) -> Result<Value, String> {
-    if !is_id(id) { return Err("Địa chỉ này không phải của một tiện ích".into()); }
-    let mut r = lab::agent(Some(Duration::from_secs(180))).get(address(id, edge, engine, None)).call().map_err(|_| "Không tải được, kiểm tra mạng")?;
-    if r.status() != 200 { return Err("Cửa hàng không có bản dùng được cho Shifter. Có thể tiện ích này đã cũ hoặc đã bị gỡ.".into()); }
+    if !is_id(id) { return Err(tr("This address isn't an extension's", "Địa chỉ này không phải của một tiện ích").into()); }
+    let mut r = lab::agent(Some(Duration::from_secs(180))).get(address(id, edge, engine, None)).call().map_err(|_| tr("Couldn't download, check your network", "Không tải được, kiểm tra mạng"))?;
+    if r.status() != 200 { return Err(tr("The store has no version that works in Shifter. The extension may be too old or removed.", "Cửa hàng không có bản dùng được cho Shifter. Có thể tiện ích này đã cũ hoặc đã bị gỡ.").into()); }
     let mut b = vec![];
-    r.body_mut().as_reader().take(LIMIT).read_to_end(&mut b).map_err(|_| "Tải dở dang, hãy thử lại")?;
+    r.body_mut().as_reader().take(LIMIT).read_to_end(&mut b).map_err(|_| tr("The download was cut off, try again", "Tải dở dang, hãy thử lại"))?;
     let (key, zip) = open(&b, id)?;
     let ext = home.join("ext");
     let to = ext.join("new");
-    let io = |e: std::io::Error| format!("Không ghi được vào {}: {e}", ext.display());
+    let io = |e: std::io::Error| say!("Couldn't write to {}: {e}", "Không ghi được vào {}: {e}", ext.display());
     if to.exists() { fs::remove_dir_all(&to).map_err(io)?; }
     fs::create_dir_all(&to).map_err(io)?;
     fs::write(ext.join("new.zip"), zip).map_err(io)?;
@@ -32,14 +33,14 @@ pub fn fetch(home: &Path, id: &str, edge: bool, engine: &str) -> Result<Value, S
     let tar = Path::new(&std::env::var("SystemRoot").unwrap_or("C:\\Windows".into())).join("System32\\tar.exe");
     let ok = Command::new(tar).args(["-xf", "new.zip", "-C", "new"]).current_dir(&ext).creation_flags(crate::system::NO_WINDOW).output().is_ok_and(|o| o.status.success());
     let _ = fs::remove_file(ext.join("new.zip"));
-    if !ok { return Err("Không giải nén được tiện ích".into()); }
+    if !ok { return Err(tr("Couldn't unpack the extension", "Không giải nén được tiện ích").into()); }
     // The key keeps the extension's own id, which its sign-ins and saved data depend on.
     let file = to.join("manifest.json");
     let mut m = import::read_json(&file);
-    if !m.is_object() { return Err("Tiện ích này thiếu tệp mô tả".into()); }
+    if !m.is_object() { return Err(tr("This extension has no manifest", "Tiện ích này thiếu tệp mô tả").into()); }
     m["key"] = base64(&key).into();
     fs::write(&file, m.to_string()).map_err(io)?;
-    let mut v = import::describe(&to).ok_or("Đây là giao diện của Chrome, không phải tiện ích")?;
+    let mut v = import::describe(&to).ok_or(tr("This is a Chrome theme, not an extension", "Đây là giao diện của Chrome, không phải tiện ích"))?;
     v["id"] = id.into();
     Ok(v)
 }
@@ -63,7 +64,7 @@ pub fn later(a: &str, b: &str) -> bool {
 
 /// Takes a CRX3 package apart: the author's key and the archive. The id must be that of the key, and the key must have signed the archive.
 fn open<'a>(b: &'a [u8], id: &str) -> Result<(Vec<u8>, &'a [u8]), String> {
-    let bad = || "Gói tiện ích bị hỏng hoặc không đúng chữ ký".to_string();
+    let bad = || tr("The extension package is damaged or its signature is wrong", "Gói tiện ích bị hỏng hoặc không đúng chữ ký").to_string();
     if b.get(..8) != Some(b"Cr24\x03\0\0\0") { return Err(bad()); }
     let n = u32::from_le_bytes(b.get(8..12).ok_or_else(bad)?.try_into().unwrap()) as usize;
     let end = n.checked_add(12).ok_or_else(bad)?;

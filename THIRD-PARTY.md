@@ -1,30 +1,30 @@
-# Phần của người khác
+# Third-party work
 
-File này do `node tests/licences.mjs` viết ra. Đừng sửa tay phần thư viện Rust.
+`node tests/licences.mjs` writes this file. Do not edit it by hand.
 
-## Đi kèm trong mã nguồn
+## Included in the source
 
-- Phông chữ **Be Vietnam Pro**, giấy phép SIL Open Font License 1.1, xem [ui/font/LICENSE](ui/font/LICENSE).
-- Phông chữ **Imbue**, chỉ dùng ở website, giấy phép SIL Open Font License 1.1, xem [site/font/IMBUE-OFL.txt](site/font/IMBUE-OFL.txt).
+- The **Be Vietnam Pro** font, SIL Open Font License 1.1, see [ui/font/LICENSE](ui/font/LICENSE).
+- The **Imbue** font, used only on the website, SIL Open Font License 1.1, see [site/font/IMBUE-OFL.txt](site/font/IMBUE-OFL.txt).
 
-## Tải về khi chạy, không nằm trong mã nguồn hay file exe
+## Downloaded while running, not part of the source or the exe
 
-- **EasyList** và **EasyPrivacy**: GPL-3.0 hoặc CC BY-SA 3.0. https://easylist.to
+- **EasyList** và **EasyPrivacy**: GPL-3.0 or CC BY-SA 3.0. https://easylist.to
 - **uBlock Origin filters**: GPL-3.0. https://github.com/uBlockOrigin/uAssets
 - **ABPVN**: https://github.com/abpvn/abpvn
 - **malware-filter** (Phishing, URLhaus): https://gitlab.com/malware-filter
-- Dữ liệu **SponsorBlock**: CC BY-NC-SA 4.0. https://sponsor.ajay.app
-- Lời bài hát từ **LRCLIB**. https://lrclib.net
+- **SponsorBlock** data: CC BY-NC-SA 4.0. https://sponsor.ajay.app
+- Lyrics from **LRCLIB**. https://lrclib.net
 
-## Của Microsoft
+## From Microsoft
 
-Shifter dùng WebView2 Runtime có trong Windows. Phần nối tới nó, WebView2 Loader, được đóng vào file exe theo giấy phép của Microsoft Edge WebView2 SDK.
+Shifter uses the WebView2 Runtime found in Windows. The part that connects to it, WebView2 Loader, is built into the exe under the licence of the Microsoft Edge WebView2 SDK.
 
-## Thư viện Rust
+## Rust libraries
 
-`adblock` theo MPL-2.0: mã của nó giữ nguyên bản gốc, lấy ở https://github.com/brave/adblock-rust. Các thư viện còn lại cho dùng tự do kèm thông báo bản quyền. Danh sách gồm cả những thư viện chỉ dùng lúc build.
+`adblock` is under MPL-2.0. Its code is unchanged and available at https://github.com/brave/adblock-rust. The other libraries are free to use with their copyright notices. The list includes libraries used only for building.
 
-| Thư viện | Phiên bản | Giấy phép |
+| Library | Version | Licence |
 |---|---|---|
 | [adblock](https://github.com/brave/adblock-rust/) | 0.14.0 | MPL-2.0 |
 | [addr](https://github.com/addr-rs/addr) | 0.15.6 | MIT/Apache-2.0 |

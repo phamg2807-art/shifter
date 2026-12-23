@@ -1,4 +1,5 @@
 //! The other browsers on this machine, and what Shifter can take from them without breaking their locks.
+use crate::words::tr;
 use crate::import::{read_json, with_copy};
 use rusqlite::Connection;
 use serde_json::{json, Value};
@@ -81,11 +82,11 @@ pub fn fox(db: &Connection, d: &Path, tmp: &Path) -> Value {
     let mut errors: Vec<String> = vec![];
     let hist = with_copy(db, &d.join("places.sqlite"), tmp, |c| c.execute(
         "INSERT INTO hist SELECT url, coalesce(title, ''), max(1, visit_count), last_visit_date / 1000000 FROM src.moz_places WHERE last_visit_date IS NOT NULL AND hidden = 0 AND url LIKE 'http%'
-         ON CONFLICT(url) DO UPDATE SET visits = max(visits, excluded.visits), last = max(last, excluded.last)", [])).unwrap_or_else(|e| { errors.push(format!("Lịch sử: {e}")); 0 });
+         ON CONFLICT(url) DO UPDATE SET visits = max(visits, excluded.visits), last = max(last, excluded.last)", [])).unwrap_or_else(|e| { errors.push(say!("History: {e}", "Lịch sử: {e}")); 0 });
     let rows = with_copy(db, &d.join("places.sqlite"), tmp, |c| {
         c.prepare("SELECT b.id, b.parent, b.type, coalesce(b.title, ''), coalesce(p.url, ''), b.guid FROM src.moz_bookmarks b LEFT JOIN src.moz_places p ON p.id = b.fk ORDER BY b.parent, b.position")?
             .query_map([], |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?))))?.collect::<rusqlite::Result<Vec<(i64, (i64, i64, String, String, String))>>>()
-    }).unwrap_or_else(|e| { errors.push(format!("Dấu trang: {e}")); vec![] });
+    }).unwrap_or_else(|e| { errors.push(say!("Bookmarks: {e}", "Dấu trang: {e}")); vec![] });
     let mut kids: HashMap<i64, Vec<&(i64, (i64, i64, String, String, String))>> = HashMap::new();
     for r in &rows { if r.0 != r.1.0 { kids.entry(r.1.0).or_default().push(r); } }
     fn tree(id: i64, title: &str, kids: &HashMap<i64, Vec<&(i64, (i64, i64, String, String, String))>>, deep: u8) -> Value {
@@ -96,7 +97,7 @@ pub fn fox(db: &Connection, d: &Path, tmp: &Path) -> Value {
         }).collect();
         json!({"title": title, "kids": l})
     }
-    let marks: Vec<Value> = [("toolbar_____", "Thanh dấu trang"), ("menu________", "Menu dấu trang"), ("unfiled_____", "Dấu trang khác"), ("mobile______", "Điện thoại")].iter()
+    let marks: Vec<Value> = [("toolbar_____", tr("Bookmarks bar", "Thanh dấu trang")), ("menu________", tr("Bookmarks menu", "Menu dấu trang")), ("unfiled_____", tr("Other bookmarks", "Dấu trang khác")), ("mobile______", tr("Mobile", "Điện thoại"))].iter()
         .filter_map(|(g, t)| rows.iter().find(|r| r.1.4 == *g).map(|r| tree(r.0, t, &kids, 0))).filter(|v| !v["kids"].as_array().unwrap().is_empty()).collect();
     // Newer versions count a cookie's end in milliseconds.
     let cookies = with_copy(db, &d.join("cookies.sqlite"), tmp, |c| {
@@ -155,7 +156,7 @@ pub fn passwords(text: &str) -> Result<Vec<[String; 3]>, String> {
     let head: Vec<String> = rows.first().map(|r| r.iter().map(|c| c.trim().to_lowercase()).collect()).unwrap_or_default();
     let col = |names: &[&str]| head.iter().position(|h| names.contains(&h.as_str()));
     let (Some(u), Some(n), Some(p)) = (col(&["url", "login_uri", "website", "origin"]), col(&["username", "login_username", "user name", "login"]), col(&["password", "login_password"])) else {
-        return Err("File này không có các cột url, username, password".into());
+        return Err(tr("This file has no url, username and password columns", "File này không có các cột url, username, password").into());
     };
     let get = |r: &Vec<String>, i: usize| r.get(i).cloned().unwrap_or_default();
     Ok(rows.iter().skip(1).map(|r| [get(r, u), get(r, n), get(r, p)]).filter(|r| r[0].starts_with("http") && !r[2].is_empty()).collect())
@@ -163,9 +164,9 @@ pub fn passwords(text: &str) -> Result<Vec<[String; 3]>, String> {
 
 /// Puts exported passwords into Shifter's own vault, sealed with Shifter's own key. Names already there are left alone.
 pub fn keep_passwords(data: &Path, list: &[[String; 3]]) -> Result<usize, String> {
-    let sealed = read_json(&data.join("Local State"))["os_crypt"]["encrypted_key"].as_str().and_then(unbase64).ok_or("Shifter chưa có khoá mật khẩu")?;
+    let sealed = read_json(&data.join("Local State"))["os_crypt"]["encrypted_key"].as_str().and_then(unbase64).ok_or(tr("Shifter has no password key yet", "Shifter chưa có khoá mật khẩu"))?;
     // Windows opens the key for the account that made it.
-    let key = crate::lab::seal(sealed.strip_prefix(b"DPAPI").ok_or("Khoá mật khẩu của Shifter có dạng lạ")?, false).ok_or("Windows không mở được khoá mật khẩu của Shifter")?;
+    let key = crate::lab::seal(sealed.strip_prefix(b"DPAPI").ok_or(tr("Shifter's password key has an unknown form", "Khoá mật khẩu của Shifter có dạng lạ"))?, false).ok_or(tr("Windows couldn't open Shifter's password key", "Windows không mở được khoá mật khẩu của Shifter"))?;
     let mut db = Connection::open(data.join("Default/Login Data")).map_err(|e| e.to_string())?;
     let now = (std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs() as i64 + 11_644_473_600) * 1_000_000;
     let run = |db: &mut Connection| -> Result<usize, String> {

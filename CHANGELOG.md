@@ -1,4 +1,13 @@
-# Nhật ký thay đổi
+# Changelog
+
+Versions before 0.5.0 are described in Vietnamese.
+
+## 0.5.0
+
+- Shifter now speaks English. Vietnamese is one click away in Settings, Appearance, Language, and your choice is kept for every profile.
+- First-time setup asks for your language on its first page.
+- Error pages, exports and the tools on YouTube follow the language you chose.
+- The website, the installer and the documents are in English, with a Vietnamese website and Vietnamese documents beside them.
 
 ## 0.4.2
 
