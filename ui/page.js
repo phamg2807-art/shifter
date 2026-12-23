@@ -33,9 +33,9 @@
     parsed.set(c, v);
     return v;
   };
-  const colourAt = y => {
+  const colourAt = (y, x = 3) => {
     let r = 0, g = 0, b = 0, left = 1;
-    const root = document.documentElement, bare = getComputedStyle(root), hit = document.elementsFromPoint(3, y);
+    const root = document.documentElement, bare = getComputedStyle(root), hit = document.elementsFromPoint(x, y);
     // A page without a colour of its own on <html> is filled with that of <body>, also where <body> does not reach.
     const all = hit.filter(e => e !== document.body);
     if (bare.backgroundImage === 'none' && !rgba(bare.backgroundColor)[3]) all.push(document.body); else if (hit.includes(document.body)) all.splice(-1, 0, document.body);
@@ -59,13 +59,14 @@
     if (v !== null && v !== ground) post({ shipGround: ground = v });
   };
   document.addEventListener('DOMContentLoaded', tellGround);
-  let told = '', edgeT = 0, moved = false;
+  let told = '', edgeT = 0, moved = false, foot = [], footAt = 0;
   const edge = () => {
     edgeT = 0;
     if (document.hidden || !document.body || Date.now() - lit < 2500) return;
-    const v = Array.from({ length: 12 }, (_, i) => colourAt(innerHeight * (i + .5) / 12)), k = v.join();
+    const v = Array.from({ length: 12 }, (_, i) => colourAt(innerHeight * (i + .5) / 12)), f = moved || told === '' || Date.now() - footAt > 900 ? Array.from({ length: 8 }, (_, i) => colourAt(innerHeight - 2, innerWidth * (i + .5) / 8)) : foot, k = v.join() + '|' + f.join();
+    footAt = Date.now(); foot = f;
     // Pictures there look different after a scroll although the numbers are the same: Shifter has to look again.
-    if (k !== told || moved && v.includes(-1)) { told = k; post({ shipEdge: v }); dress(); tellGround(); }
+    if (k !== told || moved && (v.includes(-1) || f.includes(-1))) { told = k; post({ shipEdge: v, shipFoot: f }); dress(); tellGround(); }
     moved = false;
   };
   // The YouTube light paints the edge itself, so it tells the colours. Another script could too: they are only colours.
@@ -86,7 +87,8 @@
   // ---- Shifter's scrollbar for the page itself: a thin bar in the site's colour that floats over the page and
   // takes no room. The compositor moves it, so it stays in step however busy the page is.
   let bar, thumb, tell, rest = 0, held = null, hue = null;
-  const root = document.documentElement, scroller = () => document.scrollingElement ?? root;
+  let root = document.documentElement;
+  const scroller = () => document.scrollingElement ?? root;
   const own = () => { const a = getComputedStyle(root).overflowY, b = document.body ? getComputedStyle(document.body).overflowY : ''; return !/hidden|clip/.test(a + b) && scroller() === root && scroller().scrollHeight > innerHeight + 2 && innerHeight > 160; };
   const wakeBar = () => { bar.dataset.on = ''; clearTimeout(rest); rest = setTimeout(() => { if (!held && !bar.matches(':hover')) delete bar.dataset.on; }, 1100); };
   const fitBar = () => {
@@ -109,6 +111,7 @@
   };
   const makeBar = () => {
     if (bar || !document.body) return;
+    root ??= document.documentElement; // it may not have been there yet when this script began
     bar = document.createElement('ship-scroll');
     const s = bar.attachShadow({ mode: 'closed' }), look = new CSSStyleSheet();
     look.replaceSync(`:host{all:initial;position:fixed!important;right:0;top:4px;bottom:4px;width:14px;z-index:2147483646;opacity:0;transition:opacity .35s;touch-action:none;contain:layout style}

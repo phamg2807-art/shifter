@@ -1,6 +1,6 @@
 // Small helpers around the open tabs: page pictures, tab cards, the overview, find in page.
 import { tr } from './words.js';
-import { intro, $, h, ask, post, S, live, cur, curPane, paneOf, title, hostOf, isWeb, paneRect, fav, icon, ib, float, closeLayer, over, activate, closeTab, plain, accent, set, secret, findPane, focusPage } from './app.js';
+import { intro, $, h, ask, post, S, live, cur, curPane, paneOf, title, hostOf, isWeb, paneRect, fav, icon, ib, float, closeLayer, leave, over, activate, closeTab, plain, accent, set, secret, findPane, focusPage } from './app.js';
 import { PRIV } from './extra.js';
 
 // ---------------------------------------------------------------- pictures of pages, kept in memory only
@@ -32,7 +32,7 @@ const snapNow = () => Promise.race([Promise.all(shown().map(snap)), new Promise(
 
 const picture = p => {
   const s = shots.get(p.id), src = s?.url === p.url && s.src;
-  return h('span', { class: `pic${src ? '' : ' none'}` }, src ? h('img', { src, alt: '', draggable: false }) : fav(p.url));
+  return h('span', { class: `pic${src ? '' : ' none'}` }, src ? h('img', { src, alt: '', draggable: false }) : fav(p.url, false, 32));
 };
 const state = t => {
   const l = t.panes.map(p => live.get(p.id));
@@ -44,7 +44,7 @@ const state = t => {
 let card, cardT;
 export function tabCard(t, e) {
   clearTimeout(cardT);
-  if (!t || !set.card) { cardT = setTimeout(() => { card?.remove(); card = null; over(); }, 90); return; }
+  if (!t || !set.card) { cardT = setTimeout(dropCard, 90); return; }
   const show = () => {
     if (!e.isConnected || !e.matches(':hover') || intro() || $('#layer').firstChild || $('.ghost')) return;
     const p = paneOf(t), fresh = !card, note = [...new Set(t.panes.map(q => hostOf(q.url)).filter(Boolean))].join(', ');
@@ -58,11 +58,11 @@ export function tabCard(t, e) {
   };
   card ? show() : cardT = setTimeout(show, 420);
 }
-export const dropCard = () => { clearTimeout(cardT); if (card) { card.remove(); card = null; over(); } };
+export const dropCard = () => { clearTimeout(cardT); if (card) { leave(card, { opacity: 0, transform: 'translateX(-8px) scale(.98)' }, 130); card = null; over(); } };
 
 // ---------------------------------------------------------------- every open tab on one sheet
 export function overview() {
-  if ($('.sheet-all')) return closeLayer();
+  if ($('#layer .sheet-all')) return closeLayer();
   dropCard();
   const input = h('input', { placeholder: tr('Search open tabs'), 'aria-label': tr('Search tabs'), spellcheck: false });
   const body = h('div', { class: 'all' }), count = h('span', { class: 'num' });
@@ -119,7 +119,7 @@ let seek;
 export function closeFind() {
   if (!seek) return;
   post('find', { id: seek.id, a: 'stop' });
-  seek.e.remove(); seek = null; over();
+  leave(seek.e, { opacity: 0, translate: '0 -8px' }, 140); seek = null; over();
 }
 export function find() {
   const p = curPane();

@@ -2,6 +2,19 @@
 
 Versions before 0.5.0 are described in Vietnamese.
 
+## 0.5.5
+
+- Your bookmarks can be tabs along the bottom edge, joined to the frame. The one you are on opens into the page and wears its colour. Folders open upwards, and Settings, Startup and tabs turns the row off.
+- YouTube videos can be saved in every quality they have, up to 4K and beyond, or as sound only: the original, M4A or MP3. The first time, Shifter asks before it fetches the free tools this needs.
+- Shifter now shows up in Windows Search and can be your default browser. It asks a few times at most, and Windows always leaves the last word to you.
+- Hocmai classrooms have tools of their own: hide the chat, a zoomed or dark board, pictures of the board, notes, and a question to your AI about what is on it.
+- A right-click on the home page opens everything you can do there, Personalize included. The Personalize button is gone from the page.
+- The weather can follow where you are, or a town, district or commune you search for.
+- Panels, menus and the search field now leave as smoothly as they arrive.
+- The AI chat draws formulas instead of showing their code, and names a chat in the language you write in.
+- Site icons are drawn sharp at the size they are shown in.
+- The soft light around the search field no longer ends in a square, and columns on the home page scroll instead of cutting parts off.
+
 ## 0.5.4
 
 - The home page is yours to arrange. Parts stand on both sides of the search field; drag them where you like, and pick from more than fifteen: calendar, countdown, world clock, habits, scratch pad, picture, music and others. A column with too much in it hides the parts that do not fit whole and tells you so.

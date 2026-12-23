@@ -8,7 +8,8 @@ import { goPrivate, PRIV } from './extra.js';
 import { keySheet } from './keys.js';
 import { strokes } from './peek.js';
 import { peopleView } from './many.js';
-import { renew } from './renew.js';
+import { showStrip } from './strip.js';
+import { makeDefault, renew } from './renew.js';
 
 let at = 'look', prefs = null;
 const opt = (t, s, c) => h('div', { class: 'opt' }, h('div', {}, t, s ? h('small', {}, s) : null), c);
@@ -48,11 +49,12 @@ const SECTIONS = {
   home: [tr('Personalize'), 'home', () => [
     opt(tr('Your home page and themes'), tr('Make themes of your own, use a picture or a video as the background, drag the parts of the page where you want them, add songs.'), btn(tr('Open'), homePanel, 'go')),
     opt(tr('Reset shortcuts'), tr('Go back to the sites you open most'), btn(tr('Reset'), () => { set.tiles = null; save('settings'); toast(tr('Shortcuts follow your history again')); })),
-    h('p', { class: 's' }, tr('Weather asks Open-Meteo, and only after you name a town')),
+    h('p', { class: 's' }, tr('Weather asks Open-Meteo, and only after you choose a town or your location')),
   ]],
   start: [tr('Startup and tabs'), 'bolt', () => [
     opt(tr('When Shifter opens'), '', mine('boot', [['last', tr('Reopen my tabs')], ['new', tr('Also open home')]])),
     opt(tr('Preview when pointing at a tab'), tr('Previews stay in memory only and are gone when Shifter closes'), sw(set.card, v => { set.card = v; save('settings'); }, tr('Previews'))),
+    opt(tr('Bookmark tabs'), tr('Your bookmarks as tabs along the bottom edge'), sw(set.strip !== false, v => showStrip(v), tr('Bookmark tabs'))),
     opt(tr('Put background tabs to sleep after'), tr('Sleeping tabs use no CPU'), mine('sleep', [[5, tr('5 min')], [10, tr('10 min')], [30, tr('30 min')], [0, tr('Never sleep')]])),
     opt(tr('Free all RAM of sleeping tabs after'), tr('The tab reloads when you come back'), mine('drop', [[30, tr('30 min')], [60, tr('1 hour')], [240, tr('4 hours')], [0, tr('Never')]])),
     opt(tr('Mouse gestures'), tr('Hold the right button and draw a stroke on the page. Turn this off if you often drag with the right button in maps or games.'), sw(!!set.strokes, v => { set.strokes = v; save('settings'); post('strokes', { on: v }); show(); }, tr('Mouse gestures'))),
@@ -60,7 +62,8 @@ const SECTIONS = {
     ...Object.entries(set.rules ?? {}).map(([k, w]) => opt(k, tr('Always opens in {0}', S.ws.find(x => x.id === w)?.name ?? tr('a deleted space')), btn(tr('Remove'), () => { delete set.rules[k]; save('settings'); show(); }))),
     opt(tr('Keep Shifter running when the window closes'), tr('Workflows still run on time. Tabs go to sleep. Quit from the icon in the system tray.'), sw(!!set.stay, v => { set.stay = v; save('settings'); post('stay', { on: v }); }, tr('Run in background'))),
     opt(tr('Start with Windows'), tr('Shifter waits in the system tray without a window'), sw(!!info.autorun, async v => { info.autorun = await ask('autorun', { on: v }); if (v && !set.stay) { set.stay = true; save('settings'); post('stay', { on: true }); show(); } }, tr('Start with Windows'))),
-    opt(tr('Default browser'), tr('Registers Shifter with Windows, then you choose Shifter in the window that opens'), btn(tr('Set'), async () => { if (!await ask('default')) toast(tr('Windows refused to register Shifter')); })),
+    opt(tr('Default browser'), info.def ? tr('Links from every app open in Shifter') : tr('Registers Shifter with Windows, then you choose Shifter in the window that opens'), info.def ? icon('check') : btn(tr('Set'), () => makeDefault(show))),
+    info.start === false ? opt(tr('Start menu and Windows Search'), tr('Windows cannot find Shifter by name yet'), btn(tr('Add'), async () => { if (await ask('tostart')) { info.start = true; toast(tr('Shifter is in the Start menu. Windows Search finds it in a moment.')); show(); } })) : '',
     opt(tr('Picture picker when a site asks for an upload'), tr('Crop from a page, paste from the clipboard or use a picture you just took. Applies to tabs opened afterwards.'), sw(set.pick !== false, v => { set.pick = v; save('settings'); }, tr('Picture picker'))),
     opt(tr('Downloads folder'), prefs.folder, btn(tr('Change#it'), async () => { const d = await ask('folder'); if (d) { prefs.folder = d; show(); } })),
   ]],

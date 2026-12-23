@@ -19,6 +19,7 @@ use windows_numerics::{Vector2, Vector3};
 
 const ERROR_JS: &str = include_str!("../ui/error.js");
 const PAGE_JS: &str = include_str!("../ui/page.js");
+const CLASS_JS: &str = include_str!("../ui/class.js");
 const YOUTUBE_JS: &str = concat!(include_str!("../ui/smooth.js"), "\n", include_str!("../ui/youtube.js"));
 
 pub fn round(p: &Pane, r: f32) -> Result<()> {
@@ -114,6 +115,7 @@ pub fn open(a: &'static App, id: String, url: String, private: bool, then: Optio
             script: Default::default(),
             ground: Default::default(),
             tube: Cell::new(false),
+            lesson: Cell::new(false),
             blocked: Cell::new(0),
             private,
             plain: Default::default(),
@@ -266,6 +268,14 @@ fn tube(a: &App, p: &Pane, url: &str) -> Result<()> {
     let js = format!("(()=>{{const SHIP_LITE={},SHIP_PRIV={};{}\n{YOUTUBE_JS}\n}})()", light(a), p.private, words::for_page());
     unsafe { p.view.wv.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(js), None) }
 }
+/// The tools for the live classroom, given to a tab the first time it goes there.
+fn lesson(a: &App, p: &Pane, url: &str) -> Result<()> {
+    if p.lesson.get() || host(url) != Some(CLASSROOM) || !packed(a, "study") { return Ok(()) }
+    p.lesson.set(true);
+    let js = format!("(()=>{{{}\n{CLASS_JS}\n}})()", words::for_page());
+    unsafe { p.view.wv.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(js), None) }
+}
+const CLASSROOM: &str = "lophoc.hocmai.vn";
 /// Every address the first line of youtube.js accepts.
 fn is_tube(h: &str) -> bool {
     ["youtube.com", "youtube-nocookie.com"].iter().any(|t| h.strip_suffix(t).is_some_and(|rest| rest.is_empty() || rest.ends_with('.')))
@@ -378,6 +388,7 @@ fn moving(a: &'static App, id: &str, p: &Rc<Pane>) -> Result<()> {
             p.busy.set(true);
             p.blocked.set(0);
             tube(a, &p, &url)?;
+            lesson(a, &p, &url)?;
             if let Some(old) = p.script.take() {
                 let _ = wv.RemoveScriptToExecuteOnDocumentCreated(&HSTRING::from(old));
             }
@@ -458,33 +469,47 @@ fn arrived(a: &'static App, id: &str, p: &Rc<Pane>) -> Result<()> {
     }
 }
 
-/// The sharpest icon a page offers. The engine itself only hands out one of sixteen points, which is a blur on today's screens.
-const BEST: &str = r#"(()=>{const l=[...document.querySelectorAll('link[rel~=icon],link[rel^=apple-touch-icon]')].filter(e=>!e.media||matchMedia(e.media).matches).map(e=>{const a=e.rel.startsWith('apple'),v=/svg/.test(e.type)||/\.svg([?#]|$)/.test(e.href),s=v?256:Math.max(0,...(e.sizes?.value||'').split(/\s+/).map(x=>parseInt(x)||0))||(a?180:/\.ico([?#]|$)/.test(e.href)?33:32);return{u:e.href,s,a}}).filter(x=>x.u.startsWith('https:'));
-const b=l.filter(x=>!x.a&&x.s>=48).sort((x,y)=>x.s-y.s)[0]??l.filter(x=>x.a).sort((x,y)=>x.s-y.s)[0]??l.sort((x,y)=>y.s-x.s)[0];return b?b.u:location.protocol==='https:'?location.origin+'/favicon.ico':''})()"#;
-thread_local! { static SHARP: std::cell::RefCell<std::collections::HashMap<String, String>> = Default::default(); }
+/// Every icon a page offers. The engine itself only hands out one of sixteen points, which is a blur on today's screens.
+const OFFERS: &str = r#"[...document.querySelectorAll('link[rel~=icon],link[rel^=apple-touch-icon]')].filter(e=>!e.media||matchMedia(e.media).matches).slice(0,20).map(e=>[e.href,Math.max(0,...(e.sizes?.value||'').split(/\s+/).map(x=>parseInt(x)||0)),e.rel.startsWith('apple')])"#;
+thread_local! { static SHARP: std::cell::RefCell<std::collections::HashMap<String, Vec<String>>> = Default::default(); }
 
-/// Fetches that icon once and keeps it for the site; `or` runs when there is none.
+/// Fetches the best of them once and keeps it for the site; `or` runs when there is none.
 fn sharp(wv: &ICoreWebView2, i: String, or: impl FnOnce() + 'static) -> Result<()> {
     let page = read(|x| unsafe { wv.Source(x) });
-    unsafe { wv.ExecuteScript(&HSTRING::from(BEST), &ExecuteScriptCompletedHandler::create(Box::new(move |_, v| {
-        let (url, Some(h)) = (serde_json::from_str::<String>(&v).unwrap_or_default(), host(&page).map(String::from)) else { return Ok(()) };
-        if url.is_empty() { or(); return Ok(()); }
-        if SHARP.with_borrow(|m| m.get(&h) == Some(&url)) { return Ok(()); }
-        SHARP.with_borrow_mut(|m| m.insert(h.clone(), url.clone()));
+    unsafe { wv.ExecuteScript(&HSTRING::from(OFFERS), &ExecuteScriptCompletedHandler::create(Box::new(move |_, v| {
+        let (offers, Some(h)) = (serde_json::from_str::<Vec<(String, u32, bool)>>(&v).unwrap_or_default(), host(&page).map(String::from)) else { return Ok(()) };
+        let urls = extra::rank(&page, offers);
+        if urls.is_empty() { or(); return Ok(()); }
+        if SHARP.with_borrow(|m| m.get(&h) == Some(&urls)) { return Ok(()); }
+        SHARP.with_borrow_mut(|m| m.insert(h.clone(), urls.clone()));
         let or = std::cell::Cell::new(Some(Box::new(or) as Box<dyn FnOnce()>));
         let n = WAIT.with_borrow_mut(|w| { let n = w.0; w.0 += 1; w.1.insert(n, or); n });
         std::thread::spawn(move || {
-            let got = extra::get_picture(&url);
+            let got = extra::best_picture(&urls);
             crate::on_ui(move |a| {
                 let or = WAIT.with_borrow_mut(|w| w.1.remove(&n)).and_then(|c| c.take());
                 match got {
-                    Some(b) => { a.db.set_icon(&h, &b); emit(json!({"t": "icon", "id": i, "host": h})); }
+                    Some(b) => keep_icon(a, &i, &h, &b),
                     None => if let Some(f) = or { f() },
                 }
             });
         });
         Ok(())
     }))) }
+}
+/// Keeps an icon, unless it is a blur and the one already there is not.
+fn keep_icon(a: &App, id: &str, h: &str, b: &[u8]) {
+    if extra::points(b) >= 48 || a.db.icon(h).is_none_or(|old| extra::points(&old) < extra::points(b)) {
+        a.db.set_icon(h, b);
+        emit(json!({"t": "icon", "id": id, "host": h}));
+    }
+}
+/// Blocking: looks for a sharp icon of a site on the home page that is not open now.
+pub fn fetch_icon(url: &str) -> std::result::Result<Value, String> {
+    let h = host(url).ok_or("")?.to_string();
+    let b = extra::best_picture(&extra::rank(url, extra::offers(url))).ok_or("")?;
+    crate::on_ui(move |a| keep_icon(a, "", &h, &b));
+    Ok(json!(true))
 }
 type Later = std::cell::Cell<Option<Box<dyn FnOnce()>>>;
 // What to do when no picture came stays on this thread; the one that downloads only carries its number.
@@ -520,8 +545,7 @@ fn facts(a: &'static App, id: &str, p: &Rc<Pane>) -> Result<()> {
                     png.extend_from_slice(&buf[..n as usize]);
                 }
                 if !png.is_empty() {
-                    if private { extra::ICONS.with_borrow_mut(|m| m.insert(h.into(), png)); } else { a.db.set_icon(h, &png); }
-                    emit(json!({"t": "icon", "id": i, "host": h}));
+                    if private { extra::ICONS.with_borrow_mut(|m| m.insert(h.into(), png)); emit(json!({"t": "icon", "id": i, "host": h})); } else { keep_icon(a, &i, h, &png); }
                 }
                 Ok(())
             }))) } };
@@ -618,9 +642,9 @@ fn posts(a: &'static App, id: &str, p: &Rc<Pane>) -> Result<()> {
             let (Some(p), Some(wv), Some(args)) = (w.upgrade(), wv, args) else { return Ok(()) };
             let Ok(m) = serde_json::from_str::<Value>(&read(|x| args.WebMessageAsJson(x))) else { return Ok(()) };
             // The colours along the page's left edge, which the open tab wears. Numbers only, whatever the page sends.
-            if let Some(l) = m["shipEdge"].as_array() {
-                let v: Vec<i64> = l.iter().take(16).map(|x| x.as_i64().unwrap_or(-1).clamp(-1, 0xff_ffff)).collect();
-                emit(json!({"t": "edge", "id": from, "v": v}));
+            let colours = |k: &str| m[k].as_array().map(|l| l.iter().take(16).map(|x| x.as_i64().unwrap_or(-1).clamp(-1, 0xff_ffff)).collect::<Vec<i64>>());
+            if let Some(v) = colours("shipEdge") {
+                emit(json!({"t": "edge", "id": from, "v": v, "f": colours("shipFoot")}));
                 return Ok(());
             }
             // The colour the page is painted on, or -1 when it counts on white.
@@ -639,6 +663,19 @@ fn posts(a: &'static App, id: &str, p: &Rc<Pane>) -> Result<()> {
                 if GetAsyncKeyState(VK_MENU.0 as i32) < 0 && url.starts_with("http") && p.shown.get() {
                     emit(json!({"t": "peek", "id": from, "url": url}));
                 }
+                return Ok(());
+            }
+            // The classroom asks for a picture of its board, or for a note. Shifter shows either to the user first.
+            if let (Some(what @ ("shot" | "ask" | "note")), Some(CLASSROOM)) = (m["shipClass"].as_str(), host(&p.nav.borrow())) {
+                if p.shown.get() {
+                    let at: Vec<i64> = m["box"].as_array().into_iter().flatten().take(4).map(|x| x.as_i64().unwrap_or(0).clamp(0, 20_000)).collect();
+                    let text: String = m["text"].as_str().unwrap_or("").chars().take(2000).collect();
+                    emit(json!({"t": "lesson", "id": from, "what": what, "box": at, "text": text}));
+                }
+                return Ok(());
+            }
+            if m["shipSave"] == true {
+                if p.shown.get() { emit(json!({"t": "tube", "id": from})); }
                 return Ok(());
             }
             if m["shipStore"] == true {

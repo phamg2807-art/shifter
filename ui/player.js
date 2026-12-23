@@ -1,6 +1,6 @@
 // What is playing in a tab that is not on screen: a small block in the sidebar, and a card beside it to steer the music.
 import { tr } from './words.js';
-import { $, h, ask, S, live, cur, title, hostOf, fav, icon, ib, over, activate, set, mute, secret, uid, clamp } from './app.js';
+import { $, h, ask, S, live, cur, title, hostOf, fav, icon, ib, over, activate, set, mute, secret, uid, clamp, leave } from './app.js';
 import { PRIV } from './extra.js';
 
 const MEDIA = "[...document.querySelectorAll('video,audio')].filter(m=>m.currentSrc||m.srcObject).sort((a,b)=>(a.paused-b.paused)||(b.duration||0)-(a.duration||0))[0]";
@@ -29,10 +29,11 @@ const skip = p => run(p, `document.querySelector('${NEXT}')?.click()`).then(soon
 const prior = p => run(p, `(()=>{const m=${MEDIA},b=[...document.querySelectorAll('${PREV}')].find(b=>getComputedStyle(b).display!=='none'&&b.getAttribute('aria-disabled')!=='true');if(!m)return;if(m.currentTime>4||!b)m.currentTime=0;else b.click()})()`).then(soon);
 const jump = (p, v) => /^[\w-]{11}$/.test(v) && run(p, `(()=>{${UP}const e=up.find(e=>key(e)==='${v}');e?e.querySelector('a[href*="v="]').click():location.assign('/watch?v=${v}')})()`).then(soon);
 
+const away = e => leave(e, { opacity: 0, transform: 'translateY(8px) scale(.98)' }, 180, $('#side'));
 export function nowPlaying() {
   const [t, p] = spot();
-  let e = $('#playing');
-  if (!p) { if (play && !play.off) play = null; e?.remove(); return shut(); }
+  let e = $('#playing:not(.going)');
+  if (!p) { if (play && !play.off) play = null; away(e); return shut(); }
   if (play?.id !== p.id) play = { id: p.id, held: false };
   if (card && card.p.id !== p.id) shut();
   if (live.get(p.id).audio) play.at = Date.now(); else { clearTimeout(quiet); quiet = setTimeout(nowPlaying, GAP + 50); }
@@ -44,7 +45,7 @@ export function nowPlaying() {
       h('span', { class: 'm' }, h('b', { class: 'cutoff' }, title(p)), h('small', { class: 'cutoff' }, loud ? hostOf(p.url) : tr('Paused')))),
     bare(loud ? 'pause' : 'play', loud ? tr('Pause') : tr('Play'), () => flip(p)),
     yt ? bare('next', tr('Next song'), () => skip(p)) : null,
-    bare('x', tr('Stop and hide'), async () => { shut(); await run(p, `${MEDIA}?.pause()`); play = { off: p.id }; setTimeout(() => { if (play?.off) play = null; }, 4000); $('#playing')?.remove(); }));
+    bare('x', tr('Stop and hide'), async () => { shut(); await run(p, `${MEDIA}?.pause()`); play = { off: p.id }; setTimeout(() => { if (play?.off) play = null; }, 4000); away($('#playing:not(.going)')); }));
   n.dataset.sig = sig;
   if (e) { n.style.animation = 'none'; e.replaceWith(n); } else $('#side .dock').before(n);
 }
@@ -135,13 +136,13 @@ async function look() {
 }
 
 const near = e => !!e.target.closest?.('#playing,.nowcard');
-const leave = () => { clearTimeout(wait); wait = card ? setTimeout(() => { if (card?.e.querySelector(':active')) return leave(); shut(); }, 340) : null; };
+const left = () => { clearTimeout(wait); wait = card ? setTimeout(() => { if (card?.e.querySelector(':active')) return left(); shut(); }, 340) : null; };
 document.addEventListener('pointerover', e => {
   if (e.pointerType === 'touch') return;
-  if (!near(e)) return leave();
+  if (!near(e)) return left();
   clearTimeout(wait);
   if (!card) wait = setTimeout(open, 160);
 });
-document.documentElement.addEventListener('pointerleave', leave);
+document.documentElement.addEventListener('pointerleft', leave);
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && card) { e.stopPropagation(); shut(); } }, true);
 addEventListener('resize', shut);

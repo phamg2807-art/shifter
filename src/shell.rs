@@ -22,7 +22,7 @@ static FILES: &[(&str, &str, &[u8])] = {
     ] } }
     macro_rules! cloud { ($name:literal) => { (concat!("sky/", $name), "image/webp", include_bytes!(concat!("../ui/sky/", $name, ".webp"))) } }
     macro_rules! font { ($name:literal) => { (concat!("font/", $name), "font/woff2", include_bytes!(concat!("../ui/font/", $name, ".woff2"))) } }
-    ui!("app.js", "bar.js", "base.js", "board.js", "chat.js", "crop.js", "dev.js", "dock.js", "down.js", "events.js", "ext.js", "extra.js", "float.js", "flow.js", "hands.js", "hello.js", "history.js", "home.js", "hue.js", "hull.js", "icons.js", "keys.js", "lab.js", "library.js", "many.js", "marks.js", "move.js", "omni.js", "pages.js", "peek.js", "player.js", "quick.js", "read.js", "renew.js", "settings.js", "side.js", "skin.js", "sky.js", "songs.js", "state.js", "studio.js", "study.js", "tabs.js", "talk.js", "tools.js", "tree.js", "vi.js", "weather.js", "widgets.js", "words.js")
+    ui!("app.js", "bar.js", "base.js", "board.js", "chat.js", "crop.js", "dev.js", "dock.js", "down.js", "events.js", "ext.js", "extra.js", "float.js", "flow.js", "hands.js", "hello.js", "history.js", "home.js", "hue.js", "hull.js", "icons.js", "keys.js", "lab.js", "library.js", "many.js", "marks.js", "math.js", "move.js", "omni.js", "pages.js", "peek.js", "player.js", "quick.js", "read.js", "renew.js", "settings.js", "side.js", "skin.js", "sky.js", "songs.js", "state.js", "studio.js", "strip.js", "study.js", "tabs.js", "talk.js", "tools.js", "tree.js", "tube.js", "vi.js", "weather.js", "widgets.js", "words.js")
 };
 
 /// The page the interface starts from: its language, the ground it stands on, and the welcome of a new run. All of it is

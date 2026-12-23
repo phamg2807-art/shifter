@@ -7,6 +7,7 @@ import { skin } from './skin.js';
 import { docked, dockWide, dock, dockRect, drawDock } from './dock.js';
 import { peek, peekRect, drawPeek } from './peek.js';
 import { PRIV } from './extra.js';
+import { stripH, stripAt, drawStrip } from './strip.js';
 
 export const TOP = 46, EDGE = 8, PAD = 5, RAIL = 60, HIDE = 12;
 export const SIDES = { full: tr('Full#side'), rail: tr('Compact'), hide: tr('Auto-hide') };
@@ -24,7 +25,9 @@ function slideSide(on) {
 }
 addEventListener('pointermove', e => { if (sideKind() === 'hide') slideSide((e.clientX <= HIDE && e.clientY > TOP) || !!e.target.closest?.('#side,#layer,.nowcard')); });
 document.documentElement.addEventListener('pointerleave', () => slideSide(false));
-export const geo = { barL: 150, barR: 250, side: 236, lift: 0, ty: 0, th: 0, ton: 0 };
+export const geo = { barL: 150, barR: 250, side: 236, lift: 0, ty: 0, th: 0, ton: 0, foot: 0, mx: 0, mw: 0, mon: 0 };
+/** The lower edge of the sheet, above the bookmarks when they are shown. */
+const floor = () => innerHeight - EDGE - geo.foot;
 /** Same curve and time as the host's page animation, so holes and pages move together. */
 const bez = (x1, y1, x2, y2) => x => { let t = x; for (let i = 0; i < 6; i++) { const u = 1 - t, X = 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t - x; t -= X / Math.max(1e-4, 3 * u * u * x1 + 6 * u * t * (x2 - x1) + 3 * t * t * (1 - x2)); } const u = 1 - t; return 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t; };
 const glide = bez(.2, .85, .2, 1);
@@ -65,7 +68,7 @@ const mirrorKey = () => {
   const t = cur(), p = t?.panes[0];
   if (!t || t.panes.length > 1 || docked() || exam.on || !isWeb(p.url) || !live.has(p.id) || !win.awake || geo.lift || geo.ton < 1) return '';
   const { rt, ft, rb, fb, y0, y1, tongue } = curves(geo);
-  return tongue ? [p.id, EDGE, geo.side, TOP, innerHeight - EDGE, y0, y1, set.round, rt, rb, ft, fb, 12].join(' ') : '';
+  return tongue ? [p.id, EDGE, geo.side, TOP, floor(), y0, y1, set.round, rt, rb, ft, fb, 12].join(' ') : '';
 };
 
 const holes = new Map(); // pane id -> animated rect
@@ -76,13 +79,19 @@ const rr = (x, y, w, z, r) => {
 };
 /** Next to the first or last tab the corner and the tongue's curve share what room there is. */
 function curves(g) {
-  const x = g.side, r = set.round, f = Math.min(14, r), bottom = innerHeight - EDGE, fit = room => { const k = clamp(room / (r + f), 0, 1); return 1 - (1 - k) * g.ton; };
+  const x = g.side, r = set.round, f = Math.min(14, r), bottom = floor(), fit = room => { const k = clamp(room / (r + f), 0, 1); return 1 - (1 - k) * g.ton; };
   const a = fit(g.ty - TOP), b = fit(bottom - g.ty - g.th), rt = r * a, ft = f * a, rb = r * b, fb = f * b, reach = (x - EDGE) * g.ton, y0 = Math.max(g.ty, TOP + rt + ft), y1 = Math.min(g.ty + g.th, bottom - rb - fb);
   return { rt, ft, rb, fb, reach, y0, y1, tongue: reach > f * 2 && y1 - y0 > 24 };
 }
+/** The open bookmark, hanging from the lower edge between `from` and `to`. Drawn from right to left. */
+function hang(g, y, from, to) {
+  const f = 9, q = Math.min(11, g.foot / 2), z = g.foot * g.mon, a = Math.max(g.mx, from + f), b = Math.min(g.mx + g.mw, to - f);
+  if (z < f + q || b - a < 2 * q) return '';
+  return `H${b + f}a${f} ${f} 0 0 0 ${-f} ${f}V${y + z - q}a${q} ${q} 0 0 1 ${-q} ${q}H${a + q}a${q} ${q} 0 0 1 ${-q} ${-q}V${y + f}a${f} ${f} 0 0 0 ${-f} ${-f}`;
+}
 /** The white sheet: rounded page area, a tongue around the open tab, and dips for the bar on the start page. */
-function outline(g, tongue = true) {
-  const W = innerWidth, H = innerHeight, x = g.side, r = set.round, right = W - EDGE, bottom = H - EDGE;
+function outline(g, low = true) {
+  const W = innerWidth, x = g.side, r = set.round, right = W - EDGE, bottom = floor();
   const top = TOP + (EDGE + 2 - TOP) * g.lift, d = TOP - top;
   const { rt, ft, rb, fb, reach, y0, y1, tongue: room } = curves(g), q = 12;
   let p = `M${x + rt} ${TOP}`;
@@ -90,8 +99,8 @@ function outline(g, tongue = true) {
     const c = Math.min(r, d / 2);
     p += `H${x + g.barL}a${c} ${c} 0 0 0 ${c} ${-c}V${top + c}a${c} ${c} 0 0 1 ${c} ${-c}H${W - g.barR - 2 * c}a${c} ${c} 0 0 1 ${c} ${c}V${TOP - c}a${c} ${c} 0 0 0 ${c} ${c}`;
   }
-  p += `H${right - r}a${r} ${r} 0 0 1 ${r} ${r}V${bottom - r}a${r} ${r} 0 0 1 ${-r} ${r}H${x + rb}a${rb} ${rb} 0 0 1 ${-rb} ${-rb}`;
-  if (tongue && room) p += `V${y1 + fb}a${fb} ${fb} 0 0 0 ${-fb} ${-fb}H${x - reach + q}a${q} ${q} 0 0 1 ${-q} ${-q}V${y0 + q}a${q} ${q} 0 0 1 ${q} ${-q}H${x - ft}a${ft} ${ft} 0 0 0 ${ft} ${-ft}`;
+  p += `H${right - r}a${r} ${r} 0 0 1 ${r} ${r}V${bottom - r}a${r} ${r} 0 0 1 ${-r} ${r}${low ? hang(g, bottom, x + rb, right - r) : ''}H${x + rb}a${rb} ${rb} 0 0 1 ${-rb} ${-rb}`;
+  if (room) p += `V${y1 + fb}a${fb} ${fb} 0 0 0 ${-fb} ${-fb}H${x - reach + q}a${q} ${q} 0 0 1 ${-q} ${-q}V${y0 + q}a${q} ${q} 0 0 1 ${q} ${-q}H${x - ft}a${ft} ${ft} 0 0 0 ${ft} ${-ft}`;
   return p + `V${TOP + rt}a${rt} ${rt} 0 0 1 ${rt} ${-rt}z`;
 }
 export const addrBox = () => { const b = $('#bar .addr').getBoundingClientRect(); return [b.x, b.width]; };
@@ -99,7 +108,11 @@ export function drawHull() {
   const line = outline(geo);
   let cut = '';
   for (const [id, r] of holes) if (r.web && r.w > 30 && r.h > 30) cut += rr(r.x, r.y, r.w, r.h, r.r);
-  $('#hull .sheet').setAttribute('d', mirrored ? '' : line + cut);
+  $('#hull .sheet').setAttribute('d', mirrored ? '' : outline(geo, false) + cut);
+  // The hanging bookmark has a colour of its own. It reaches a hair into the page, so no line shows between them.
+  const low = floor(), y = low - 1, tab = hang(geo, low, geo.side + set.round, innerWidth - EDGE - set.round);
+  $('#hull .foot').setAttribute('d', tab ? `M${geo.mx + geo.mw + 9} ${y}V${low}${tab}V${y}z` : '');
+  $('#strip').style.left = `${geo.side}px`;
   for (const s of $('#shade').children) s.setAttribute('d', line);
   // What is inside keeps the width it will have at rest; only the edge moves over it.
   $('#side').style.width = `${sideKind() === 'hide' ? S.side : geo.side}px`; $('#side').style.setProperty('--w', `${sideKind() === 'rail' ? RAIL : S.side}px`);
@@ -113,7 +126,7 @@ export function drawHull() {
     if (e.classList.contains('start') && holes.size === 1) {
       e.style.left = e.style.top = 0; e.style.width = '100%'; e.style.height = '100%'; e.style.borderRadius = 0;
       e.style.clipPath = `path("${line}")`;
-      e.style.setProperty('--l', `${geo.side}px`); e.style.setProperty('--t', `${TOP}px`); e.style.setProperty('--e', `${EDGE}px`);
+      e.style.setProperty('--l', `${geo.side}px`); e.style.setProperty('--t', `${TOP}px`); e.style.setProperty('--e', `${EDGE}px`); e.style.setProperty('--b', `${EDGE + geo.foot}px`);
     }
   }
   const z = $('#sizer'); if (z) z.style.left = `${geo.side - 3}px`;
@@ -123,7 +136,7 @@ export function drawHull() {
 }
 
 /** The room inside the sheet, which the open tab shares with the panel beside it. */
-const sheet = () => { const x = sideW() + PAD, y = TOP + PAD; return { x, y, w: innerWidth - EDGE - PAD - x, h: innerHeight - EDGE - PAD - y }; };
+const sheet = () => { const x = sideW() + PAD, y = TOP + PAD; return { x, y, w: innerWidth - EDGE - PAD - x, h: innerHeight - EDGE - stripH() - PAD - y }; };
 /** Rects of every pane of a tab. Two sit side by side, three are one plus two, four a grid. */
 export function rects(t) {
   if (exam.on || t.panes[0].url === 'ship:hello' && t.panes.length === 1) return t.panes.map(() => ({ x: 0, y: 0, w: innerWidth, h: innerHeight }));
@@ -178,6 +191,8 @@ export function layout(anim = true) {
   drawPeek(area, holes.get(peek?.from)?.r ?? 0);
   tween(geo, 'side', sideW(), ms);
   tween(geo, 'lift', atHome() ? 1 : 0, ms);
+  drawStrip();
+  tween(geo, 'foot', stripH(), ms);
   tongue(ms);
   post('layout', { front: peek?.panes[0].id, panes: out, ms: anim && same ? pace(320) : 0, come: pace(220), dir: same ? 0 : dir });
   raf ||= requestAnimationFrame(frame);
@@ -191,6 +206,9 @@ export function tongue(ms = 320) {
   if (on && geo.ton < .05) { geo.ty = y; geo.th = z; }
   if (on) { tween(geo, 'ty', y, ms); tween(geo, 'th', z, ms); }
   tween(geo, 'ton', on ? 1 : 0, ms);
+  const m = stripAt();
+  if (m) { const x = sideW() + m.x; if (geo.mon < .05) { geo.mx = x; geo.mw = m.w; } tween(geo, 'mx', x, ms); tween(geo, 'mw', m.w, ms); }
+  tween(geo, 'mon', m ? 1 : 0, ms);
   skin(y + z / 2);
 }
 
@@ -206,12 +224,12 @@ export function over() {
     return b;
   };
   // A blur drawn on see-through ground leaves the sharp original under it, so what lies below the glass is cut away.
-  const panes = [...document.querySelectorAll('.glass')];
+  const panes = [...document.querySelectorAll('.glass:not(.going)')];
   for (const bar of [$('#side'), $('#bar'), $('#hull')]) {
     const o = bar.getBoundingClientRect(), under = sideKind() === 'hide' && bar.id === 'side' ? [] : panes.filter(e => !bar.contains(e)).map(still).filter(b => b.x < o.right && b.x + b.w > o.left && b.y < o.bottom && b.y + b.h > o.top);
     bar.style.clipPath = under.length ? `path(evenodd,"M-40 -40H${o.width + 40}V${o.height + 40}H-40z${under.map(b => rr(b.x - o.x, b.y - o.y, b.w, b.h, Math.min(b.r, b.h / 2, b.w / 2))).join('')}")` : '';
   }
-  post('over', { cover: !!$('#layer .veil,#greet') || drag.on, glass: panes.map(still), solid: [...document.querySelectorAll('.float,.toast,.renew')].map(still) });
+  post('over', { cover: !!$('#layer .veil,#greet') || drag.on, glass: panes.map(still), solid: [...document.querySelectorAll('.float,.toast,.renew')].filter(e => !e.matches('.going')).map(still) });
 }
 /** A tab is being dragged. */
 export const drag = { on: false };

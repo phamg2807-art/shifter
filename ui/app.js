@@ -24,7 +24,7 @@ import { drawPages, render } from './pages.js';
 import { told } from './move.js';
 import { startLab } from './lab.js';
 import { freshen } from './ext.js';
-import { renewStart } from './renew.js';
+import { renewStart, usual } from './renew.js';
 import { sweep } from './studio.js';
 import { past } from './down.js';
 
@@ -83,6 +83,6 @@ if (S.imported && !init.win) {
   told();
 }
 if (has('lab')) startLab();
-if (!init.win) { setTimeout(freshen, 60000); renewStart(); setTimeout(sweep, 20000); }
+if (!init.win) { setTimeout(freshen, 60000); renewStart(); setTimeout(usual, 9000); setTimeout(sweep, 20000); }
 // After a sudden end: say so, and say what became of the data.
 if (init.told) toast(init.told, null, null, true); else if (init.died) toast(init.died > 1 ? tr('Shifter closed unexpectedly several times. Your tabs are still here; the last page was left closed.') : tr('Shifter closed unexpectedly last time. Your tabs are open again.'));

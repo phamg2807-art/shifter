@@ -31,7 +31,7 @@ svg.i *{transform-box:view-box;transform-origin:50% 50%;transition:translate .38
 .i-gear.hop .a{d:path("M4.5 8h2M11.5 8h8")}.i-gear.hop .b{translate:-6px 0}.i-gear.hop .c{d:path("M4.5 16h8M17.5 16h2")}.i-gear.hop .d{translate:6px 0}
 .i-folder .b{transform-origin:12px 18.5px}.i-folder.hop .b{transform:skewX(-12deg);scale:1 .84}.i-folder .b{transition:transform .35s var(--glide),scale .35s var(--glide)}
 .i-cards .a,.i-cards .b{transform-origin:12px 20px}.i-cards.hop .a{rotate:-7deg}.i-cards.hop .b{rotate:7deg}
-.i-plus.hop .a{rotate:90deg}.i-x.hop .a,.i-x.hop .b,.i-stop.hop .a{rotate:90deg}
+.i-plus.hop .a{scale:1.16}.i-x.hop .a,.i-x.hop .b,.i-stop.hop .a{rotate:90deg}
 .i-max.hop .a,.i-square.hop .a{scale:1.14}.i-restore.hop .a{translate:-1px 1px}.i-restore.hop .b{translate:1px -1px}.i-min.hop .a{scale:.62 1}
 .i-mask.hop .a{translate:0 -1.6px;rotate:-5deg}.i-net.hop .a{translate:0 -1.5px}.i-net.hop .b{translate:0 1.5px}
 .i-open .b{transform-origin:8.8px 10.5px}.i-open.hop .b{rotate:-18deg}.i-db.hop .a{translate:0 -1.8px}.i-user.hop .a{translate:0 -1.2px}.i-user.hop .b{scale:1.08 1}

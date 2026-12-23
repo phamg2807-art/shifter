@@ -4,6 +4,7 @@ import { $, isWeb, h, ib, uid, clamp } from './base.js';
 import { cur, S, intro, save, secret, has } from './state.js';
 import { openTab, activate, closePane } from './tabs.js';
 import { layout, rects, over, EDGE, PAD } from './hull.js';
+import { stripH } from './strip.js';
 import { wear } from './skin.js';
 import { drawSide } from './side.js';
 import { drawBar } from './bar.js';
@@ -68,7 +69,7 @@ export function drawPages() {
       ib('x', tr('Close this pane'), () => closePane(t, p))));
   });
   const r = rects(t), v = t.panes.length > 2 || !t.rows, z = t.panes.length > 2 || t.rows, last = r.at(-1);
-  if (v) root.append(splitter(t, 'x', last.x - 7, r[0].y, 7, innerHeight - EDGE - PAD - r[0].y));
+  if (v) root.append(splitter(t, 'x', last.x - 7, r[0].y, 7, innerHeight - EDGE - stripH() - PAD - r[0].y));
   if (z) { const x = t.panes.length === 3 ? last.x : r[0].x; root.append(splitter(t, 'y', x, last.y - 7, last.x + last.w - x, 7)); }
   if (t.panes.length === 4) {
     const e = h('div', { class: 'split mid4', 'aria-label': tr('Drag to resize all four panes'), style: `left:${last.x - 12}px;top:${last.y - 12}px` });

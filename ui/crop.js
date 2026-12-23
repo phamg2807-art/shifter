@@ -1,6 +1,7 @@
 // Pictures: take one from a page, cut it, hide parts of it, and hand it to a site that asks for an upload.
-import { tr } from './words.js';
-import { h, ask, post, S, cur, curPane, isWeb, title, icon, ib, float, closeLayer, toast, live, exam, size, pressed } from './app.js';
+import { tr, LOCALE } from './words.js';
+import { addNote, attachPic } from './lab.js';
+import { h, ask, post, S, cur, curPane, isWeb, title, icon, ib, float, closeLayer, toast, live, exam, size, pressed, findPane, has } from './app.js';
 import { PRIV } from './extra.js';
 
 const stamp = () => { const d = new Date(), z = n => String(n).padStart(2, '0'); return `Shifter ${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}.${z(d.getMinutes())}.${z(d.getSeconds())}`; };
@@ -10,8 +11,9 @@ const b64 = blob => new Promise(r => { const f = new FileReader(); f.onload = ()
 const keep = async blob => ask('keep', { name: `${stamp()}.${blob.type === 'image/jpeg' ? 'jpg' : 'png'}`, data: await b64(blob), priv: S.cur === PRIV });
 
 /** A picture of what a page shows now, or of the whole page from top to bottom. */
-async function shoot(p, whole) {
+async function shoot(p, whole, box) {
   const o = { format: 'png' };
+  if (box) o.clip = { x: box[0], y: box[1], width: box[2], height: box[3], scale: 1 };
   if (whole) {
     const { cssContentSize: c } = await ask('cdp', { id: p.id, m: 'Page.getLayoutMetrics' });
     // The engine refuses pictures taller than its largest texture.
@@ -24,6 +26,20 @@ export async function capture(p = curPane(), use) {
   if (capture.busy) return;
   capture.busy = true;
   try { editor(await load(await shoot(p)), { use, page: p }); } catch { toast(tr("Couldn't capture this page")); } finally { capture.busy = false; }
+}
+/** What the tools of the live classroom ask for: the board to cut and keep, the board for the AI, or a note. */
+export async function lesson(m) {
+  const p = findPane(m.id)[1];
+  if (!p) return;
+  if (m.what === 'note') { addNote({ title: `${m.text.slice(0, 60)} (${new Date().toLocaleString(LOCALE, { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'numeric' })})`, text: `${m.text}\n\n${title(p)}\n${p.url}` }); return toast(tr('Saved to notes')); }
+  if (m.box.length !== 4 || m.box[2] < 40 || m.box[3] < 40 || lesson.busy) return;
+  lesson.busy = true;
+  try {
+    const pic = await shoot(p, false, m.box);
+    if (m.what === 'shot') return editor(await load(pic), { page: p });
+    if (!has('lab')) return toast(tr('Add AI Lab under Extensions to ask about the board'));
+    attachPic(pic, title(p), tr('Explain what is on this board step by step, so that I can understand it.'));
+  } catch { toast(tr("Couldn't capture this page")); } finally { lesson.busy = false; }
 }
 /** Opens the cutter on a picture of a page, read from what the page already loaded. */
 export async function cropUrl(p, src) {

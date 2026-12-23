@@ -16,6 +16,9 @@ Bảng này là phần do Shifter mở, ngoài các trang bạn vào.
 | SponsorBlock (`sponsor.ajay.app`) | 4 ký tự đầu của mã băm tên video, không phải tên video | Khi mở video YouTube, kể cả trong ẩn danh. **Bật sẵn** | Bảng công cụ YouTube, Bỏ qua đoạn tài trợ |
 | LRCLIB (`lrclib.net`) | Tên bài hát và kênh | Chỉ khi bạn bấm tìm lời, không bao giờ trong ẩn danh | Đừng bấm |
 | Open-Meteo (`open-meteo.com`) | Tên nơi bạn nhập, sau đó là toạ độ của nơi đó, chính xác khoảng một km | Chỉ sau khi bạn chọn nơi xem thời tiết ở trang chủ, rồi nửa giờ một lần khi đang hiện | Cài đặt, Trang chủ, Bên dưới lối tắt |
+| BigDataCloud (`api.bigdatacloud.net`) | Toạ độ của bạn, chính xác khoảng một km, hoặc chỉ địa chỉ mạng khi Windows không chia sẻ vị trí, để biết tên nơi đó | Chỉ sau khi bạn bấm Vị trí của tôi ở phần thời tiết, rồi khoảng ba giờ một lần khi thời tiết đang hiện | Trong bảng chọn nơi: Thôi theo dõi, hoặc chọn một nơi |
+| Các trang trên trang chủ của bạn | Một yêu cầu tải biểu tượng, như mọi lần ghé thăm | Khi biểu tượng đang có bị mờ, tối đa mỗi tuần một lần cho mỗi trang, không bao giờ trong ẩn danh | Gỡ trang đó khỏi trang chủ |
+| GitHub (`yt-dlp`, `FFmpeg-Builds`, `deno`) và YouTube | Không gửi gì về bạn cho GitHub, chỉ yêu cầu tải công cụ. YouTube thấy yêu cầu lấy video từ mạng của bạn, không kèm đăng nhập | Chỉ khi bạn tải video hoặc âm thanh YouTube. Công cụ chỉ tải một lần, yt-dlp tự cập nhật sau khi một lượt tải lỗi | Đừng tải video |
 | YouTube (`i.ytimg.com`) | Mã video, để lấy ảnh xem trước | Khi mở toàn cảnh tab hoặc trang chủ Xem phim | Gỡ gói Xem phim |
 | Cửa hàng Chrome và Edge | Mã các tiện ích bạn đã cài | Mỗi ngày một lần nếu có tiện ích từ cửa hàng | Gỡ tiện ích |
 | GitHub (`github.com`) | Không gửi gì về bạn, chỉ hỏi bản Shifter mới nhất và tải nó khi bạn bấm Cập nhật | Mỗi lần mở, rồi ba giờ một lần. **Bật sẵn** | Cài đặt, Giới thiệu, Tự tìm bản mới |

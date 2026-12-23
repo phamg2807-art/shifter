@@ -78,5 +78,5 @@ export function toggleMark(p = curPane()) {
   const drop = l => l.filter(m => m.url !== p.url).map(m => m.kids ? { ...m, kids: drop(m.kids) } : m);
   if (allMarks().some(m => m.url === p.url)) store.marks = drop(store.marks);
   else { store.marks.push({ title: title(p), url: p.url }); toast(tr('Bookmark saved')); }
-  save('marks'); drawBar();
+  save('marks'); drawBar(); layout();
 }

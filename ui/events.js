@@ -18,7 +18,7 @@ import { find, findNext, overview, snapSoon, found } from './quick.js';
 import { read } from './read.js';
 import { toggleDock, dock } from './dock.js';
 import { goPrivate, pageMenu, leavePrivate } from './extra.js';
-import { capture, choose } from './crop.js';
+import { capture, choose, lesson } from './crop.js';
 import { examPanel } from './study.js';
 import { keySheet, recording, moved, devKey } from './keys.js';
 import { openPeek, stroke, peek, endPeek } from './peek.js';
@@ -27,6 +27,7 @@ import { labEvent } from './lab.js';
 import { devEvent } from './dev.js';
 import { flowPage, flowDue } from './flow.js';
 import { renewed } from './renew.js';
+import { tubeSheet, tubeSet } from './tube.js';
 
 function sync(k, v) {
   if (k === 'trusted') { info.trusted = v ?? []; return drawBar(); }
@@ -34,7 +35,7 @@ function sync(k, v) {
   const late = !!timers[k];
   if (k === 'settings') { if (late) return; const look = JSON.stringify(set); for (const x of Object.keys(set)) if (!(x in v)) delete set[x]; Object.assign(set, v); post('strokes', { on: !!set.strokes }); if (JSON.stringify(set) !== look) redraw(); return; }
   if (Array.isArray(store[k])) meld(store[k], v, { late, hold: id => held.has(id) }); else if (!late) store[k] = v;
-  if (k === 'marks') drawBar();
+  if (k === 'marks') { drawBar(); layout(); }
 }
 const KEYS = {
   'ctrl+t': newTab, 'ctrl+n': () => newWindow(), 'ctrl+f': find, f3: findNext, f9: () => read(), 'ctrl+shift+o': overview, 'ctrl+shift+c': copyUrl, 'ctrl+w': () => closePane(cur(), curPane()), 'ctrl+l': () => omni(), 'alt+d': () => omni(), 'ctrl+e': () => omni('', true), f2: () => omni('', true), 'ctrl+r': () => act('reload'), f5: () => act('reload'), 'ctrl+shift+r': () => act('hard'),
@@ -54,7 +55,7 @@ const EV = {
   zoom(m, t, p, l) { l.zoom = m.z; },
   audio(m, t, p, l) { l.audio = m.on; },
   icon(m) { iconRev.set(m.host, Date.now()); tones.delete(m.host); },
-  edge(m, t, p, l) { const now = performance.now(); l.flow = now - (l.edgeAt ?? 0) < 400; l.edgeAt = now; l.edge = m.v; },
+  edge(m, t, p, l) { const now = performance.now(); l.flow = now - (l.edgeAt ?? 0) < 400; l.edgeAt = now; l.edge = m.v; if (m.f) l.foot = m.f; },
   // Nobody looked at it for a while: it sleeps, and much later it gives all its memory back.
   rest(m, t, p, l) { if (m.gone) kill(p); else l.asleep = true; },
 };
@@ -93,7 +94,7 @@ const HOST = {
   child: m => { const [from] = findPane(m.from), p = { id: m.id, url: m.url || 'about:blank', title: '' }, t = { id: uid(), ws: from?.ws ?? S.cur, pin: false, g: from?.g, from: from?.id, panes: [p], focus: 0, x: .5, y: .5 }; live.set(p.id, { load: true, seen: Date.now() }); S.tabs.splice(S.tabs.indexOf(from) + 1 || S.tabs.length, 0, t); if (m.back) render(); else activate(t); },
   found: m => found(m),
   popup: m => toast(tr('Blocked a pop-up from {0}', hostOf(m.url) || tr('this page')), tr('Open anyway'), () => openTab(m.url, { ws: findPane(m.id ?? m.from)[0]?.ws })),
-  closeme: m => { const [t, p] = findPane(m.id); if (t) closePane(t, p); },
+  tube: m => { const p = findPane(m.id)[1]; if (p) tubeSheet(p); }, tubeset: m => tubeSet(m), lesson: m => lesson(m), closeme: m => { const [t, p] = findPane(m.id); if (t) closePane(t, p); },
   noted: m => { const [t, p] = findPane(m.id); if (t) { t.focus = t.panes.indexOf(p); activate(t); } },
   sync: m => sync(m.k, m.v), tabs: m => takeTabs(m.tabs ?? [], m.how),
   crash: m => { const [t, p] = findPane(m.id); if (!p) return; kill(p); toast(tr('{0} has stopped working', title(p)), tr('Reload'), render); },

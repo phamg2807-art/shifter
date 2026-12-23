@@ -1,6 +1,6 @@
 // Extensions: Shifter's own packs, and those from the Chrome and Edge stores.
 import { tr } from './words.js';
-import { $, h, empty, ask, S, set, save, icon, PACKS, MODES, has, curPane, openTab, openPage, float, closeLayer, toast, redraw, over, uid, secret } from './app.js';
+import { $, h, empty, ask, S, set, save, icon, PACKS, MODES, has, curPane, openTab, openPage, float, closeLayer, toast, redraw, over, uid, secret, leave } from './app.js';
 import { startLab } from './lab.js';
 
 /** The extension a store page is about. */
@@ -47,8 +47,8 @@ export async function install(s, found) {
 let had = '';
 export function storeBar() {
   const p = curPane(), s = !secret() && p && storeOf(p.url), k = s ? s.id : '';
-  if (k === had && !!$('#storebar') === !!k) return;
-  had = k; $('#storebar')?.remove();
+  if (k === had && !!$('#storebar:not(.going)') === !!k) return;
+  had = k; leave($('#storebar:not(.going)'), { opacity: 0, transform: 'translateY(14px)' }, 170);
   if (s) document.body.append(h('div', { id: 'storebar', class: 'float' }, icon('puzzle'), h('span', { class: 'cutoff' }, tr('Can be added to Shifter')), h('button', { class: 'btn go', onclick: () => install(s) }, tr('Add extension'))));
   over();
 }

@@ -1,5 +1,6 @@
 // Bringing data over from other browsers. Everything that can go wrong is found out before Shifter restarts, never after.
 import { tr, LOCALE } from './words.js';
+import { layout } from './hull.js';
 import { h, ask, post, save, set, store, info, S, ib, float, closeLayer, over, redraw, allMarks, uid, saved, secret, toast } from './app.js';
 
 const num = n => n.toLocaleString(LOCALE);
@@ -8,7 +9,7 @@ async function take(s) {
   const r = await ask('import', { from: s.id });
   const have = new Set(allMarks().map(m => m.url)), fresh = l => l.map(m => m.kids ? { ...m, kids: fresh(m.kids) } : m).filter(m => m.kids ? m.kids.length : !have.has(m.url));
   const marks = fresh(r.marks), old = new Set(store.notes.map(n => n.title + n.text)), notes = r.notes.filter(n => !old.has(n.title + n.text));
-  if (marks.length) { store.marks.push(...marks); save('marks'); }
+  if (marks.length) { store.marks.push(...marks); save('marks'); layout(); }
   if (notes.length) { store.notes.push(...notes.map(n => ({ id: uid(), at: Date.now(), ...n }))); save('notes'); }
   const open = new Set(S.tabs.flatMap(t => t.panes.map(p => p.url))), tabs = r.tabs.filter(t => !open.has(t.url) && open.add(t.url));
   S.tabs.push(...tabs.map(t => ({ id: uid(), ws: secret() ? S.ws[0].id : S.cur, pin: t.pinned, panes: [{ id: uid(), url: t.url, title: t.title }], focus: 0, x: .5, y: .5 })));

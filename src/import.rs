@@ -143,7 +143,7 @@ pub fn open_data(db: &Db, home: &Path, from: &str) -> Result<Value, String> {
         Ok(n)
     }));
     let icons = take(tr("Icons", "Biểu tượng"), with_copy(&db.0, &d.join("Favicons"), &tmp, |c| {
-        let mut st = c.prepare("SELECT m.page_url, b.image_data FROM src.icon_mapping m JOIN src.favicon_bitmaps b ON b.icon_id = m.icon_id WHERE b.width BETWEEN 16 AND 64 AND length(b.image_data) > 0 ORDER BY b.width")?;
+        let mut st = c.prepare("SELECT m.page_url, b.image_data FROM src.icon_mapping m JOIN src.favicon_bitmaps b ON b.icon_id = m.icon_id WHERE b.width BETWEEN 16 AND 256 AND length(b.image_data) > 0 ORDER BY b.width")?;
         let mut rows = st.query([])?;
         let mut best = std::collections::HashMap::new();
         while let Some(r) = rows.next()? {

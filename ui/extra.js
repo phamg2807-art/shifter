@@ -7,6 +7,7 @@ import { forget } from './quick.js';
 import { openPeek } from './peek.js';
 import { read } from './read.js';
 import { capture, cropUrl } from './crop.js';
+import { tubeSheet, videoIn } from './tube.js';
 import { sendTo, aiName, keySheet } from './keys.js';
 import { addNote, askPage } from './lab.js';
 import { examPanel, newCard } from './study.js';
@@ -120,7 +121,7 @@ export function shipMenu(at) {
     h('hr'),
     [['copy', tr('New window'), () => newWindow(), 'Ctrl+N'], ['mask', tr('Private tab'), () => goPrivate(), 'Ctrl+Shift+N'], ['reopen', tr('Reopen closed tab'), reopen, 'Ctrl+Shift+T'], ['bolt', tr('Find a command'), () => omni('', true), 'F2']].map(([i, t, f, k]) => row([i, t, go(f), k])),
     h('hr'),
-    [web && ['crop', tr('Capture and crop page'), () => capture(), 'Ctrl+Shift+S'], web && has('study') && ['cap', tr('Exam mode'), examPanel, 'Ctrl+Shift+E'], has('dev') && ['pulse', 'Dev Tools', devBeside, 'Ctrl+Shift+I'], has('lab') && ['user', info.who ? tr('Profile: {0}', info.who) : tr('Profiles'), () => manyMenu(at)], ['key', tr('Shortcuts'), keySheet, 'Ctrl+/']].filter(Boolean).map(([i, t, f, k]) => row([i, t, go(f), k])),
+    [web && videoIn(p.url) && ['down', tr('Download video or sound'), () => tubeSheet(p)], web && ['crop', tr('Capture and crop page'), () => capture(), 'Ctrl+Shift+S'], web && has('study') && ['cap', tr('Exam mode'), examPanel, 'Ctrl+Shift+E'], has('dev') && ['pulse', 'Dev Tools', devBeside, 'Ctrl+Shift+I'], has('lab') && ['user', info.who ? tr('Profile: {0}', info.who) : tr('Profiles'), () => manyMenu(at)], ['key', tr('Shortcuts'), keySheet, 'Ctrl+/']].filter(Boolean).map(([i, t, f, k]) => row([i, t, go(f), k])),
     h('button', { class: 'mem', title: tr('Put all background tabs to sleep to free RAM'), onclick: go(sleepAll) }, h('span', {}, tr('Using '), mem, tr('. Click to reduce.'))),
     h('div', { class: 'shipfoot' }, h('div', { class: 'seg', role: 'group', 'aria-label': tr('Appearance') }, look('light', tr('Light'), 'sun'), look('dark', tr('Dark'), 'moon'), look('oled', 'OLED')),
       web ? h('div', { class: 'seg', role: 'group', 'aria-label': tr('Zoom') }, h('button', { 'aria-label': tr('Zoom out'), onclick: step(-10) }, '−'), num, h('button', { 'aria-label': tr('Zoom in'), onclick: step(10) }, '+')) : null));

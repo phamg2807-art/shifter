@@ -7,6 +7,7 @@ import { over } from './hull.js';
 import { drawBar } from './bar.js';
 import { float, toast, closeLayer } from './float.js';
 import { render } from './pages.js';
+import { tubeGet } from './tube.js';
 
 export const nameOf = p => p.split(/[\\/]/).pop();
 const KINDS = [['pic', /^(png|jpe?g|gif|webp|avif|svg|psd|heic|bmp)$/], ['film', /^(mp4|mkv|webm|mov|avi|mp3|m4a|flac|wav|ogg)$/], ['doc', /^(pdf|docx?|txt|md|pptx?|xlsx?|csv|epub)$/], ['pack', /^(zip|rar|7z|tar|gz|iso)$/], ['app', /^(exe|msi|apk|dmg|appx|bat)$/]];
@@ -38,8 +39,8 @@ function words(d) {
   return [of, v > 0 && `${size(v)}/s`, v > 0 && d.all > 0 && left((d.all - d.got) / v)].filter(Boolean).join(', ');
 }
 const send = (d, a) => post('dl', { key: d.key, a });
-const drop = d => { send(d, 'cancel'); if (d.state) { dls.delete(d.key); changed(); } };
-const again = d => { if (d.key) dls.delete(d.key); openTab(d.url); changed(); };
+const drop = d => { send(d, 'cancel'); if (d.state || d.tube) { dls.delete(d.key); changed(); } };
+const again = d => { if (d.key) dls.delete(d.key); d.tube ? tubeGet({ ...d.tube, priv: d.priv }) : openTab(d.url); changed(); };
 const forget = async d => { if (d.key) dls.delete(d.key); await ask('dlsdel', { path: d.path }); await past(); changed(); };
 
 /** One file. `tell` brings the numbers up to date without building the row anew. */
@@ -47,7 +48,7 @@ export function fileRow(d) {
   const k = stage(d), line = h('small', { class: `num cutoff${k === 'cut' ? ' bad' : ''}` }), fill = h('i'), done = k === 'done';
   const e = h('div', { class: `dl ${k}` }, sheet(d.path),
     done ? h('button', { class: 'm', title: d.path, onclick: () => { closeLayer(); openFile(d.path); } }, h('b', { class: 'cutoff' }, nameOf(d.path)), line) : h('div', { class: 'm' }, h('b', { class: 'cutoff', title: d.path }, nameOf(d.path)), line, h('span', { class: 'barx' }, fill)),
-    k === 'on' ? ib('pause', tr('Pause'), () => send(d, 'pause')) : done ? ib('folder', tr('Show in folder'), () => { closeLayer(); openFile(d.path, true); }) : d.more ? ib('play', tr('Resume'), () => send(d, 'resume')) : ib('reload', tr('Download again'), () => again(d)),
+    k === 'on' && d.tube ? null : k === 'on' ? ib('pause', tr('Pause'), () => send(d, 'pause')) : done ? ib('folder', tr('Show in folder'), () => { closeLayer(); openFile(d.path, true); }) : d.more ? ib('play', tr('Resume'), () => send(d, 'resume')) : ib('reload', tr('Download again'), () => again(d)),
     done ? ib('x', tr('Take off the list'), () => forget(d), 'late') : ib('x', tr('Cancel download'), () => drop(d)));
   e.tell = n => { line.textContent = words(n); if (!done) { fill.style.width = n.all > 0 ? `${100 * n.got / n.all}%` : ''; fill.classList.toggle('free', !(n.all > 0) && k === 'on'); } };
   e.tell(d);
@@ -94,14 +95,14 @@ function downPanel(at) {
   at = $('#bar .dlb') ?? at;
   const head = h('h3', { class: 'grow' }), sum = h('small', { class: 'num' }), all = h('button', { class: 'btn' }), box = h('div', { class: 'list' }), sync = rowsIn(box);
   const tell = () => {
-    const act = running().reverse(), mine = new Set([...dls.values()].map(d => d.path)), on = busy(), held = act.filter(d => stage(d) === 'held');
+    const act = running().reverse(), mine = new Set([...dls.values()].map(d => d.path)), on = busy(), held = act.filter(d => stage(d) === 'held'), stops = on.filter(d => !d.tube);
     const old = [...[...dls.values()].filter(d => stage(d) === 'done').reverse(), ...kept.filter(d => !mine.has(d.path))].filter((d, i, l) => l.findIndex(x => x.path === d.path) === i);
     const v = on.reduce((a, d) => a + pace(d), 0), rest = on.reduce((a, d) => a + Math.max(0, d.all - d.got), 0);
     head.replaceChildren(on.length ? tr('Downloading {0} {0|file|files}', on.length) : tr('Downloads'), sum);
     sum.textContent = on.length > 1 && v > 0 ? `${size(v)}/s, ${left(rest / v)}` : '';
-    all.hidden = act.length < 2 || !on.length && !held.length;
-    all.textContent = on.length ? tr('Pause all') : tr('Resume all');
-    all.onclick = () => (on.length ? on : held).forEach(d => send(d, on.length ? 'pause' : 'resume'));
+    all.hidden = act.length < 2 || !stops.length && !held.length;
+    all.textContent = stops.length ? tr('Pause all') : tr('Resume all');
+    all.onclick = () => (stops.length ? stops : held).forEach(d => send(d, stops.length ? 'pause' : 'resume'));
     if (sync([...act, ...old.slice(0, Math.max(4, 12 - act.length))])) over();
   };
   const e = h('div', { class: 'glass panel downs', role: 'dialog', 'aria-label': tr('Downloads') }, h('div', { class: 'row' }, head, all), box,
@@ -125,7 +126,7 @@ export function downTold(m) {
   if (m.bare) leaveBare(m.bare);
   const moved = old?.state !== m.state || old.more !== m.more || old.why !== m.why;
   if (old && moved && !$('#layer .downs')) {
-    if (stage(m) === 'cut') toast(tr('Download of {0} was interrupted', name), tr('View'), () => openPage('downloads'));
+    if (stage(m) === 'cut') m.err ? toast(m.err) : toast(tr('Download of {0} was interrupted', name), tr('View'), () => openPage('downloads'));
     if (m.state === 2) { fresh = true; toast(tr('Downloaded {0}', name), tr('Open'), () => openFile(m.path)); }
   }
   if (!moved) { const b = $('#bar .dlb'); if (b) turn(b); draw?.(); lists.forEach(f => f()); return; }

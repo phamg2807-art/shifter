@@ -21,6 +21,8 @@ const text = `# Third-party work
 - **SponsorBlock** data: CC BY-NC-SA 4.0. https://sponsor.ajay.app
 - Weather from **Open-Meteo**, CC BY 4.0. https://open-meteo.com
 - Lyrics from **LRCLIB**. https://lrclib.net
+- Towns and districts from **BigDataCloud**, only when you let the weather follow you. https://www.bigdatacloud.com
+- To save YouTube videos, once you agree: **yt-dlp** (Unlicense, its Windows file GPL-3.0-or-later, https://github.com/yt-dlp/yt-dlp), **FFmpeg** (GPL-3.0, https://github.com/yt-dlp/FFmpeg-Builds) and **Deno** (MIT, https://github.com/denoland/deno). They run as programs of their own.
 
 ## From Microsoft
 

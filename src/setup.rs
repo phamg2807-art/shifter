@@ -1,6 +1,6 @@
 //! Installs and removes Shifter for the current Windows account, without administrator rights.
 //! The installer is this same program under a name with "setup" in it.
-use crate::{fatal, many, system::{processes, reg_set, NO_WINDOW}};
+use crate::{fatal, many, system::{processes, reg_set, register_browser, NO_WINDOW}};
 use std::{fs, os::windows::process::CommandExt, path::{Path, PathBuf}, process::Command};
 use webview2_com::Microsoft::Web::WebView2::Win32::GetAvailableCoreWebView2BrowserVersionString;
 use windows::{
@@ -131,7 +131,34 @@ fn install(exe: &Path, dir: &Path) -> Result<PathBuf, String> {
     }
     for k in ["NoModify", "NoRepair"] { unsafe { let _ = RegSetKeyValueW(HKEY_CURRENT_USER, &HSTRING::from(&key), &HSTRING::from(k), REG_DWORD.0, Some(&1u32 as *const _ as _), 4); } }
     if let Some(l) = shortcut() { link(&l, &to).map_err(|x| e(&x))?; }
+    if name() == "Shifter" { register_browser(&to); }
     Ok(to)
+}
+/// Whether the Start menu, and so Windows Search, has a Shifter that still exists.
+pub fn in_start() -> bool {
+    let Some(l) = shortcut().filter(|l| l.exists()) else { return false };
+    let to = || -> Win<String> {
+        unsafe {
+            let s: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
+            s.cast::<IPersistFile>()?.Load(&HSTRING::from(l.as_path()), STGM_READ)?;
+            let mut b = [0u16; 1024];
+            s.GetPath(&mut b, std::ptr::null_mut(), 0)?;
+            Ok(String::from_utf16_lossy(&b[..b.iter().position(|c| *c == 0).unwrap_or(0)]))
+        }
+    };
+    to().is_ok_and(|p| Path::new(&p).exists())
+}
+/// Puts this copy in the Start menu.
+pub fn to_start() -> bool { std::env::current_exe().is_ok_and(|e| shortcut().is_some_and(|l| link(&l, &e).is_ok())) }
+/// A copy that no installer put here introduces itself to Windows once. The user may take the shortcut away again; only one that leads nowhere is mended.
+pub fn settle_in(first: bool) {
+    if std::env::current_exe().map_or(true, |e| is_setup(&e)) { return; }
+    std::thread::spawn(move || unsafe {
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        if !in_start() && (first || shortcut().is_some_and(|l| l.exists())) { to_start(); }
+        if first { if let Ok(e) = std::env::current_exe() { register_browser(&e); } }
+        CoUninitialize();
+    });
 }
 fn link(at: &Path, to: &Path) -> Win<()> {
     unsafe {

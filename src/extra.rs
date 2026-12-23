@@ -48,6 +48,74 @@ pub fn get_picture(url: &str) -> Option<Vec<u8>> {
     std::io::Read::read_to_end(&mut std::io::Read::take(r.into_body().as_reader(), 300_000), &mut b).ok()?;
     (b.len() < 300_000 && picture(&b).is_some()).then_some(b)
 }
+/// How many points wide a picture is, told by its first bytes. A drawing fits any size.
+pub fn points(b: &[u8]) -> u32 {
+    let n = |i: usize| b.get(i).map_or(0, |v| *v as u32);
+    match picture(b) {
+        Some("image/svg+xml") => 4096,
+        Some("image/png") => n(16) << 24 | n(17) << 16 | n(18) << 8 | n(19),
+        Some("image/x-icon") => (0..n(4) as usize).map(|i| b.get(6 + i * 16).map_or(0, |v| if *v == 0 { 256 } else { *v as u32 })).max().unwrap_or(0),
+        Some("image/gif") => n(6) | n(7) << 8,
+        // JPEG and WebP are only ever used for the large ones.
+        Some(_) => 96,
+        None => 0,
+    }
+}
+/// Icon addresses in the order to try them: drawings, then the site's own icon in a good size, then the one for phones, then the rest.
+pub fn rank(page: &str, offers: Vec<(String, u32, bool)>) -> Vec<String> {
+    let Some(origin) = page.strip_prefix("https://").map(|r| format!("https://{}", r.split(['/', '?', '#']).next().unwrap_or(""))) else { return vec![] };
+    let mut l: Vec<(u32, u32, String)> = offers.into_iter().filter(|o| o.0.starts_with("https://")).map(|(u, s, apple)| {
+        let svg = u.split(['?', '#']).next().is_some_and(|p| p.ends_with(".svg"));
+        if svg { (0, 0, u) } else if !apple && s >= 48 { (1, s, u) } else if apple { (2, s, u) } else { (4, 999u32.saturating_sub(s), u) }
+    }).collect();
+    l.extend([(3, 0, format!("{origin}/apple-touch-icon.png")), (5, 0, format!("{origin}/favicon.ico"))]);
+    l.sort();
+    let mut seen = std::collections::HashSet::new();
+    l.into_iter().map(|x| x.2).filter(|u| seen.insert(u.clone())).take(8).collect()
+}
+/// Blocking: the first picture that is sharp on any screen, or else the largest there is.
+pub fn best_picture(urls: &[String]) -> Option<Vec<u8>> {
+    let mut best: Option<Vec<u8>> = None;
+    for u in urls {
+        let Some(b) = get_picture(u) else { continue };
+        if points(&b) >= 64 { return Some(b); }
+        if best.as_ref().is_none_or(|x| points(x) < points(&b)) { best = Some(b); }
+    }
+    best
+}
+/// Blocking: the icons named in the head of a site's page.
+pub fn offers(url: &str) -> Vec<(String, u32, bool)> {
+    let read = || -> Option<String> {
+        let r = crate::lab::agent(Some(std::time::Duration::from_secs(12))).get(url).call().ok().filter(|r| r.status() == 200)?;
+        let mut b = vec![];
+        std::io::Read::read_to_end(&mut std::io::Read::take(r.into_body().as_reader(), 400_000), &mut b).ok()?;
+        Some(String::from_utf8_lossy(&b).into_owned())
+    };
+    read().map_or(vec![], |t| links(url, &t))
+}
+fn links(page: &str, html: &str) -> Vec<(String, u32, bool)> {
+    let (tag, attr) = (regex::Regex::new(r"(?is)<link\b[^>]*>").unwrap(), regex::Regex::new(r#"(?is)\b(rel|href|sizes|media)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))"#).unwrap());
+    let origin = page.split('/').take(3).collect::<Vec<_>>().join("/");
+    tag.find_iter(html).filter_map(|t| {
+        let mut m: HashMap<String, String> = HashMap::new();
+        for c in attr.captures_iter(t.as_str()) { m.insert(c[1].to_lowercase(), c.get(2).or(c.get(3)).or(c.get(4)).map_or("", |v| v.as_str()).replace("&amp;", "&")); }
+        let rel = m.get("rel")?.to_lowercase();
+        let apple = rel.starts_with("apple-touch-icon");
+        if m.contains_key("media") || !apple && !rel.split_whitespace().any(|r| r == "icon") { return None; }
+        let u = m.get("href")?.trim();
+        let u = if u.contains("://") { u.into() } else if u.starts_with("//") { format!("https:{u}") } else if u.contains(':') { return None } else { format!("{origin}/{}", u.trim_start_matches('/')) };
+        Some((u, m.get("sizes").and_then(|s| s.to_lowercase().split(['x', ' ']).next()?.parse().ok()).unwrap_or(0), apple))
+    }).take(20).collect()
+}
+#[test]
+fn finds_the_sharp_icon() {
+    let l = links("https://a.vn/x/y", r#"<LINK rel="shortcut icon" href="/f.ico"><link rel=icon sizes=32x32 href=s.png><link href='//c.vn/b.png?a=1&amp;b=2' sizes="192x192" rel='icon'><link rel="apple-touch-icon" href="https://a.vn/t.png"><link rel="stylesheet" href="/x.css"><link rel="icon" href="data:,">"#);
+    assert_eq!(l, vec![("https://a.vn/f.ico".into(), 0, false), ("https://a.vn/s.png".into(), 32, false), ("https://c.vn/b.png?a=1&b=2".into(), 192, false), ("https://a.vn/t.png".into(), 0, true)]);
+    assert_eq!(rank("https://a.vn/x", l), ["https://c.vn/b.png?a=1&b=2", "https://a.vn/t.png", "https://a.vn/apple-touch-icon.png", "https://a.vn/s.png", "https://a.vn/f.ico", "https://a.vn/favicon.ico"]);
+    assert!(rank("http://a.vn/", vec![]).is_empty());
+    assert_eq!(points(&[0, 0, 1, 0, 2, 0, 16, 16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]), 256);
+    assert_eq!(points(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\xb4\0\0\0\xb4"), 180);
+}
 #[test]
 fn tells_pictures_apart() {
     assert_eq!(picture(b"<?xml version='1.0'?>\n<svg xmlns='x'/>"), Some("image/svg+xml"));

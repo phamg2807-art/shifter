@@ -36,6 +36,24 @@ pub struct Lab {
     cpu: RefCell<(u64, u64)>,
 }
 
+/// Ties a program to a job, which takes its whole process tree with it when it is stopped or Shifter ends.
+pub fn leash(child: &mut std::process::Child) -> Result<HANDLE, String> {
+    unsafe {
+        let job = CreateJobObjectW(None, PCWSTR::null()).map_err(|e| { let _ = child.kill(); e.to_string() })?;
+        let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+        info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        let _ = SetInformationJobObject(job, JobObjectExtendedLimitInformation, &info as *const _ as _, size_of_val(&info) as u32);
+        if let Err(e) = AssignProcessToJobObject(job, HANDLE(child.as_raw_handle())) {
+            // Without it nothing could stop the command later. One that is already over has nothing to stop.
+            if !matches!(child.try_wait(), Ok(Some(_))) {
+                let _ = (child.kill(), CloseHandle(job));
+                return Err(say!("Couldn't run it: {}", "Không chạy được: {}", e.message()));
+            }
+        }
+        Ok(job)
+    }
+}
+
 impl Lab {
     /// Runs a command line; every output line and the exit code reach the UI as `proc` events.
     /// `input` goes to the command's standard input, never into the command line, so text from a page cannot become a command.
@@ -48,22 +66,8 @@ impl Lab {
         if !cwd.is_empty() {
             c.current_dir(cwd);
         }
-        let job = unsafe { CreateJobObjectW(None, PCWSTR::null()) }.map_err(|e| e.to_string())?;
-        let mut child = c.spawn().map_err(|e| { unsafe { let _ = CloseHandle(job); } say!("Couldn't run it: {e}", "Không chạy được: {e}") })?;
-        // The job makes sure a stopped command takes its whole process tree with it.
-        let job = unsafe {
-            let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
-            info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-            let _ = SetInformationJobObject(job, JobObjectExtendedLimitInformation, &info as *const _ as _, size_of_val(&info) as u32);
-            if let Err(e) = AssignProcessToJobObject(job, HANDLE(child.as_raw_handle())) {
-                // Without it nothing could stop the command later. One that is already over has nothing to stop.
-                if !matches!(child.try_wait(), Ok(Some(_))) {
-                    let _ = (child.kill(), CloseHandle(job));
-                    return Err(say!("Couldn't run it: {}", "Không chạy được: {}", e.message()));
-                }
-            }
-            job
-        };
+        let mut child = c.spawn().map_err(|e| say!("Couldn't run it: {e}", "Không chạy được: {e}"))?;
+        let job = leash(&mut child)?;
         self.jobs.borrow_mut().insert(id.into(), job);
         if let (Some(mut to), Some(text)) = (child.stdin.take(), input) {
             std::thread::spawn(move || to.write_all(text.as_bytes()));
@@ -329,20 +333,39 @@ fn reads_the_card() {
     assert!(v["total"].as_f64().unwrap() > 0.0);
 }
 
-/// Blocking: search suggestions for the address bar.
 /// Open-Meteo: the place of a town by its name, or the weather at a place. Two decimals, about a kilometre, are all it is told.
 pub fn weather(town: &str, at: Option<(f64, f64)>) -> Result<Value, String> {
     let ask = |r: ureq::RequestBuilder<ureq::typestate::WithoutBody>| -> Option<Value> { serde_json::from_str(&r.call().ok().filter(|r| r.status() == 200)?.body_mut().read_to_string().ok()?).ok() };
     let web = agent(Some(Duration::from_secs(12)));
     let got = match at {
         Some((lat, lon)) => ask(web.get("https://api.open-meteo.com/v1/forecast").query("latitude", format!("{lat:.2}")).query("longitude", format!("{lon:.2}"))
-            .query("current", "temperature_2m,weather_code,is_day").query("hourly", "temperature_2m,weather_code,is_day").query("daily", "temperature_2m_max,temperature_2m_min").query("timezone", "auto").query("forecast_days", "2"))
+            .query("current", "temperature_2m,weather_code,is_day,apparent_temperature,relative_humidity_2m,wind_speed_10m").query("hourly", "temperature_2m,weather_code,is_day").query("daily", "temperature_2m_max,temperature_2m_min").query("timezone", "auto").query("forecast_days", "2"))
             .filter(|v| v["current"]["temperature_2m"].is_number() && v["hourly"]["time"].is_array() && v["daily"]["temperature_2m_min"].is_array()),
-        None => ask(web.get("https://geocoding-api.open-meteo.com/v1/search").query("name", town).query("count", "1").query("language", tr("en", "vi")))
-            .map(|v| { let t = &v["results"][0]; if t["name"].is_string() { json!({"name": t["name"], "lat": t["latitude"], "lon": t["longitude"]}) } else { Value::Null } }),
+        None => ask(web.get("https://geocoding-api.open-meteo.com/v1/search").query("name", town).query("count", "8").query("language", tr("en", "vi")))
+            .map(|v| v["results"].as_array().into_iter().flatten().filter(|t| t["name"].is_string()).map(|t| json!({"name": t["name"], "area": ([&t["admin1"], &t["country"]].iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join(", ")), "lat": t["latitude"], "lon": t["longitude"]})).collect()),
     };
     got.ok_or_else(|| tr("Couldn't get the weather, check your network", "Không lấy được thời tiết, kiểm tra mạng").into())
 }
+/// Blocking: the town the user is in, only ever asked for by them. Windows says where that is; where it may not, the network address tells roughly.
+pub fn here() -> Result<Value, String> {
+    use windows::{Devices::Geolocation::*, Foundation::TimeSpan};
+    let place = || -> windows::core::Result<(f64, f64)> {
+        if Geolocator::RequestAccessAsync()?.join()? != GeolocationAccessStatus::Allowed { return Err(windows::Win32::Foundation::E_ACCESSDENIED.into()); }
+        let s = |n: i64| TimeSpan { Duration: n * 10_000_000 };
+        let p = Geolocator::new()?.GetGeopositionAsyncWithAgeAndTimeout(s(900), s(8))?.join()?.Coordinate()?.Point()?.Position()?;
+        Ok((p.Latitude, p.Longitude))
+    };
+    let at = place().ok();
+    let mut r = agent(Some(Duration::from_secs(12))).get("https://api.bigdatacloud.net/data/reverse-geocode-client").query("localityLanguage", tr("en", "vi"));
+    if let Some((lat, lon)) = at { r = r.query("latitude", format!("{lat:.2}")).query("longitude", format!("{lon:.2}")); }
+    let v: Option<Value> = r.call().ok().filter(|r| r.status() == 200).and_then(|mut r| r.body_mut().read_to_string().ok()).and_then(|t| serde_json::from_str(&t).ok());
+    let v = v.filter(|v| v["latitude"].is_number()).ok_or_else(|| tr("Couldn't find where you are. Search for your town instead.", "Không xác định được bạn đang ở đâu. Hãy tìm tên nơi bạn ở."))?;
+    let name = |l: &[&str]| l.iter().find_map(|k| v[*k].as_str().filter(|s| !s.is_empty())).unwrap_or("").to_string();
+    // The network address only knows the province or a large city nearby, so no smaller place is claimed.
+    let name = if at.is_some() { name(&["locality", "city", "principalSubdivision"]) } else { name(&["city", "principalSubdivision", "locality"]) };
+    Ok(json!({"name": name, "area": v["principalSubdivision"], "lat": v["latitude"], "lon": v["longitude"], "rough": at.is_none()}))
+}
+/// Blocking: search suggestions for the address bar.
 pub fn suggest(q: &str) -> Value {
     let run = || -> Option<Value> {
         let text = agent(Some(Duration::from_secs(3)))

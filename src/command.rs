@@ -207,7 +207,9 @@ unsafe fn windows(q: &Ask, c: &str) -> bool {
         "notify" => system::notify(a, &q.s("title"), &q.s("text")),
         "stay" => a.stay.set(m["on"] == true),
         "autorun" => q.reply(json!(system::autorun(Some(m["on"] == true)))),
-        "default" => q.reply(json!(system::register_browser())),
+        "default" => q.reply(json!(system::pick_default())),
+        "usual" => q.reply(json!({"def": system::is_default(), "start": crate::setup::in_start()})),
+        "tostart" => q.reply(json!(crate::setup::to_start())),
         "window" => q.result(many::window(a, &m["state"], m["x"].as_f64().zip(m["y"].as_f64()).map(|(x, y)| ((x * a.scale() as f64) as i32, (y * a.scale() as f64) as i32)))),
         "windows" => q.reply(many::others(a)),
         "give" => q.result(many::give(a, m["n"].as_u64().unwrap_or(0) as u32, &m["tabs"])),
@@ -245,10 +247,18 @@ unsafe fn stored(q: &Ask, c: &str) -> bool {
         }
         "suggest" => { let q = q.s("q"); answer(r, move || lab::suggest(&q)) }
         "weather" => { let (t, at) = (q.s("q"), m["lat"].as_f64().zip(m["lon"].as_f64())); outcome(r, move || lab::weather(&t, at)) }
+        "tubeget" => {
+            let folder = profile(a).map(|p| read(|x| p.DefaultDownloadFolderPath(x))).unwrap_or_default();
+            q.result(crate::tube::start(a, &q.s("id"), &q.s("kind"), &q.s("q"), &q.s("title"), &folder, m["priv"] == true));
+        }
+        "tubetools" => { let d = a.home.clone(); outcome(r, move || crate::tube::fetch(&d)) }
+        "here" => outcome(r, lab::here),
+        "icon" => { let u = q.s("url"); outcome(r, move || page::fetch_icon(&u)) }
         "report" => q.reply(json!(std::fs::read_to_string(a.home.join("crash.txt")).ok())),
         "dls" => q.reply(a.db.downloads()),
         "dlsdel" => { a.db.forget_download(m["path"].as_str()); q.reply(json!(true)); }
         "dl" => {
+            if q.s("a") == "cancel" && crate::tube::stop(a, m["key"].as_i64().unwrap_or(-1)) { return true; }
             let op = a.downloads.borrow().get(&m["key"].as_i64().unwrap_or(-1)).map(|d| d.op.clone());
             if let Some(op) = op {
                 let _ = match q.s("a").as_str() { "cancel" => op.Cancel(), "pause" => op.Pause(), _ => op.Resume() };

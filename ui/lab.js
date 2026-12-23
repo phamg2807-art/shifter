@@ -1,9 +1,10 @@
 // The Lab: AI servers and answers, processes, hardware meters, tasks and notes. Chat and workflows have their own files.
 import { tr } from './words.js';
 import { boardView } from './board.js';
-import { chatView, attach } from './chat.js';
+import { chatView, attach, attachPicture } from './chat.js';
 import { flowsView, startFlows } from './flow.js';
 import { paint } from './talk.js';
+import { lift, formula } from './math.js';
 import { h, $, empty, info, ask, post, uid, icon, ib, size, set, store, save, toast, form, menu, cur, curPane, isWeb, openTab, openPage, hostOf, secret, spark, copied } from './app.js';
 
 const TABS = [['home', tr('Overview')], ['chat', tr('Chat')], ['flows', tr('Workflows')], ['models', tr('Models')], ['jobs', tr('Processes')], ['board', tr('Tasks and notes')]];
@@ -35,6 +36,13 @@ watch.tell = t => eyes.forEach(f => f(t));
 export const again = t => { if (root && tab === t && t !== 'home') root.show(t); watch.tell(t === 'home' ? 'jobs' : t); };
 export function openLab(t) { tab = t; if (root) root.show(t); else openPage('lab'); }
 again.tell = t => watch.tell(t); again.open = openLab;
+/** Opens the chat beside the page with a picture of it and a question, for the user to send. */
+export function attachPic(pic, name, q) {
+  if (secret()) return toast(tr("AI doesn't read private tabs"));
+  attachPicture(pic, name, q);
+  tab = 'chat';
+  if (root) root.show('chat'); else if (cur().panes.length < 4) openTab('ship:lab', { beside: true }); else openPage('lab');
+}
 /** Opens the chat beside the page being read, with that page attached. */
 export function askPage(sel) {
   const p = curPane();
@@ -153,13 +161,16 @@ export const complete = (messages, onText, id, model) => stream(messages, { mode
 
 /** Markdown as page elements. Everything goes in as text, so an answer can never bring markup of its own. */
 export function rich(text) {
-  const out = [], inline = t => t.split(/(`[^`\n]+`|\*\*[^*\n]+\*\*|\[[^\]\n]+\]\(https?:[^)\s]+\)|(?<![\w*])\*[^*\n]+\*(?![\w*]))/g).filter(Boolean).map(x => {
+  const out = []; let sums;
+  const inline = t => t.split(/(\uE000\d+\uE001|`[^`\n]+`|\*\*[^*\n]+\*\*|\[[^\]\n]+\]\(https?:[^)\s]+\)|(?<![\w*])\*[^*\n]+\*(?![\w*]))/g).filter(Boolean).map(x => {
+    const f = /^\uE000(\d+)\uE001$/.exec(x); if (f) return formula(...sums[f[1]]);
     const l = /^\[([^\]]+)\]\((https?:[^)\s]+)\)$/.exec(x);
-    return l ? h('button', { class: 'link', title: l[2], onclick: () => openTab(l[2]) }, l[1]) : /^`.+`$/.test(x) ? h('code', {}, x.slice(1, -1)) : /^\*\*.+\*\*$/.test(x) ? h('b', {}, x.slice(2, -2)) : /^\*.+\*$/.test(x) ? h('em', {}, x.slice(1, -1)) : x;
+    return l ? h('button', { class: 'link', title: l[2], onclick: () => openTab(l[2]) }, l[1]) : /^`.+`$/.test(x) ? h('code', {}, x.slice(1, -1)) : /^\*\*.+\*\*$/.test(x) ? h('b', {}, inline(x.slice(2, -2))) : /^\*.+\*$/.test(x) ? h('em', {}, inline(x.slice(1, -1))) : x;
   });
   text.split('```').forEach((part, i) => {
     if (i % 2) { const lang = /^([\w+#.-]*)\n/.exec(part)?.[1] ?? '', code = part.replace(/^[\w+#.-]*\n/, '').replace(/\n$/, ''); return out.push(h('div', { class: 'pre' }, lang ? h('small', {}, lang) : null, h('pre', {}, paint(code, lang).map(([k, t]) => k ? h('i', { class: k }, t) : t)), ib('copy', tr('Copy code'), () => { copied(code, tr('Code copied')); }))); }
     let list = null, rows = null;
+    [part, sums] = lift(part.replace(/[\uE000\uE001]/g, ''));
     for (const line of part.split('\n')) {
       const li = /^\s*(?:([-*•])|(\d+)[.)])\s+(.*)/.exec(line), hd = /^(#{1,6})\s+(.*)/.exec(line), td = /^\s*\|(.+)\|\s*$/.exec(line);
       if (td) { list = null; if (/^[\s|:-]+$/.test(td[1])) continue; if (!rows) out.push(h('div', { class: 'tbl' }, rows = h('table'))); rows.append(h('tr', {}, td[1].split('|').map(c => h(rows.children.length ? 'td' : 'th', {}, inline(c.trim()))))); continue; }

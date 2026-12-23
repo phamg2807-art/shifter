@@ -110,7 +110,7 @@ i{width:1px;height:20px;background:color-mix(in srgb,currentColor 15%,transparen
   return new Promise(done => {
     const keys = e => { if (e.key === 'Escape') { e.preventDefault(); host.shut(); } if (!e.ctrlKey && !e.altKey) e.stopImmediatePropagation(); };
     addEventListener('keydown', keys, true);
-    host.shut = () => { stop(); removeEventListener('keydown', keys, true); document.documentElement.style.overflow = was; host.remove(); done({ size: P.size, look: P.look, rate: P.rate }); };
+    host.shut = () => { stop(); removeEventListener('keydown', keys, true); document.documentElement.style.overflow = was; if (matchMedia('(prefers-reduced-motion:reduce)').matches) host.remove(); else host.animate({ opacity: 0 }, 160).finished.finally(() => host.remove()); done({ size: P.size, look: P.look, rate: P.rate }); };
   });
 }
 

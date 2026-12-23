@@ -889,6 +889,7 @@ precision highp float;in vec2 p;in float h,x;uniform vec4 u;uniform vec3 a,b;out
           const t = video()?.currentTime ?? 0;
           if (loop.a == null) { loop.a = t; say(tr('Point A is set, click again to choose B')); } else if (loop.b == null && t > loop.a) { loop.b = t; say(tr('Looping the chosen part')); } else { loop.a = loop.b = null; say(tr('Loop removed')); }
         }, () => loop.a != null], [tr('Take a picture'), shot], [tr('Picture in picture'), pip, () => !!document.pictureInPictureElement]),
+        window.top === window && el('div', { className: 'ship-chips' }, el('button', { type: 'button', onclick: () => { panel.classList.remove('on'); chrome.webview.postMessage({ shipSave: true }); } }, tr('Download video or sound'))),
         sw(tr('Skip sponsored parts'), 'sponsor', () => { segId = '-'; sponsor(); }), sw(tr('Autoplay the next video'), 'next', flags)]],
       [tr('Sound'), [
         el('label', { className: 'ship-row' }, el('span', {}, tr('Listening mode'), el('small', {}, tr('Lyrics that follow the song, sound waves, and a smaller picture to save data. Key N'))), (() => { const i = el('input', { type: 'checkbox', className: 'ship-sw', onchange: () => setMusic(i.checked) }); syncs.push(() => { i.checked = cfg.music; }); return i; })()),

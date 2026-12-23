@@ -1,6 +1,6 @@
 [package]
 name = "shifter"
-version = "0.5.4"
+version = "0.5.5"
 edition = "2021"
 description = "A Windows browser with a glass frame, a real sky and an AI lab, built on WebView2"
 license = "MIT"
@@ -30,7 +30,7 @@ strip = true
 [dependencies.windows]
 version = "0.62"
 features = [
-  "Foundation", "Foundation_Numerics", "Foundation_Collections",
+  "Devices_Geolocation", "Foundation", "Foundation_Numerics", "Foundation_Collections",
   "Graphics", "Graphics_Effects", "UI", "UI_Composition", "UI_Composition_Desktop", "System",
   "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_Graphics_Direct2D", "Win32_Graphics_Direct2D_Common",
   "Win32_System_WinRT", "Win32_System_WinRT_Composition", "Win32_System_WinRT_Graphics_Direct2D",

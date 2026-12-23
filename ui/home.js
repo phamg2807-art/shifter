@@ -1,11 +1,12 @@
 // The home page. Each workspace mode has its own: the user's own page under the clouds, an AI board, or what to watch.
 import { tr } from './words.js';
 import { sky, moodNow, MOODS } from './sky.js';
-import { mode as modeNow, $, h, empty, ask, save, set, info, S, cur, paneOf, isWeb, hostOf, fav, icon, ib, go, openTab, omni, menu, form, toast, dark, oled, openPage, lite, pace, skin } from './app.js';
+import { mode as modeNow, $, h, empty, ask, save, set, info, S, cur, paneOf, isWeb, hostOf, fav, icon, ib, go, openTab, omni, menu, form, toast, dark, oled, openPage, lite, pace, skin, leave, reopen, intro, closeLayer, redraw } from './app.js';
 import { boardView } from './board.js';
 import { watch } from './lab.js';
 import { partsOf, known } from './widgets.js';
-import { media, atHomeNow } from './songs.js';
+import { media, atHomeNow, music, playPause, playing, addSongs } from './songs.js';
+import { town } from './weather.js';
 import { skyFrom, pale, isHex } from './hue.js';
 import { studio, pickMedia } from './studio.js';
 
@@ -81,6 +82,7 @@ export const refresh = () => { shown?.ground?.(); shown?.arrange?.(); skin(); };
 
 export function homePage(e, p) {
   const mode = modeNow();
+  e.oncontextmenu = v => { if (!v.defaultPrevented && !v.target.closest('textarea,.answer')) { v.preventDefault(); homeMenu(v, e, mode === 'web'); } };
   if (mode === 'lab' || mode === 'study') { e.classList.replace('start', 'desk'); const b = h('div', { class: 'doc' }); e.append(b); e.stop = boardView(b, p); return; }
   if (mode === 'cinema') { e.classList.replace('start', 'cine'); return cinema(e, p); }
   if (met.has(p.id)) e.classList.add('again'); else met.add(p.id);
@@ -126,27 +128,22 @@ export function homePage(e, p) {
   /** Puts every part where the choices say, and lets those that move glide there. */
   e.arrange = () => {
     const want = homeSet().cols, all = Object.values(want).flat(), was = spots();
-    for (const [k, x] of els) if (!all.includes(k)) { x.stop?.(); eye.unobserve(x.el); x.el.remove(); els.delete(k); }
+    for (const [k, x] of els) if (!all.includes(k)) { x.stop?.(); eye.unobserve(x.el); leave(x.el, { opacity: 0, transform: 'scale(.94)' }, 190, e); els.delete(k); }
     for (const c in cols) { want[c].forEach((k, i) => { const el = els.get(k)?.el ?? make(k); if (cols[c].children[i] !== el) cols[c].insertBefore(el, cols[c].children[i] ?? null); }); cols[c].classList.toggle('none', !want[c].length); }
     glide(was); trim();
   };
-  /** A part is never cut in half: those a column has no room for step aside whole, and a line at its foot says so. */
+  /** A column longer than the page scrolls by itself and fades at the end that has more. */
   const trim = () => {
     if (e.classList.contains('moving')) return;
-    for (const c in cols) {
-      const lane = cols[c], l = [...lane.children].filter(x => x.k); let note = lane.querySelector('.noroom');
-      l.forEach(x => x.classList.remove('over')); note?.remove();
+    for (const lane of Object.values(cols)) {
       if (!lane.clientWidth) continue;
-      const css = getComputedStyle(lane), gap = parseFloat(css.rowGap), room = parseFloat(css.maxHeight) - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom), tall = new Map(l.map(x => [x, x.offsetHeight + gap]));
-      let left = room + gap - l.reduce((n, x) => n + tall.get(x), 0);
-      if (left > -1) continue;
-      left = room - 40;
-      const first = l.filter(x => partsOf()[x.k][4]?.stay), out = [...first, ...l.filter(x => !first.includes(x))].filter(x => { if (first.includes(x) || tall.get(x) <= left) { left -= tall.get(x); return false; } return true; });
-      out.forEach(x => x.classList.add('over'));
-      note = h('button', { class: 'noroom', title: out.map(x => partsOf()[x.k][0]).join(', '), onclick: () => studio(e, 'parts') }, icon('info'), h('span', {}, tr("{0} {0|part doesn't|parts don't} fit. Remove some or move them.", out.length)));
-      lane.append(note);
+      const l = [...lane.children].filter(x => x.k), css = getComputedStyle(lane), need = l.reduce((n, x) => n + x.offsetHeight, 0) + parseFloat(css.rowGap) * (l.length - 1) + parseFloat(css.paddingTop) + parseFloat(css.paddingBottom);
+      lane.classList.toggle('long', need > parseFloat(css.maxHeight) + 1);
+      fade(lane);
     }
   };
+  const fade = lane => { lane.style.setProperty('--a', `${Math.min(28, lane.scrollTop)}px`); lane.style.setProperty('--b', `${Math.max(0, Math.min(28, lane.scrollHeight - lane.clientHeight - lane.scrollTop))}px`); };
+  for (const lane of Object.values(cols)) lane.addEventListener('scroll', () => fade(lane), { passive: true });
   e.trim = trim;
   const spots = () => new Map([...els.values()].map(x => [x.el, x.el.getBoundingClientRect()]));
   const glide = (was, but) => { if (pace(300)) for (const [el, a] of was) { if (el === but || !el.isConnected || !a.width) continue; const b = el.getBoundingClientRect(), x = a.x - b.x, y = a.y - b.y; if (Math.abs(x) + Math.abs(y) > 1) el.animate([{ transform: `translate(${x}px,${y}px)` }, { transform: 'none' }], { duration: pace(300), easing: 'cubic-bezier(.2,.85,.2,1)' }); } };
@@ -195,8 +192,9 @@ export function homePage(e, p) {
     keepHome({ cols: c }); e.arrange(); els.get(k).el.focus();
   }
   eye.observe(hold);
-  e.append(hold, h('button', { class: 'tune', 'aria-label': tr('Personalize'), onclick: () => studio(e) }, icon('brush'), h('span', {}, tr('Personalize'))));
+  e.append(hold);
   e.arrange();
+  if (!set.hinted && !intro()) { set.hinted = true; save('settings'); setTimeout(() => toast(tr('Right-click the home page to change anything on it')), 2500); }
   const un = watch(t => { for (const k of els.keys()) if (partsOf()[k][4]?.on === t) fill(k); });
   shown = e; e.keep = true; atHomeNow(true);
   e.away = () => { if (shown === e) shown = null; under?.rest?.(); atHomeNow(false); };
@@ -226,6 +224,7 @@ export async function places(tray, p) {
     const top = await ask('hist', { q: '', best: true, n: 60 }), seen = new Set();
     list = [...S.tabs.filter(t => t.pin).map(paneOf).filter(x => isWeb(x.url)), ...top].filter(v => { const k = hostOf(v.url); return k && !seen.has(k) && seen.add(k); }).slice(0, 7).map(v => ({ url: new URL(v.url).origin, name: nameOf(v.url) }));
   }
+  tray.add = () => edit();
   const keep = l => { set.tiles = l; save('settings'); places(tray, p); };
   const edit = t => form(t ? tr('Edit shortcut') : tr('Add shortcut'), [{ k: 'url', label: tr('Address'), val: t?.url, hint: 'https://github.com' }, { k: 'name', label: tr('Name'), val: t?.name, hint: tr('Leave empty to name it automatically') }], tr('Save'), v => {
     const url = /^[a-z]+:/i.test(v.url) ? v.url : `https://${v.url}`;
@@ -236,7 +235,7 @@ export async function places(tray, p) {
   let held = null;
   const tile = t => h('button', { class: 'tile', title: t.url, draggable: true, onclick: v => v.ctrlKey ? openTab(t.url, { back: true }) : go(p, t.url), onauxclick: v => v.button === 1 && openTab(t.url, { back: true }),
     ondragstart: v => { held = t; v.dataTransfer.setData('ship/tile', t.url); }, ondragover: v => held && v.preventDefault(), ondrop: v => { if (!held) return; v.preventDefault(); v.stopPropagation(); const l = list.filter(x => x !== held); l.splice(list.indexOf(t), 0, held); keep(l); },
-    oncontextmenu: v => { v.preventDefault(); menu([{ text: tr('Open in a pane beside'), icon: 'split', run: () => openTab(t.url, { beside: true }) }, { text: tr('Edit'), icon: 'edit', run: () => edit(t) }, { text: tr('Remove from home'), icon: 'x', warn: true, run: () => keep(list.filter(x => x !== t)) }], v); } }, fav(t.url), h('span', {}, t.name));
+    oncontextmenu: v => { v.preventDefault(); menu([{ text: tr('Open in a pane beside'), icon: 'split', run: () => openTab(t.url, { beside: true }) }, { text: tr('Edit'), icon: 'edit', run: () => edit(t) }, { text: tr('Remove from home'), icon: 'x', warn: true, run: () => keep(list.filter(x => x !== t)) }], v); } }, fav(t.url, false, 26), h('span', {}, t.name));
   tray.replaceChildren(...list.map(tile), h('button', { class: 'tile more', title: tr('Add shortcut'), onclick: () => edit() }, h('span', { class: 'fav' }, icon('plus')), h('span', {}, tr('Add'))));
 }
 const nameOf = u => { if (/^[\d.:[\]]+$|^localhost/.test(hostOf(u))) return hostOf(u); const k = hostOf(u).split('.');
@@ -259,6 +258,29 @@ async function cinema(e, p) {
   big.onload = () => { if (big.naturalWidth <= 120) big.src = pic(a.v, 'hqdefault'); };
   top.append(h('button', { class: 'lead', title: name(a), onclick: open(a) }, big, h('span', {}, h('small', {}, tr('Watch again')), h('b', {}, name(a)))));
   shelf.append(...rest.map(r => h('button', { class: 'clip', title: name(r), onclick: open(r) }, h('img', { src: pic(r.v, 'mqdefault'), alt: '', loading: 'lazy' }), h('span', {}, name(r)))));
+}
+
+/** Everything the home page can do, under the right button. On a part, what can be done with that part comes first. */
+function homeMenu(v, e, own) {
+  const o = homeSet(), all = partsOf(), k = own && v.target.closest('.wg')?.k, at = { clientX: v.clientX, clientY: v.clientY }, tray = e.querySelector('.tray');
+  const fold = (i, t, kids) => h('details', {}, h('summary', {}, icon(i), t, icon('chev')), h('div', { class: 'folded' }, kids));
+  const row = (i, t, run, on) => h('button', { role: 'menuitem', class: on ? 'on' : '', onclick: () => { closeLayer(); run(); } }, icon(i), t, on ? icon('check') : null);
+  const where = k && Object.keys(COLS).find(c => o.cols[c].includes(k)), free = Object.entries(all).filter(([x, p]) => known(x) && !p[4]?.stay && !Object.values(o.cols).flat().includes(x));
+  const look = oled() ? 'oled' : set.theme, theme = (x, t, i) => h('button', { title: t, 'aria-label': t, 'aria-pressed': x === look, onclick: () => { set.theme = x; save('settings'); closeLayer(); redraw(); } }, i ? icon(i) : x === 'auto' ? t : h('i', { class: 'sw3 oled' }));
+  const part = !k ? [] : [h('div', { class: 'menuhead' }, icon(all[k][1]), all[k][0]),
+    k === 'weather' && row('place', set.town ? tr('Change the town') : tr('Choose a town'), () => town(at)),
+    ...k === 'clock' ? [row('clock', tr('12-hour clock'), () => { keepHome({ h12: !o.h12 }); }, o.h12), row('pulse', tr('Seconds'), () => { keepHome({ secs: !o.secs }); }, o.secs)] : [],
+    h('div', { class: 'moves', role: 'group', 'aria-label': tr('Move') }, [['left', tr('Left')], ['mid', tr('Middle')], ['right', tr('Right')]].map(([c, t]) => h('button', { role: 'menuitem', 'aria-pressed': c === where, onclick: () => { closeLayer(); if (c !== where) putPart(k, c); } }, t))),
+    !all[k][4]?.stay && { text: tr('Take off the page'), icon: 'x', run: () => putPart(k, null) }, '-'];
+  menu([...part,
+    own && row('brush', tr('Personalize'), () => studio(e, 'look')),
+    own && fold('sun', tr('Background'), BACKS.map(([b, t]) => row(b === 'photo' ? 'crop' : b === 'plain' ? 'square' : b === 'own' ? 'brush' : b === 'night' ? 'moon' : b === 'auto' ? 'clock' : 'sun', t, () => setBack(b, b === 'photo' && o.back === b), o.back === b))),
+    own && free.length && fold('plus', tr('Add a part'), free.map(([x, p]) => row(p[1], p[0], () => putPart(x, x === 'clock' ? 'mid' : o.cols.left.length <= o.cols.right.length ? 'left' : 'right')))),
+    own && row('grid', tr('Arrange the page'), () => studio(e, 'parts')),
+    tray?.add && row('link', tr('Add shortcut'), () => tray.add()),
+    own && (music().list.length ? row(playing() ? 'pause' : 'play', playing() ? tr('Pause the music') : tr('Play music'), playPause) : row('sound', tr('Add songs'), () => { studio(e, 'sound'); addSongs().then(() => { if (music().list.length && !Object.values(homeSet().cols).flat().includes('music')) putPart('music', 'left'); studio(e, 'sound'); }); })),
+    '-', { text: tr('New tab'), icon: 'plus', key: 'Ctrl+T', run: () => openTab() }, { text: tr('Reopen closed tab'), icon: 'reopen', key: 'Ctrl+Shift+T', run: () => reopen() }, { text: tr('Settings'), icon: 'gear', run: () => openPage('settings') },
+    h('div', { class: 'shipfoot' }, h('div', { class: 'seg', role: 'group', 'aria-label': tr('Appearance') }, theme('light', tr('Light'), 'sun'), theme('dark', tr('Dark'), 'moon'), theme('oled', 'OLED'), theme('auto', tr('Auto'))))], at).classList.add('homemenu');
 }
 
 /** Opens the home page with everything on it that can be changed. */

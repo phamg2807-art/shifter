@@ -2,18 +2,42 @@
 import { tr } from './words.js';
 import { icon } from './icons.js';
 import { post, $, h, clamp } from './base.js';
-import { exam } from './state.js';
+import { exam, pace } from './state.js';
 import { focusPage } from './tabs.js';
 import { over } from './hull.js';
 import { ctx, arrows } from './extra.js';
 
 /** The engine keeps a page waiting while its menu is open, so every way of closing the menu says so. */
 const endCtx = () => { if (ctx.open) { ctx.open = false; post('ctx'); } };
-export function closeLayer() { endCtx(); if (!$('#layer').firstChild) return; $('#layer').replaceChildren(); over(); }
+/** Takes a piece off the screen the way it came, instead of in one blink. It is dead at once: no click, no focus, no longer found where it was. */
+export function leave(e, to = { opacity: 0 }, ms = 150, home = $('#gone')) {
+  if (!e?.isConnected) return;
+  const go = pace(ms);
+  if (!go) return e.remove();
+  const css = getComputedStyle(e), r = e.getBoundingClientRect();
+  if (/static|relative|sticky/.test(css.position)) { const o = home.getBoundingClientRect(); Object.assign(e.style, { position: 'absolute', left: `${r.x - o.x}px`, top: `${r.y - o.y}px`, width: `${r.width}px`, height: `${r.height}px`, margin: 0, right: 'auto', bottom: 'auto' }); }
+  e.inert = true; e.classList.add('going');
+  // Moved whole, a piece keeps its scroll and its half-played entrance; the way out starts from there.
+  home.moveBefore ? home.moveBefore(e, null) : home.append(e);
+  e.animate(to, { duration: go, easing: 'cubic-bezier(.4,0,.6,1)', fill: 'forwards' }).finished.catch(() => {}).then(() => e.remove());
+}
+/** What lies on the layer goes: the address panel folds back into the search field it came from, the rest shrinks a little and fades. */
+function clear(but) {
+  const l = $('#layer'), e = l.children[1];
+  if (e && e !== but) {
+    if (e.matches('.omni.at')) leave(e, [{ clipPath: 'inset(0 0 0 0 round 26px)', opacity: 1 }, { clipPath: 'inset(0 0 calc(100% - 52px) 0 round 26px)', opacity: 1, offset: .82 }, { clipPath: 'inset(0 0 calc(100% - 52px) 0 round 26px)', opacity: 0 }], 260);
+    else if (e.matches('.omni')) leave(e, { opacity: 0, translate: '0 -6px' }, 140);
+    else if (e.matches('.glass')) { const t = getComputedStyle(e).transform; leave(e, { opacity: 0, transform: `${t === 'none' ? '' : t} scale(.965)` }, 140); }
+    else leave(e, { opacity: 0 }, 170);
+  }
+  l.replaceChildren();
+}
+export function closeLayer() { endCtx(); if (!$('#layer').firstChild) return; clear(); over(); }
 export function float(e, at, { focus = true } = {}) {
   const old = document.activeElement;
   endCtx();
-  $('#layer').replaceChildren(h('div', { class: 'veil', onpointerdown: () => { closeLayer(); focusPage(); } }), e);
+  clear(e);
+  $('#layer').append(h('div', { class: 'veil', onpointerdown: () => { closeLayer(); focusPage(); } }), e);
   if (at) {
     const r = at.getBoundingClientRect?.() ?? { left: at.clientX, right: at.clientX, top: at.clientY, bottom: at.clientY - 6 };
     const w = e.offsetWidth, z = e.offsetHeight;
@@ -53,7 +77,7 @@ export function form(heading, fields, ok, done) {
 }
 
 let tipE, tipOf, tipT, tipSeen = 0;
-const noTip = () => { clearTimeout(tipT); if (tipE) { tipE.remove(); tipE = null; tipSeen = Date.now(); } };
+const noTip = () => { clearTimeout(tipT); if (tipE) { leave(tipE, { opacity: 0 }, 90); tipE = null; tipSeen = Date.now(); } };
 document.addEventListener('pointerover', e => {
   const t = e.target.closest?.('[title],[data-tip]');
   if (t === tipOf) return;

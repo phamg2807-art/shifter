@@ -7,7 +7,7 @@ import { newTab, goSpace, activate, closeTab, kill, undoable, act, openTab } fro
 import { sideKind, tongue, sideW, setSide, layout, drag, geo, rects, over } from './hull.js';
 import { fav, wear, iconRev } from './skin.js';
 import { toggleRail, drawBar } from './bar.js';
-import { closeLayer, menu, toast, copied } from './float.js';
+import { closeLayer, menu, toast, copied, leave } from './float.js';
 import { render, redraw } from './pages.js';
 import { overview, tabCard, dropCard } from './quick.js';
 import { nowPlaying } from './player.js';
@@ -63,7 +63,8 @@ export function drawSide() {
     const e = drawTab(t); tabs.push(e);
     e.classList.toggle('ing', !!g); if (g) e.style.setProperty('--g', accent(g.tint));
   }
-  for (const [id] of els) if (!S.tabs.some(t => t.id === id)) els.delete(id);
+  // A closed tab slides out while the others close up.
+  for (const [id, e] of els) if (!S.tabs.some(t => t.id === id)) { els.delete(id); if (e.parentNode === list && e.getBoundingClientRect().height) { e.classList.remove('on'); leave(e, { opacity: 0, transform: 'translateX(-18px)' }, 170, side); } }
   [...list.children].filter(e => !tabs.includes(e)).forEach(e => e.remove());
   tabs.forEach((e, i) => { if (list.children[i] !== e) list.insertBefore(e, list.children[i] ?? null); });
   if (set.motion !== 'off') for (const e of tabs) {

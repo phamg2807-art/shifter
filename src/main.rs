@@ -27,6 +27,7 @@ mod setup;
 mod shell;
 mod sum;
 mod system;
+mod tube;
 mod web;
 mod window;
 
@@ -91,6 +92,8 @@ pub struct App {
     pub capture: RefCell<Option<Rc<View>>>,
     pub focus: RefCell<Option<Rc<View>>>,
     pub downloads: RefCell<HashMap<i64, down::Down>>,
+    /// Videos being saved from YouTube.
+    pub tubes: tube::Jobs,
     /// Closed pages that still have a file on its way.
     pub staying: RefCell<HashMap<String, Rc<web::Pane>>>,
     /// Downloads whose file is getting its name.
@@ -225,6 +228,7 @@ fn run() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if setup::run(&args) { return Ok(()); }
     let custom = std::env::var_os("SHIP_HOME").map(PathBuf::from);
+    let trial = custom.is_some();
     // Each data folder is a Shifter of its own, with its own window.
     let who = many::Who::read(&args);
     let root = match custom.as_ref().and_then(|h| h.file_name()) { Some(n) => format!("ShipWindow-{}", n.to_string_lossy()), None => "ShipWindow".to_string() };
@@ -307,6 +311,7 @@ fn run() -> Result<()> {
             capture: RefCell::new(None),
             focus: RefCell::new(None),
             downloads: Default::default(),
+            tubes: Default::default(),
             staying: Default::default(),
             ending: Default::default(),
             next: Cell::new(1),
@@ -327,6 +332,8 @@ fn run() -> Result<()> {
             pics: Default::default(),
         }));
         APP.set(Some(a));
+        // A trial copy with data of its own leaves Windows alone.
+        if !trial && a.who.win == 0 { let first = a.db.get("known").is_none(); if first { let _ = a.db.set("known", &true.into()); } setup::settle_in(first); }
         if let Some(n) = many::name(a) { let _ = SetWindowTextW(hwnd, &HSTRING::from(format!("Shifter, {n}"))); }
         // Must run after the app exists, so the frame is computed by our own handler.
         let _ = SetWindowPos(hwnd, None, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER);

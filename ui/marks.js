@@ -1,5 +1,6 @@
 // The bookmarks part of the library: find, edit, sort into folders, take along.
 import { tr } from './words.js';
+import { layout } from './hull.js';
 import { h, ask, post, store, save, hostOf, fav, icon, ib, openTab, menu, form, toast, plain, render, empty } from './app.js';
 import { spot, move, folders, sift } from './tree.js';
 import { openSettings } from './settings.js';
@@ -8,7 +9,7 @@ export function marksPart(e) {
   const list = h('div', { class: 'marks' });
   let q = '';
   const shut = new Set(); // folders the user closed
-  const keep = () => { save('marks'); draw(); };
+  const keep = () => { save('marks'); draw(); layout(); };
   const where = (now, but) => [['', tr('Top level')], ...folders(store.marks).filter(([f]) => f !== but && !(but?.kids && folders([but]).some(x => x[0] === f))).map(([f, n], i) => [String(i), n, f])];
   const edit = m => {
     const all = where(m, m), [home] = m ? spot(store.marks, m) : [store.marks], now = all.find(x => x[2]?.kids === home)?.[0] ?? '', dir = m ? !!m.kids : false;

@@ -40,9 +40,8 @@ pub fn autorun(set: Option<bool>) -> bool {
     unsafe { RegGetValueW(HKEY_CURRENT_USER, &HSTRING::from(key), &name, RRF_RT_REG_SZ, None, None, None).is_ok() }
 }
 
-/// Tells Windows that Shifter is a browser, then opens the page where the user picks the default one.
-pub fn register_browser() -> bool {
-    let Ok(exe) = std::env::current_exe() else { return false };
+/// Tells Windows that the program at `exe` is a browser, so it is listed where the user picks the default one.
+pub fn register_browser(exe: &Path) -> bool {
     let (exe, app) = (exe.display().to_string(), "Software\\Clients\\StartMenuInternet\\Shifter");
     let mut ok = true;
     let mut put = |k: String, n: &str, v: &str| ok &= reg_set(&k, n, v);
@@ -57,11 +56,24 @@ pub fn register_browser() -> bool {
     for s in ["http", "https"] { put(format!("{app}\\Capabilities\\URLAssociations"), s, "ShifterHTML"); }
     for s in [".htm", ".html", ".pdf", ".svg"] { put(format!("{app}\\Capabilities\\FileAssociations"), s, "ShifterHTML"); }
     put("Software\\RegisteredApplications".into(), "Shifter", &format!("{app}\\Capabilities"));
-    unsafe {
-        SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None);
-        ShellExecuteW(None, w!("open"), w!("ms-settings:defaultapps?registeredAppUser=Shifter"), None, None, SW_SHOWNORMAL);
-    }
+    unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None); }
     ok
+}
+/// Opens the page of Windows where the user makes Shifter the default. No program may do that by itself.
+pub fn pick_default() -> bool {
+    let ok = std::env::current_exe().is_ok_and(|e| register_browser(&e));
+    unsafe { ShellExecuteW(None, w!("open"), w!("ms-settings:defaultapps?registeredAppUser=Shifter"), None, None, SW_SHOWNORMAL); }
+    ok
+}
+/// Whether a link clicked in another program opens here.
+pub fn is_default() -> bool {
+    unsafe {
+        let Ok(r) = CoCreateInstance::<_, IApplicationAssociationRegistration>(&ApplicationAssociationRegistration, None, CLSCTX_INPROC_SERVER) else { return false };
+        let Ok(p) = r.QueryCurrentDefault(w!("https"), AT_URLPROTOCOL, AL_EFFECTIVE) else { return false };
+        let is = p.to_string().is_ok_and(|s| s == "ShifterHTML");
+        CoTaskMemFree(Some(p.0 as _));
+        is
+    }
 }
 
 /// Shows Shifter's icon beside the clock, with a message when there is one.

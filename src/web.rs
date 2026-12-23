@@ -38,6 +38,7 @@ pub struct Pane {
     pub ground: Cell<Option<i32>>,
     /// The tools for YouTube are in this tab.
     pub tube: Cell<bool>,
+    pub lesson: Cell<bool>,
     pub blocked: Cell<u32>,
     pub private: bool,
     /// Host this private page may open without encryption, because the user said so.

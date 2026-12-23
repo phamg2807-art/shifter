@@ -3,7 +3,7 @@ import { tr } from './words.js';
 import { icon } from './icons.js';
 import { post, $, isWeb, clamp, hostOf, ask, h } from './base.js';
 import { space, secret, tintOf, set, dark, oled, lite, cur, live, atHome, PAGES, curPane } from './state.js';
-import { rects } from './hull.js';
+import { rects, geo } from './hull.js';
 import { moodOf, inkOn } from './home.js';
 
 const VEIL = [tr('Private'), '#c9a2ff', [], '#c9a2ff', '#c9a2ff', ['#ff8fb4', '#ff8fb4']];
@@ -34,17 +34,26 @@ export function skin(y = skinY) {
   if (isWeb(p.url) && l?.edge?.length) {
     const n = l.edge.length, own = clamp(Math.floor((y - r.y) / r.h * n), 0, n - 1);
     all = l.edge.map((v, i) => v >= 0 ? [v >> 16, v >> 8 & 255, v & 255] : l.look?.[i] ?? null);
-    if (l.edge.includes(-1) && l.looked !== l.edge) lookSoon(p);
+    if ((l.edge.includes(-1) || l.foot?.includes(-1) && geo.mon) && l.looked !== l.edge) lookSoon(p);
     // A part whose colour is not known yet takes that of the nearest one that is.
     all = all.map((v, i) => { for (let d = 0; !v && d < n; d++) v = all[i - d] ?? all[i + d]; return v; });
     c = all[own] ?? null;
   }
   $('#tone').classList.toggle('moving', !!l?.flow);
   shade(c && all, r, y);
+  footing(p, l);
   const mood = atHome() ? moodOf() : 'plain', sky = mood !== 'plain' && !inkOn(undefined, mood);
   const pale = c ? c[0] * .3 + c[1] * .59 + c[2] * .11 < 140 : mood === 'plain' ? dark() : sky;
   root.classList.toggle('ontab', pale); root.classList.toggle('onsky', sky);
   t.panes.forEach(paintBar);
+}
+/** The open bookmark hangs under the page, so it wears the colour the page has right above it. */
+function footing(p, l) {
+  const f = l?.foot, n = f?.length, root = document.documentElement;
+  let c = null;
+  if (isWeb(p.url) && n) { const i = clamp(Math.floor((geo.mx + geo.mw / 2 - geo.side) / (innerWidth - 8 - geo.side) * n), 0, n - 1), all = f.map((v, i) => v >= 0 ? [v >> 16, v >> 8 & 255, v & 255] : l.under?.[i] ?? null); for (let d = 0; !c && d < n; d++) c = all[i - d] ?? all[i + d] ?? null; }
+  $('#hull .foot').style.fill = c ? `rgb(${c.join(' ')})` : '';
+  root.classList.toggle('onfoot', c ? c[0] * .3 + c[1] * .59 + c[2] * .11 < 140 : dark());
 }
 /** Gives a page's own scrollbar the colour of its site. */
 function paintBar(p) {
@@ -88,6 +97,7 @@ function lookSoon(p) {
       g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, 4, img.height, 0, 0, 1, n);
       const d = g.getImageData(0, 0, 1, n).data;
       l.look = Array.from({ length: n }, (_, i) => [...d.slice(i * 4, i * 4 + 3)]);
+      if (l.foot?.length) { const m = l.foot.length, u = h('canvas', { width: m, height: 1 }).getContext('2d', { willReadFrequently: true }); u.imageSmoothingQuality = 'high'; u.drawImage(img, 0, img.height - 4, img.width, 4, 0, 0, m, 1); const e = u.getImageData(0, 0, m, 1).data; l.under = Array.from({ length: m }, (_, i) => [...e.slice(i * 4, i * 4 + 3)]); }
       if (cur()?.panes.includes(p)) skin();
     } catch { /* the page went away */ }
   }, 260);
@@ -108,13 +118,42 @@ async function tone(src, lively) {
 export const tones = new Map(); // host -> the colour and brightness of its icon
 
 const HUES = ['#1b4dff', '#ee3f2b', '#d98a00', '#159a6c', '#7a4be0', '#0a8fb5', '#c2407e'];
-export function fav(url, load) {
+const fine = new Map(); // address and size -> that icon drawn for exactly that many points
+/** The browser shrinks a large picture into a blur, so the icon is drawn once at the very size it is shown in. A drawing needs none of it. */
+async function hone(img, src) {
+  const px = Math.round(img.clientWidth * devicePixelRatio), w = img.naturalWidth, z = img.naturalHeight;
+  if (!px || !w || !z || Math.max(w, z) <= px) return;
+  const k = `${src}|${px}`;
+  if (!fine.has(k)) {
+    if (fine.size > 500) fine.clear();
+    fine.set(k, (async () => {
+      const b = await (await fetch(src)).blob();
+      if (/svg/.test(b.type)) return null;
+      const s = px / Math.max(w, z), m = await createImageBitmap(img, { resizeWidth: Math.max(1, Math.round(w * s)), resizeHeight: Math.max(1, Math.round(z * s)), resizeQuality: 'high' }), c = h('canvas', { width: m.width, height: m.height });
+      c.getContext('2d').drawImage(m, 0, 0); m.close();
+      return c.toDataURL();
+    })().catch(() => null));
+  }
+  const at = await fine.get(k);
+  if (at) { fine.set(k, at); img.onload = null; img.src = at; }
+}
+/** Sites on the home page whose icon is small or missing are asked for a better one, once a week at most. */
+const asked = JSON.parse(localStorage.getItem('icons') ?? '{}');
+function better(url, host) {
+  if (secret() || Date.now() - (asked[host] ?? 0) < 6048e5) return;
+  asked[host] = Date.now(); localStorage.setItem('icons', JSON.stringify(asked));
+  ask('icon', { url }).then(() => { iconRev.set(host, Date.now()); tones.delete(host); for (const b of document.querySelectorAll('.tile .fav')) if (b.host === host) b.replaceWith(fav(url, false, b.px)); }, () => {});
+}
+export function fav(url, load, px = 16) {
   const e = h('span', { class: `fav${load ? ' load' : ''}` });
   if (!isWeb(url)) { e.append(url === 'ship:start' ? icon('home') : icon(PAGES[url.slice(5)]?.[1] ?? 'plus')); return e; }
   const host = hostOf(url);
   if (/^[\d.:[\]]+$|^localhost/.test(host)) { e.append(icon('globe')); return e; }
   const letter = () => h('span', { class: 'ltr', style: `background:${HUES[[...host].reduce((a, c) => a + c.charCodeAt(0), 0) % HUES.length]}` }, (host[0] ?? '?').toUpperCase());
-  const src = `icon/${encodeURIComponent(host)}?${iconRev.get(host) ?? 0}`, img = h('img', { src, alt: '', draggable: false, onerror: () => img.replaceWith(letter()) });
+  const src = `icon/${encodeURIComponent(host)}?${iconRev.get(host) ?? 0}`, done = fine.get(`${src}|${Math.round(px * devicePixelRatio)}`), tile = px > 20;
+  const img = h('img', { src: typeof done === 'string' ? done : src, alt: '', draggable: false, onerror: () => { img.replaceWith(letter()); if (tile) better(url, host); } });
+  e.host = host; e.px = px;
+  if (typeof done !== 'string') img.onload = () => { hone(img, src); if (tile && img.naturalWidth < 48) better(url, host); };
   // Dark icons get a light plate in dark themes, and white ones a dark plate in light themes, so they can be seen at all.
   const plate = () => { const t = tones.get(host); e.classList.toggle('dim', t.light < 74); e.classList.toggle('glare', t.light > 226 && t.full < .85); };
   if (tones.has(host)) plate(); else tone(src, true).then(t => { tones.set(host, t); plate(); if (hostOf(curPane()?.url ?? '') === host) skin(); }, () => {});

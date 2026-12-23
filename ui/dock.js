@@ -1,7 +1,7 @@
 // A narrow page that stays at the right while tabs change: messages, a calendar, music. It belongs to no tab.
 // While it is closed there is no page, so it costs nothing. Private spaces never show it: it uses the ordinary sign-ins.
 import { tr } from './words.js';
-import { $, h, S, set, save, uid, isWeb, hostOf, kill, render, openTab, ib, fav, menu, toast, curPane, focusPage, exam, intro } from './app.js';
+import { $, h, S, set, save, uid, isWeb, hostOf, kill, render, openTab, ib, fav, menu, toast, curPane, focusPage, exam, intro, leave } from './app.js';
 import { PRIV } from './extra.js';
 
 export let dock = null;
@@ -17,7 +17,7 @@ function show(url) {
   dock = { id: uid(), ws: null, panes: [{ id: uid(), url, title: '' }], focus: 0, x: .5, y: .5 };
   box().at = url; save('settings'); render();
 }
-export function closeDock() { if (!dock) return; kill(dock.panes[0]); dock = null; $('#dock')?.remove(); render(); focusPage(); }
+export function closeDock() { if (!dock) return; kill(dock.panes[0]); dock = null; leave($('#dock:not(.going)'), { opacity: 0 }, 140); render(); focusPage(); }
 export function addDock(url) {
   const b = box();
   if (!b.urls.includes(url)) b.urls.push(url);
@@ -30,8 +30,8 @@ export function toggleDock() {
   if (url) show(url); else if (isWeb(p.url)) addDock(p.url); else toast(tr('Open the page you want to keep at the side, then press Ctrl+Shift+B again'));
 }
 export function drawDock(a) {
-  let e = $('#dock');
-  if (!docked()) return e?.remove();
+  let e = $('#dock:not(.going)');
+  if (!docked()) return leave(e, { opacity: 0 }, 140);
   const r = dockRect(a), b = box(), p = dock.panes[0], sig = JSON.stringify([b.urls, b.at]);
   if (!e) { e = h('div', { id: 'dock', role: 'region', 'aria-label': tr('Side panel') }); document.body.append(e); }
   e.style.cssText = `left:${r.x - 7}px;top:${r.y - HEAD}px;width:${r.w + 7}px`;

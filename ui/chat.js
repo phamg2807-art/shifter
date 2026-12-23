@@ -1,6 +1,6 @@
 // The AI conversations: several at once, each with its own model, instructions, attachments and tools.
 import { tr, LOCALE } from './words.js';
-import { h, uid, held, icon, ib, set, store, save, toast, form, menu, live, title, fav, cur as tabNow, curPane, isWeb, hostOf, secret, exam, lite, over, ask } from './app.js';
+import { h, uid, held, icon, ib, set, store, save, toast, form, menu, live, title, fav, cur as tabNow, curPane, isWeb, hostOf, secret, exam, lite, over, ask, leave } from './app.js';
 import { stream, hush, findModels, rich, modelPick, noModel, addNote, models, openLab } from './lab.js';
 import { toApi, tokens, fork, flip, needs, urlsIn, byDay, stuck, planOf } from './talk.js';
 import { TOOLS, SPEC, RULES, takeBack, openPages, readPane, look } from './tools.js';
@@ -24,6 +24,9 @@ function first() {
   // An answer cut off by closing Shifter is no longer being written.
   for (const c of store.chats) for (const m of c.msgs) { delete m.busy; m.rounds?.forEach(r => r.calls.forEach(k => { if (k.state === 'ask' || k.state === 'run') { k.state = 'bad'; k.out ||= tr('Stopped'); } })); }
 }
+/** A picture and a question about it, ready in a new conversation. The user presses send. */
+export const attachPicture = (pic, name, q) => { cur = null; add = [{ pic, name }]; draft = q; };
+let draft = '';
 export function attach(p, sel) { cur = null; add = [sel ? { text: sel.slice(0, 20000), name: tr('Excerpt: {0}', title(p)) } : { p }]; }
 
 // ---------------------------------------------------------------- answering
@@ -64,8 +67,9 @@ async function handle(c, job, m, k, t, a) {
 }
 /** Says over any page that the AI is at work there, with the way to stop it. */
 function band(c, k) {
-  document.getElementById('aihand')?.remove();
-  if (k && run.has(c.id) && !run.get(c.id).stop && (k.host || k.state === 'ask')) {
+  const old = document.querySelector('#aihand:not(.going)'), on = k && run.has(c.id) && !run.get(c.id).stop && (k.host || k.state === 'ask');
+  if (on) old?.remove(); else leave(old, { opacity: 0, transform: 'translateY(14px)' }, 170);
+  if (on) {
     const need = k.state === 'ask';
     if (need && view) return over(); // the question itself is in sight
     document.body.append(h('div', { id: 'aihand', class: `float${need ? ' need' : ''}`, role: 'status' }, h('i'), h('span', { class: 'cutoff' }, need ? tr('AI is waiting for your answer') : tr('AI is controlling {0}', k.host)), need && !view ? h('button', { class: 'btn', onclick: () => { cur = c; openLab('chat'); } }, tr('View')) : null, h('button', { class: 'btn go', onclick: () => halt(c) }, tr('Stop'))));
@@ -132,7 +136,7 @@ async function answer(c, alts) {
 }
 async function name(c, model) {
   delete c.auto;
-  const t = await stream([{ role: 'user', content: tr('Give the following conversation a short title of at most 6 words, in the language of the conversation. Return only the title, no quotes.\n\nQuestion: {0}\nAnswer: {1}', c.msgs[0].show.slice(0, 500), c.msgs[1]?.content.slice(0, 500) ?? '') }], { model }).then(r => r.text.split('\n')[0].replace(/^["“*#\s]+|["”*.\s]+$/g, '').slice(0, 60), () => '');
+  const t = await stream([{ role: 'user', content: tr('Give the following conversation a short title of at most 6 words, in the language the question is written in (if it is only a few words, in {2}). Return only the title, no quotes.\n\nQuestion: {0}\nAnswer: {1}', c.msgs[0].show.slice(0, 500), c.msgs[1]?.content.slice(0, 500) ?? '', new Intl.DisplayNames('en', { type: 'language' }).of(LOCALE.slice(0, 2))) }], { model }).then(r => r.text.split('\n')[0].replace(/^["“*#\s]+|["”*.\s]+$/g, '').slice(0, 60), () => '');
   if (t) { c.title = t; keep(); view?.names(); }
 }
 function halt(c) {
@@ -174,6 +178,7 @@ export function chatView(s) {
   const msgs = h('div', { class: 'msgs', role: 'log', tabIndex: -1 }), scroll = h('div', { class: 'scroll', onscroll: () => { pinned = close(); near(); } }, msgs), top = h('div', { class: 'talkhead' }), hi = h('div', { class: 'greet' });
   const chips = h('div', { class: 'chips' }), who = h('span', { class: 'who' }), cost = h('small', { class: 'soft num' });
   const input = h('textarea', { rows: 1, placeholder: tr('Ask AI'), 'aria-label': tr('Question'), oninput: () => btn() });
+  if (draft) { input.value = draft; draft = ''; }
   const files = h('input', { type: 'file', multiple: true, hidden: true, onchange: async () => { await take([...files.files]); files.value = ''; drawChips(); input.focus(); } });
   const send = h('button', { class: 'sendb', onclick: () => busy() && !input.value.trim() ? halt(cur) : go() }), down = h('button', { class: 'todown', 'aria-label': tr('Jump to the end'), title: tr('Jump to the end'), hidden: true, onclick: () => end(true) }, icon('dn'));
   const busy = () => cur && run.has(cur.id);

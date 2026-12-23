@@ -1,6 +1,6 @@
 // The AI workspace board: widgets the user picks, sizes and orders. Each workspace keeps its own.
 import { tr } from './words.js';
-import { h, save, set, store, S, cur, paneOf, icon, ib, menu, form, toast, openTab, openSet, space, fav, title, hostOf, uid, when, copied } from './app.js';
+import { h, save, set, store, S, cur, paneOf, icon, ib, menu, form, toast, openTab, openSet, space, fav, title, hostOf, uid, when, copied, leave } from './app.js';
 import { places } from './home.js';
 import { meters, complete, findModels, modelBox, toggle, running, rich, watch, addNote, editNote, editJob, openLab } from './lab.js';
 import { timer, cards, cardSide, days, addDay } from './study.js';
@@ -116,7 +116,7 @@ export function boardView(root, p = paneOf(cur())) {
     if (set.motion !== 'off') for (const [c, a] of from) { const b = c.getBoundingClientRect(); if (a.x !== b.x || a.y !== b.y) c.animate([{ transform: `translate(${a.x - b.x}px,${a.y - b.y}px)` }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2,.85,.2,1)' }); }
   };
   const draw = () => {
-    for (const [x, e] of els) if (!w.board.includes(x)) { stops.get(x)?.(); stops.delete(x); els.delete(x); e.remove(); }
+    for (const [x, e] of els) if (!w.board.includes(x)) { stops.get(x)?.(); stops.delete(x); els.delete(x); leave(e, { opacity: 0, transform: 'scale(.95)' }, 170); }
     for (const x of w.board) { if (!els.has(x)) els.set(x, card(x)); const e = els.get(x); e.querySelector('.side').replaceWith(edit ? tools(x) : h('span', { class: 'side' }, W[x[0]][3]?.())); }
     grid.classList.toggle('edit', edit);
     order();

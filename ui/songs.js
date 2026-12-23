@@ -53,9 +53,10 @@ export function atHomeNow(on) {
   atHomeNow.told = true;
   if (want) { mind(); guard(); }
 }
+export const playing = () => !!(want && song && !song.paused);
 export function playPause() {
   if (!music().list.length) return addSongs();
-  want = !(want && song && !song.paused); hushed = false;
+  want = !playing(); hushed = false;
   want ? (start(), guard()) : halt();
   tell();
 }
