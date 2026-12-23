@@ -24,7 +24,7 @@
 .lib .li>:is(small,time){transition:opacity .15s}.lib .li:is(:hover,:focus-within)>time,.marks .li:is(:hover,:focus-within)>small{opacity:0}
 .lib .li.tall{min-height:52px}.lib .li.tall .m{line-height:52px}
 .kind{flex:none;display:grid;place-items:center;width:34px;height:40px;padding-top:9px;font-style:normal;font-size:9.5px;font-weight:600;letter-spacing:.01em;color:#fff;background:#6b7a92;border-radius:5px 12px 7px 7px}
-.kind.pic{background:#0c8a62}.kind.film{background:#c23a63}.kind.doc{background:#2563d9}.kind.pack{background:#a96a00}.kind.app{background:#6a4fd0}
+.kind.k-pic{background:#0c8a62}.kind.k-film{background:#c23a63}.kind.k-doc{background:#2563d9}.kind.k-pack{background:#a96a00}.kind.k-app{background:#6a4fd0}
 .dlitem{padding:14px 0;display:grid;gap:10px}.lib .dlitem:first-child{margin-top:22px}
 
 .marks{margin-top:24px}.marks .kids{position:relative;margin-left:26px}.marks .kids::before{content:"";position:absolute;left:-19px;top:2px;bottom:8px;width:1px;background:var(--line)}.marks .lift{opacity:.4}
@@ -60,6 +60,6 @@
 .lookbox.auto i::after{content:"";position:absolute;inset:1px;border-radius:13px;background:linear-gradient(#5a6070 0 0) 78% 25%/18% 5% no-repeat,linear-gradient(#5a6070 0 0) 84% 40%/24% 4% no-repeat,#14151a;clip-path:polygon(62% 0,100% 0,100% 100%,46% 100%)}.looks+p.s{margin-bottom:16px}
 
 /* switches answer the finger before they turn */
-.sw::after{transition:transform .45s var(--spring),width .2s}.sw:active::after{width:22px}.sw:checked:active::after{transform:translateX(12px)}
+input.sw::after{transition:transform .45s var(--spring),width .2s}input.sw:active::after{width:22px}input.sw:checked:active::after{transform:translateX(12px)}
 /* home: time, then the field, then the places */
 .deck{animation:none}.deck>*{animation:rise .7s var(--glide) backwards}.deck>:nth-child(2){animation-delay:.07s}.deck>:nth-child(3){animation-delay:.14s}

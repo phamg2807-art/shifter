@@ -1,6 +1,6 @@
 # Riêng tư
 
-Cập nhật: 23/12/2026, cho bản 0.4.0. [English below](#privacy-in-english)
+Cập nhật: 23/12/2026, cho bản 0.4.2. [English below](#privacy-in-english)
 
 Shifter không có máy chủ riêng, không có tài khoản, không đếm lượt dùng, không gửi báo cáo lỗi. Lịch sử, dấu trang, ghi chú, trò chuyện với AI và cài đặt nằm trong thư mục dữ liệu trên máy bạn. Khoá API được mã hoá bằng tài khoản Windows của bạn (DPAPI).
 

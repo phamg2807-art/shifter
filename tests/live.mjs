@@ -163,6 +163,11 @@ try {
   });
   await check('ẩn danh không để lại lịch sử', async () => { await run(`(await import('https://ship.local/extra.js')).goPrivate('${web}/kin')`); await until(`return cur()?.panes[0].title==='Trang kin'||A.S.tabs.some(t=>t.panes[0].url.endsWith('/kin'))`); await rest(500); assert(!JSON.stringify(await run(`return ask('hist',{q:'kin'})`)).includes('/kin')); await run(`(await import('https://ship.local/extra.js')).leavePrivate()`); });
   await check('mọi lệnh đều có việc để làm', async () => same(`return A.COMMANDS().filter(c=>!c.text||typeof c.run!=='function'||!A.icon(c.icon)).map(c=>c.text)`, []));
+  await check('tắt chuyển động thì khung vẫn trong, chấm trạng thái vẫn tròn', async () => {
+    await run(`A.set.motion='off';A.redraw();document.body.append(A.h('div',{class:'li',id:'cham'},A.h('span',{class:'dot run'}),A.h('span',{class:'m'},'x')))`);
+    const [bg, w, z] = await run(`const c=$('#cham .dot'),l=getComputedStyle(document.documentElement).backgroundColor;return [l,c.offsetWidth,c.offsetHeight]`);
+    await run(`$('#cham').remove();A.set.motion='full';A.redraw()`); assert.deepEqual([bg, w, z], ['rgba(0, 0, 0, 0)', 8, 8]);
+  });
   await check('sáng, tối, OLED', async () => { for (const t of ['light', 'dark', 'oled']) { await run(`A.set.theme='${t}';A.redraw()`); await same(`const c=document.documentElement.classList;return c.contains('dark')+'|'+c.contains('oled')`, { light: 'false|false', dark: 'true|false', oled: 'true|true' }[t]); } });
 
   await run(`A.openTab('${web}/giu');A.store.notes.unshift({id:'n1',title:'Giữ',text:'lại'});A.save('notes');A.save()`); await rest(900);

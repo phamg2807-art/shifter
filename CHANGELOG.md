@@ -1,5 +1,11 @@
 # Nhật ký thay đổi
 
+## 0.4.2
+
+- Tắt chuyển động không còn làm thanh bên và thanh trên tối đi.
+- Chấm trạng thái ở Model, Tiến trình và Workflow tròn lại.
+- Icon loại file ở Tải xuống, góc dưới trái của khung cắt ảnh và bước hỏi trước trong workflow hiện đúng hình.
+
 ## 0.4.1
 
 - Shifter tự báo khi có bản mới, bạn chọn cập nhật hoặc bỏ qua. Bản mới được kiểm tra chữ ký trước khi cài, các tab mở lại như cũ, và Shifter tự quay về bản trước nếu bản mới không chạy được.

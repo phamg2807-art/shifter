@@ -24,4 +24,10 @@ const out = Object.fromEntries(names.map((f, i) => [f, new Set([...all(js[i], /e
 // app.js hands on all its parts.
 for (const f of all(js[names.indexOf('app.js')], /export \* from '\.\/([\w.]+)'/g)) out[f].forEach(x => out['app.js'].add(x));
 names.forEach((f, i) => { for (const [, l, from] of js[i].matchAll(/import \{([^}]*)\} from '\.\/([\w.]+)'/g)) for (const x of l.split(',').map(x => x.trim().split(' as ')[0]).filter(Boolean)) assert(out[from]?.has(x), `${f} imports ${x}, which ${from} does not export`); });
+// Looks: a class with a rule of its own must not double as a state of something else, or that rule lands where nobody meant it.
+const css = ['app.css', 'library.css', 'motion.css'].map(f => read(`ui/${f}`)).join('\n').replace(/\/\*[\s\S]*?\*\//g, ''), picks = [...css.matchAll(/(?:^|[{}])\s*([^{}@]+)(?=\{)/g)].flatMap(m => m[1].split(',').map(x => x.trim()));
+const own = all(picks.join('\n'), /^\.([\w-]+)$/gm), looks = [...css.matchAll(/(?:^|[{}])\s*\.([\w-]+)\{([^}]*)\}/g)];
+assert.deepEqual(picks.flatMap(p => [...p.matchAll(/\.([\w-]+)\.([\w-]+)/g)].filter(m => own.has(m[1]) && own.has(m[2])).map(m => m[0])), [], 'a state that is also a look of its own');
+const states = all(ui, /classList\.toggle\('(\w+)'/g);
+assert.deepEqual(looks.filter(([, c, r]) => states.has(c) && r.split(';').some(x => x && !x.startsWith('--'))).map(m => m[1]), [], 'a state that is also a look of its own');
 console.log('ok', arms.size, 'commands,', told.size, 'events,', names.length, 'files');

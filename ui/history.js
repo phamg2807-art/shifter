@@ -50,7 +50,7 @@ export function historyPart(list) {
 export let drawDownloads = null;
 const name = p => p.split(/[\\/]/).pop(), KINDS = [['pic', /^(png|jpe?g|gif|webp|avif|svg|psd|heic|bmp)$/], ['film', /^(mp4|mkv|webm|mov|avi|mp3|m4a|flac|wav|ogg)$/], ['doc', /^(pdf|docx?|txt|md|pptx?|xlsx?|csv|epub)$/], ['pack', /^(zip|rar|7z|tar|gz|iso)$/], ['app', /^(exe|msi|apk|dmg|appx|bat)$/]];
 /** A small sheet with the kind of the file written on it. */
-const sheet = p => { const x = /\.([a-z\d]{1,5})$/i.exec(name(p))?.[1].toLowerCase() ?? ''; return h('i', { class: `kind ${KINDS.find(([, r]) => r.test(x))?.[0] ?? ''}`, 'aria-hidden': true }, x || '?'); };
+const sheet = p => { const x = /\.([a-z\d]{1,5})$/i.exec(name(p))?.[1].toLowerCase() ?? ''; return h('i', { class: `kind k-${KINDS.find(([, r]) => r.test(x))?.[0] ?? ''}`, 'aria-hidden': true }, x || '?'); };
 export function downloadsPart(e) {
   const nowEl = h('div'), old = h('div');
   let q = '', rows = [];

@@ -28,8 +28,8 @@ function model(root, picks, tick) {
   const HOME = {
     web: () => [h('b', { class: 'num' }, new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })), h('span', { class: 'mfind' }, icon('search'), 'Tìm kiếm hoặc nhập địa chỉ'), h('div', { class: 'mtiles' }, many(5))],
     lab: () => [h('div', { class: 'cell tall' }, h('b', {}, 'Hỏi AI'), many(4, 'ln'), h('i', { class: 'askx' })), h('div', { class: 'cell' }, h('b', {}, 'Ghi chú'), many(3, 'ln')), h('div', { class: 'cell' }, h('b', {}, 'Workflow'), h('div', { class: 'chain' }, many(3)))],
-    study: () => [h('div', { class: 'cell tall mid' }, h('div', { class: 'mdial' }, h('b', { class: 'num' }, '25:00'))), h('div', { class: 'cell' }, h('b', {}, 'Ngày thi'), h('b', { class: 'num bigx' }, '42')), h('div', { class: 'cell' }, h('b', {}, 'Thẻ ôn'), h('div', { class: 'cardsx' }, many(3)))],
-    cinema: () => [h('div', { class: 'film' }, icon('play')), many(4, 'still')],
+    study: () => [h('div', { class: 'cell tall core' }, h('div', { class: 'mdial' }, h('b', { class: 'num' }, '25:00'))), h('div', { class: 'cell' }, h('b', {}, 'Ngày thi'), h('b', { class: 'num bigx' }, '42')), h('div', { class: 'cell' }, h('b', {}, 'Thẻ ôn'), h('div', { class: 'cardsx' }, many(3)))],
+    cinema: () => [h('div', { class: 'film' }, icon('play')), many(4, 'thumb')],
   };
   const paper = k => h('div', { class: `paper p-${k}${k === 'home' ? ` m-${view}` : ''}` }, k === 'home' ? HOME[view]() : k === 'music' ? [h('i', { class: 'disc' }), h('div', { class: 'waves' }, many(18)), found ? h('span', {}, `YouTube: ${found}`) : null] : many(k === 'map' ? 5 : 6));
   const paint = () => {

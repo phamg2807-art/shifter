@@ -37,7 +37,7 @@ export function skin(y = skinY) {
     all = all.map((v, i) => { for (let d = 0; !v && d < n; d++) v = all[i - d] ?? all[i + d]; return v; });
     c = all[own] ?? null;
   }
-  $('#tone').classList.toggle('flow', !!l?.flow);
+  $('#tone').classList.toggle('moving', !!l?.flow);
   shade(c && all, r, y);
   const back = set.home?.back ?? 'day', sky = atHome() && back !== 'plain' && !(oled() && back === 'day');
   const pale = c ? c[0] * .3 + c[1] * .59 + c[2] * .11 < 140 : sky || dark();

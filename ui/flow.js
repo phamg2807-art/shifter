@@ -309,7 +309,7 @@ function editor(s, f) {
     for (const [id, e] of boxes) if (!node(id)) { e.remove(); boxes.delete(id); }
     for (const n of f.nodes) {
       const e = boxes.get(n.id) ?? card(n), state = st ? st.get(n.id) ?? '' : last?.steps.find(x => x.id === n.id) ? (last.steps.find(x => x.id === n.id).ok ? 'ok' : 'bad') : '';
-      e.className = `node ${n.type} ${state}${sel === n.id ? ' on' : ''}${n.p.ask ? ' ask' : ''}`; e.style.translate = `${n.x}px ${n.y}px`;
+      e.className = `node ${n.type} ${state}${sel === n.id ? ' on' : ''}${n.p.ask ? ' asks' : ''}`; e.style.translate = `${n.x}px ${n.y}px`;
       e.querySelector('b').textContent = label(n); e.querySelector('small').textContent = n.p.ask ? 'Chờ bạn duyệt' : String(KINDS[n.type].say(n.p) ?? '').replace(/\s+/g, ' ').slice(0, 80) || 'Chưa điền';
       e.querySelector('.st').replaceChildren(...state === 'ok' ? [icon('check')] : state === 'bad' ? [icon('x')] : []);
     }

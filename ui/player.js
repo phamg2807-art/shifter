@@ -56,7 +56,7 @@ const time = s => `${s >= 3600 ? `${Math.floor(s / 3600)}:` : ''}${String(Math.f
 const https = u => /^https:\/\//.test(u ?? '');
 /** A line to drag. It is left alone while it is held, so what the page says never pulls it away. */
 const line = (name, cls, max, step, input, done) => {
-  const i = h('input', { type: 'range', class: `run ${cls}`, min: 0, max, step, 'aria-label': name, oninput: () => { i.held = true; put(+i.value); input?.(+i.value); }, onchange: () => { done?.(+i.value); setTimeout(() => { i.held = false; }, 500); } });
+  const i = h('input', { type: 'range', class: `glider ${cls}`, min: 0, max, step, 'aria-label': name, oninput: () => { i.held = true; put(+i.value); input?.(+i.value); }, onchange: () => { done?.(+i.value); setTimeout(() => { i.held = false; }, 500); } });
   const put = i.put = v => { i.value = v; i.style.setProperty('--p', `${i.max > 0 ? v / i.max * 100 : 0}%`); };
   return i;
 };
