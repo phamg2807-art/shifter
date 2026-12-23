@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Shifter, trình duyệt nhẹ như mây</title>
+<meta name="description" content="Shifter là trình duyệt cho Windows viết bằng Rust. Tab hoà màu vào trang, quảng cáo bị chặn sẵn, mã nguồn mở. Bộ cài 7 MB.">
+<meta name="theme-color" content="#4f86ee">
+<link rel="canonical" href="https://sipium-shifter.vercel.app/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://sipium-shifter.vercel.app/">
+<meta property="og:title" content="Shifter, trình duyệt nhẹ như mây">
+<meta property="og:description" content="Trình duyệt cho Windows viết bằng Rust. Mã nguồn mở, bộ cài 7 MB.">
+<meta property="og:image" content="https://sipium-shifter.vercel.app/img/chia-se.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="preload" href="font/imbue-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="font/imbue-vietnamese.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script src="film.js" type="module"></script>
+<noscript><link rel="stylesheet" href="flat.css"></noscript>
+</head>
+<body>
+<canvas id="film" aria-hidden="true"></canvas>
+<a class="skip" href="#tai">Tới phần tải về</a>
+
+<header>
+  <a class="brand" href="#mo"><svg viewBox="0 0 100 100" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"><path d="M78 25H40C25 25 20 40 30 50L45 65"/><path d="M22 75H60C75 75 80 60 70 50L55 35"/></g></svg>Shifter</a>
+  <nav><a href="https://github.com/phamg2807-art/shifter">Mã nguồn</a><a href="#tai">Tải về</a></nav>
+</header>
+
+<main>
+  <section id="mo" class="open">
+    <h1>Lướt web,<br>nhẹ như mây</h1>
+    <p>Shifter là trình duyệt cho Windows, viết bằng Rust, đẹp như một bức tranh.</p>
+    <div class="act">
+      <a class="get" href="https://github.com/phamg2807-art/shifter/releases/latest/download/Shifter-Setup.exe">Tải cho Windows</a>
+      <small>Miễn phí, bộ cài 7 MB<br>Windows 10 và 11, 64 bit</small>
+    </div>
+  </section>
+
+  <section id="noi" class="rise"><img class="shot" src="img/nha-nho.webp" width="1400" height="840" loading="lazy" alt="Cửa sổ Shifter: thanh tab bên trái, trang chủ là bầu trời với đồng hồ và ô tìm kiếm"></section>
+
+  <section class="beat">
+    <div class="say">
+      <h2>Tab và trang là một</h2>
+      <p>Tab đang mở mang đúng màu của trang, liền một mảng. Trang đổi màu lúc nào, tab đổi theo lúc ấy.</p>
+    </div>
+    <img class="shot" src="img/nha-nho.webp" width="1400" height="840" loading="lazy" alt="Tab đang mở liền màu với trang chủ">
+  </section>
+
+  <section class="beat">
+    <div class="say">
+      <h2>Nhạc ở ngay bên tay</h2>
+      <p>Rê chuột vào khối nhạc để tua, đổi bài, chỉnh âm lượng. Bạn không phải rời trang đang đọc.</p>
+    </div>
+    <img class="shot" src="img/nhac-nho.webp" width="1400" height="840" loading="lazy" alt="Bảng nhạc mở ra cạnh thanh bên: ảnh bìa, thanh tua, âm lượng và nút phát">
+  </section>
+
+  <section class="beat right">
+    <div class="say">
+      <h2>Mọi thứ bạn giữ lại</h2>
+      <p>Dấu trang, lịch sử, tải xuống và tiện ích nằm chung một thư viện, dưới cùng một bầu trời.</p>
+    </div>
+    <img class="shot" src="img/thu-vien-nho.webp" width="1400" height="840" loading="lazy" alt="Thư viện của Shifter với bốn phần: dấu trang, lịch sử, tải xuống, tiện ích">
+  </section>
+
+  <section id="co-san" class="paper">
+    <h2>Có sẵn khi vừa cài xong</h2>
+    <dl>
+      <div><dt>Chặn quảng cáo</dt><dd>Quảng cáo, mã theo dõi và trang lừa đảo bị chặn bằng danh sách nằm trên máy bạn.</dd></div>
+      <div><dt>YouTube dễ chịu hơn</dt><dd>Phụ đề riêng, chế độ nghe nhạc có lời, ánh sáng toả theo hình, chỉnh âm thanh.</dd></div>
+      <div><dt>AI của bạn</dt><dd>Nối LM Studio, Ollama hoặc máy chủ kiểu OpenAI. AI chỉ đọc và bấm trên trang khi bạn cho phép.</dd></div>
+      <div><dt>Bốn trang một lúc</dt><dd>Chia tới bốn trang trong một tab. Mỗi không gian làm việc có màu, trang chủ và bộ tab riêng.</dd></div>
+      <div><dt>Góc học tập</dt><dd>Đồng hồ tập trung, thẻ ôn và chế độ làm bài.</dd></div>
+      <div><dt>Mang đồ cũ sang</dt><dd>Nhập dữ liệu từ Vivaldi, Chrome, Edge, Brave và Firefox. Cài được tiện ích từ Chrome Web Store.</dd></div>
+    </dl>
+    <p class="own">Shifter không có máy chủ riêng, không cần tài khoản, không đếm lượt dùng. Những kết nối nó tự mở đều được kể tên trong trang <a href="https://github.com/phamg2807-art/shifter/blob/main/PRIVACY.md">Riêng tư</a>, và toàn bộ <a href="https://github.com/phamg2807-art/shifter">mã nguồn</a> để mở theo giấy phép MIT.</p>
+  </section>
+
+  <section id="tai" class="last">
+    <h2>Bay thử một vòng</h2>
+    <a class="get" href="https://github.com/phamg2807-art/shifter/releases/latest/download/Shifter-Setup.exe">Tải Shifter</a>
+    <p>Đây là bản dùng sớm. File chưa có chữ ký số của Windows, nên lần đầu mở bộ cài Windows có thể cảnh báo. Khi đó chọn Thông tin thêm, rồi Vẫn chạy.</p>
+    <p>Từ đó về sau Shifter tự báo khi có bản mới. Bạn chọn cập nhật hoặc bỏ qua.</p>
+    <footer>
+      <a href="https://github.com/phamg2807-art/shifter/blob/main/CHANGELOG.md">Có gì mới</a>
+      <a href="https://github.com/phamg2807-art/shifter/blob/main/PRIVACY.md">Riêng tư</a>
+      <a href="https://github.com/phamg2807-art/shifter/blob/main/SECURITY.md">Bảo mật</a>
+      <a href="https://github.com/phamg2807-art/shifter/issues">Báo lỗi</a>
+    </footer>
+  </section>
+</main>
+</body>
+</html>

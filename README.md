@@ -56,6 +56,7 @@ Dữ liệu nằm trong thư mục `data` cạnh file exe. Nếu thư mục đó
 | Thư mục | Nội dung |
 |---|---|
 | `src/` | Phần Rust: cửa sổ, trang web, cơ sở dữ liệu, bộ chặn, nhập dữ liệu, máy chủ AI, lịch chạy |
+| `site/` | Website giới thiệu. HTML, CSS, WebGL thuần |
 | `ui/` | Giao diện: HTML, CSS, JavaScript thuần, không thư viện, không bước build. Được đóng thẳng vào file exe |
 | `tests/` | Kiểm tra giao diện, và `live.mjs` lái một bản Shifter thật với dữ liệu tạm |
 

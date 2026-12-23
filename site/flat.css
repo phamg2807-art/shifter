@@ -1,0 +1,10 @@
+/* Without WebGL or scripts: the same painting, standing still, and text only where it can be read. */
+#film{display:none}
+html{background:#fff}
+header{position:absolute}
+.open{background:var(--ground) url(img/troi.webp) 30% 0/auto 205%}
+.rise,.beat{height:auto;padding-block:9vh}
+.beat .say,.beat.right .say{position:static;height:auto;width:min(100%,760px);margin:0 0 34px}
+.shot{position:static;display:block;width:min(100%,1200px);height:auto;clip-path:none;border-radius:16px;box-shadow:0 18px 50px rgb(29 79 215/.22)}
+.paper{padding-block:14vh}
+.last{margin-top:0;background:var(--cobalt)}footer{color:#fff}

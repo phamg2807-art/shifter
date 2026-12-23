@@ -5,6 +5,7 @@ File này do `node tests/licences.mjs` viết ra. Đừng sửa tay phần thư 
 ## Đi kèm trong mã nguồn
 
 - Phông chữ **Be Vietnam Pro**, giấy phép SIL Open Font License 1.1, xem [ui/font/LICENSE](ui/font/LICENSE).
+- Phông chữ **Imbue**, chỉ dùng ở website, giấy phép SIL Open Font License 1.1, xem [site/font/IMBUE-OFL.txt](site/font/IMBUE-OFL.txt).
 
 ## Tải về khi chạy, không nằm trong mã nguồn hay file exe
 
