@@ -254,6 +254,7 @@ html.ship-noends .ytp-ce-element,html.ship-noends .ytp-cards-teaser{display:none
 .ship-lite .ship-panel,.ship-lite .ship-sub .words,.ship-lite .ship-quick{backdrop-filter:none}
 .ship-btn{display:inline-flex!important;align-items:center;justify-content:center;vertical-align:top}
 .ship-btn svg{width:22px;height:22px}
+.html5-video-player:has(.ship-panel.on) :is(.ytp-cards-button,.iv-branding,.annotation){opacity:0!important;pointer-events:none}
 .ship-panel{position:absolute;right:12px;bottom:76px;width:372px;max-height:calc(100% - 96px);box-sizing:border-box;border-radius:14px;z-index:80;font:400 14px/1.4 Roboto,Arial,sans-serif;color:#f1f1f1;background:rgba(24,24,24,.92);backdrop-filter:blur(16px);text-shadow:none;display:flex;flex-direction:column;overflow:hidden;opacity:0;transform:translateY(8px);pointer-events:none;transition:opacity .16s,transform .22s cubic-bezier(.05,0,0,1)}
 .ship-panel.on{opacity:1;transform:none;pointer-events:auto}.ytp-settings-shown .ship-panel{opacity:0;pointer-events:none}
 .ship-tabs{display:flex;padding:0 8px;border-bottom:1px solid rgba(255,255,255,.12);flex:none}
@@ -353,6 +354,7 @@ html.ship-sclean ytd-reel-video-renderer:hover .metadata-container:hover{opacity
   const NS = 'http://www.w3.org/2000/svg';
   const glyph = d => { const s = document.createElementNS(NS, 'svg'), p = document.createElementNS(NS, 'path'); s.setAttribute('viewBox', '0 0 24 24'); p.setAttribute('d', d); p.setAttribute('fill', 'currentColor'); s.append(p); return s; };
   const G = {
+    save: 'M11 4h2v8.200l3-3 1.400 1.400L12 16l-5.400-5.400L8 9.200l3 3zM5 18h14v2H5z',
     ship: 'M4 6h9.300a3 3 0 1 1 0 2H4zm12.200 1a1 1 0 1 0 0 .01zM4 11h2.700a3 3 0 0 1 5.600 0H20v2h-7.700a3 3 0 0 1-5.600 0H4zm5.500 0a1 1 0 1 0 .01 0zM4 16h9.300a3 3 0 1 1 0 2H4zm12.200 1a1 1 0 1 0 0 .01z',
     next: 'M12 15.500 4.500 8 6 6.500l6 6 6-6L19.500 8zM5 17.500h14v2H5z', clean: 'M4 6h16v2H4zm0 5h9v2H4zm0 5h6v2H4zm10.300-1 1.400-1.400 5 5-1.400 1.400zm5-1.400 1.400 1.400-5 5-1.400-1.400z', pip: 'M3 5h18v14H3zm2 2v10h14V7zm6 4h7v5h-7z', big: 'M4 4h7v2H7.400l4 4L10 11.400l-4-4V11H4zm16 16h-7v-2h3.600l-4-4 1.400-1.400 4 4V13h2z', loop: 'M7 7h9.200l-1.600-1.600L16 4l4 4-4 4-1.400-1.400L16.200 9H9v3H7zm10 10H7.800l1.600 1.600L8 20l-4-4 4-4 1.400 1.400L7.800 15H15v-3h2z',
   };
@@ -909,9 +911,10 @@ precision highp float;in vec2 p;in float h,x;uniform vec4 u;uniform vec3 a,b;out
     const panel = el('div', { className: 'ship-panel', role: 'dialog', 'aria-label': tr("Shifter's video tools") }, el('div', { className: 'ship-tabs', role: 'tablist' }, ...tabs), body);
     for (const t of ['click', 'dblclick', 'mousedown', 'keydown', 'wheel']) panel.addEventListener(t, e => e.stopPropagation());
     const btn = el('button', { className: 'ytp-button ship-btn', title: tr("Shifter's video tools"), 'aria-label': tr("Shifter's video tools"), onclick: e => { e.stopPropagation(); ui.sync(); if (panel.classList.toggle('on')) { if (p.classList.contains('ytp-settings-shown') || p.querySelector('.ytp-settings-button[aria-expanded=true]')) p.querySelector('.ytp-settings-button').click(); panel.classList.add('on'); } } }, glyph(G.ship));
+    const save = window.top === window ? el('button', { className: 'ytp-button ship-btn', title: tr('Download video or sound'), 'aria-label': tr('Download video or sound'), onclick: e => { e.stopPropagation(); panel.classList.remove('on'); chrome.webview.postMessage({ shipSave: true }); } }, glyph(G.save)) : '';
     p.append(panel);
     toneShow();
-    ui = { p, panel, btn, nap: 0, sync: () => syncs.forEach(f => f()) };
+    ui = { p, panel, btn, save, nap: 0, sync: () => syncs.forEach(f => f()) };
     ui.sync();
   };
   // Caught on the way down, because YouTube's buttons keep their clicks to themselves.
@@ -980,7 +983,7 @@ precision highp float;in vec2 p;in float h,x;uniform vec4 u;uniform vec3 a,b;out
     if (!isShorts()) {
       if (ui?.p !== p) build(p);
       const right = p.querySelector('.ytp-right-controls-left') ?? p.querySelector('.ytp-right-controls');
-      if (right && !right.contains(ui.btn)) right.prepend(ui.btn);
+      if (right && !right.contains(ui.btn)) right.prepend(ui.save, ui.btn);
       autoMusic();
       stats(p);
     } else speed();

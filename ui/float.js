@@ -50,8 +50,9 @@ export function float(e, at, { focus = true } = {}) {
   over();
   return e;
 }
-export function menu(items, at) {
-  const e = h('div', { class: 'glass menu', role: 'menu' }, items.filter(Boolean).map(i => i === '-' ? h('hr') : i instanceof Node ? i : h('button', { role: 'menuitem', class: i.warn ? 'warn' : '', onclick: () => { closeLayer(); i.run(); } }, icon(i.icon ?? 'chev'), i.text, i.key ? h('span', { class: 'k' }, i.key) : null)));
+/** `kind` is a class of its own; it is there before the menu is measured, so the menu lands where its real size belongs. */
+export function menu(items, at, kind = '') {
+  const e = h('div', { class: `glass menu ${kind}`, role: 'menu' }, items.filter(Boolean).map(i => i === '-' ? h('hr') : i instanceof Node ? i : h('button', { role: 'menuitem', class: i.warn ? 'warn' : '', onclick: () => { closeLayer(); i.run(); } }, icon(i.icon ?? 'chev'), i.text, i.key ? h('span', { class: 'k' }, i.key) : null)));
   arrows(e);
   return float(e, at);
 }

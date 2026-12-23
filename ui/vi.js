@@ -539,6 +539,7 @@ export default {
   'Translate page to English': 'Dịch trang sang tiếng Việt',
   'Ask AI about this page': 'Hỏi AI về trang này',
   'Bookmarks': 'Dấu trang',
+  'Bookmarks bar': 'Thanh dấu trang',
   'History': 'Lịch sử',
   'Downloads': 'Tải xuống',
   'Extensions': 'Tiện ích',

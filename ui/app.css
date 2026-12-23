@@ -43,10 +43,10 @@ svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stro
 
 #hull,#shade{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
 #hull path{fill-rule:evenodd}#hull .foot{fill:var(--sail);transition:fill .16s ease-out}.still #hull .foot{transition:none}
-#strip{position:fixed;right:8px;bottom:8px;height:32px;z-index:2;display:flex;padding:0 22px;contain:layout style;font-size:12.5px}#strip[hidden]{display:none}
-.mks{flex:1;min-width:0;height:32px;overflow:hidden;display:flex;flex-wrap:wrap;align-content:flex-start}
-.mk{display:flex;align-items:center;gap:8px;height:32px;max-width:172px;padding:0 13px;border-radius:0 0 11px 11px;color:var(--dim);position:relative;transition:color .15s}.mk::before{content:"";position:absolute;inset:4px 2px;border-radius:10px;background:var(--wash);opacity:0;transition:opacity .15s}.mk>*{position:relative}.mk:hover{color:var(--ink)}.mk:hover::before{opacity:1}.mk.open{color:var(--ink)}.onfoot .mk.open{color:#f2f4fa}.mk.open::before{display:none}.mk svg.i{width:15px;height:15px;flex:none}
-.mk.more{flex:none;padding:0 9px}.mk.more[hidden]{display:none}.mk.more svg{rotate:-90deg}.stripmenu{width:290px;max-height:min(460px,72vh);overflow:auto;scrollbar-width:none}.stripmenu .k{max-width:90px;overflow:hidden;text-overflow:ellipsis}
+#strip{position:fixed;right:8px;bottom:4px;height:26px;z-index:2;display:flex;padding:0 var(--in,26px);contain:layout style;font-size:12px}#strip[hidden]{display:none}
+.mks{flex:1;min-width:0;height:26px;overflow:hidden;display:flex;flex-wrap:wrap;align-content:flex-start}
+.mk{display:flex;align-items:center;gap:7px;height:26px;max-width:168px;padding:0 11px;border-radius:0 0 9px 9px;color:var(--dim);position:relative;transition:color .25s}.mk::before{content:"";position:absolute;inset:2px 1px;border-radius:9px;background:var(--wash);opacity:0;transition:opacity .15s}.mk>*{position:relative}.mk:hover{color:var(--ink)}.mk:hover::before{opacity:1}.mk.open{color:var(--ink)}.onfoot .mk.open{color:#f2f4fa}.mk.open::before{display:none}.mk svg.i{width:14px;height:14px;flex:none}.mk .fav{flex:none}
+.mk.more{flex:none;padding:0 9px}.mk.more[hidden]{display:none}.mk.more svg{rotate:-90deg}.stripmenu{width:264px;max-height:min(440px,70vh);overflow:auto;scrollbar-width:none}.stripmenu{min-width:200px;transform-origin:20px 100%}.stripmenu .cutoff{flex:1;text-align:left}.stripmenu svg:last-child{width:13px;height:13px;color:var(--faint)}.stripmenu .up{color:var(--dim);margin-bottom:4px}.stripmenu .up svg{rotate:180deg}
 #hull .sheet{fill:url(#tone)}#tone stop{stop-color:var(--sail);transition:stop-color .16s ease-out}#tone.moving stop{transition:stop-color .1s linear}.still #tone stop{transition:none}
 #shade{will-change:clip-path}#shade path{fill:none;stroke:rgb(var(--sh))}
 /* A soft edge out of plain strokes: a blur would be drawn anew in every frame the frame moves. */

@@ -2,6 +2,14 @@
 
 Versions before 0.5.0 are described in Vietnamese.
 
+## 0.5.6
+
+- The bookmark tabs are lower and tidier. The bookmarks bar of another browser stands on the row itself, and folders inside folders open in place with a way back.
+- Folder menus and the home page menu open where they belong, without a pale sheet beside them.
+- The open bookmark slides from one tab to the next and swells out of the edge, as the open tab does at the side.
+- Leaving the home page, the raised top edge settles like a wave instead of dropping like a box.
+- YouTube's player has a download button of its own, beside Shifter's video tools.
+
 ## 0.5.5
 
 - Your bookmarks can be tabs along the bottom edge, joined to the frame. The one you are on opens into the page and wears its colour. Folders open upwards, and Settings, Startup and tabs turns the row off.

@@ -280,7 +280,7 @@ function homeMenu(v, e, own) {
     tray?.add && row('link', tr('Add shortcut'), () => tray.add()),
     own && (music().list.length ? row(playing() ? 'pause' : 'play', playing() ? tr('Pause the music') : tr('Play music'), playPause) : row('sound', tr('Add songs'), () => { studio(e, 'sound'); addSongs().then(() => { if (music().list.length && !Object.values(homeSet().cols).flat().includes('music')) putPart('music', 'left'); studio(e, 'sound'); }); })),
     '-', { text: tr('New tab'), icon: 'plus', key: 'Ctrl+T', run: () => openTab() }, { text: tr('Reopen closed tab'), icon: 'reopen', key: 'Ctrl+Shift+T', run: () => reopen() }, { text: tr('Settings'), icon: 'gear', run: () => openPage('settings') },
-    h('div', { class: 'shipfoot' }, h('div', { class: 'seg', role: 'group', 'aria-label': tr('Appearance') }, theme('light', tr('Light'), 'sun'), theme('dark', tr('Dark'), 'moon'), theme('oled', 'OLED'), theme('auto', tr('Auto'))))], at).classList.add('homemenu');
+    h('div', { class: 'shipfoot' }, h('div', { class: 'seg', role: 'group', 'aria-label': tr('Appearance') }, theme('light', tr('Light'), 'sun'), theme('dark', tr('Dark'), 'moon'), theme('oled', 'OLED'), theme('auto', tr('Auto'))))], at, 'homemenu');
 }
 
 /** Opens the home page with everything on it that can be changed. */

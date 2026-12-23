@@ -4,6 +4,7 @@ import { icon } from './icons.js';
 import { post, hostOf, h, uid, $, listen } from './base.js';
 import { info, timers, set, store, held, cur, curPane, has, live, save, intro, S, findPane, paneOf, title, secret, win } from './state.js';
 import { newTab, closePane, act, openPage, flipPage, step, reopen, labBeside, splitNew, devBeside, toggleFull, focusPage, activate, goSpace, openTab, takeTabs, kill } from './tabs.js';
+import { drawStrip } from './strip.js';
 import { drawHull, over, layout, forgetTab, tongue, drag } from './hull.js';
 import { iconRev, tones, skin } from './skin.js';
 import { mute, drawSide } from './side.js';
@@ -117,7 +118,7 @@ listen(m => {
     if (m.t === 'done' && m.ok) flowPage(p);
     if (m.t === 'opened') { if (t === cur() || t === peek || t === dock) { layout(false); if (t !== dock && !$('#layer').firstChild) focusPage(); } return; }
     // Loading pages send bursts of events: redraw once per frame.
-    paint ||= requestAnimationFrame(() => { paint = 0; drawSide(); if (t === cur()) drawBar(); tongue(0); });
+    paint ||= requestAnimationFrame(() => { paint = 0; drawSide(); if (t === cur()) { drawBar(); drawStrip(); } tongue(0, 320); });
     return;
   }
   HOST[m.t]?.(m);

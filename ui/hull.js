@@ -30,22 +30,22 @@ export const geo = { barL: 150, barR: 250, side: 236, lift: 0, ty: 0, th: 0, ton
 const floor = () => innerHeight - EDGE - geo.foot;
 /** Same curve and time as the host's page animation, so holes and pages move together. */
 const bez = (x1, y1, x2, y2) => x => { let t = x; for (let i = 0; i < 6; i++) { const u = 1 - t, X = 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t - x; t -= X / Math.max(1e-4, 3 * u * u * x1 + 6 * u * t * (x2 - x1) + 3 * t * t * (1 - x2)); } const u = 1 - t; return 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t; };
-const glide = bez(.2, .85, .2, 1);
+const glide = bez(.2, .85, .2, 1), swell = bez(.45, .05, .2, 1);
 const tweens = new Map();
 let raf = 0;
-function tween(o, k, to, ms = 320) {
+function tween(o, k, to, ms = 320, ease = glide) {
   ms = pace(ms);
   const id = tweens.get(o)?.[k];
   if (id?.to === to || (!id && o[k] === to)) return;
   if (!ms) { if (tweens.has(o)) delete tweens.get(o)[k]; o[k] = to; raf ||= requestAnimationFrame(frame); return; }
   if (!tweens.has(o)) tweens.set(o, {});
-  tweens.get(o)[k] = { from: o[k], to, t: performance.now(), ms };
+  tweens.get(o)[k] = { from: o[k], to, t: performance.now(), ms, ease };
   raf ||= requestAnimationFrame(frame);
 }
 function frame(now) {
   raf = 0;
   for (const [o, ks] of tweens) {
-    for (const k in ks) { const a = ks[k], x = clamp((now - a.t) / a.ms, 0, 1); o[k] = a.from + (a.to - a.from) * glide(x); if (x === 1) delete ks[k]; }
+    for (const k in ks) { const a = ks[k], x = clamp((now - a.t) / a.ms, 0, 1); o[k] = a.from + (a.to - a.from) * a.ease(x); if (x === 1) delete ks[k]; }
     if (!Object.keys(ks).length) tweens.delete(o);
   }
   // Beside a page the host draws the resting tab itself, as a live piece of that page, and the sheet steps aside.
@@ -85,8 +85,9 @@ function curves(g) {
 }
 /** The open bookmark, hanging from the lower edge between `from` and `to`. Drawn from right to left. */
 function hang(g, y, from, to) {
-  const f = 9, q = Math.min(11, g.foot / 2), z = g.foot * g.mon, a = Math.max(g.mx, from + f), b = Math.min(g.mx + g.mw, to - f);
-  if (z < f + q || b - a < 2 * q) return '';
+  // While it grows its corners grow with it, so it swells out of the edge and sinks back into it.
+  const z = (g.foot && g.foot + EDGE - 4) * g.mon, f = Math.min(8, z * .45), q = Math.min(9, z * .5), a = Math.max(g.mx, from + f), b = Math.min(g.mx + g.mw, to - f);
+  if (z < .5 || b - a < 2 * q) return '';
   return `H${b + f}a${f} ${f} 0 0 0 ${-f} ${f}V${y + z - q}a${q} ${q} 0 0 1 ${-q} ${q}H${a + q}a${q} ${q} 0 0 1 ${-q} ${-q}V${y + f}a${f} ${f} 0 0 0 ${-f} ${-f}`;
 }
 /** The white sheet: rounded page area, a tongue around the open tab, and dips for the bar on the start page. */
@@ -96,8 +97,10 @@ function outline(g, low = true) {
   const { rt, ft, rb, fb, reach, y0, y1, tongue: room } = curves(g), q = 12;
   let p = `M${x + rt} ${TOP}`;
   if (d > 1) {
-    const c = Math.min(r, d / 2);
-    p += `H${x + g.barL}a${c} ${c} 0 0 0 ${c} ${-c}V${top + c}a${c} ${c} 0 0 1 ${c} ${-c}H${W - g.barR - 2 * c}a${c} ${c} 0 0 1 ${c} ${c}V${TOP - c}a${c} ${c} 0 0 0 ${c} ${c}`;
+    // At rest a step with round corners. On its way its shoulders lean out and it draws together, like a wave that rises and settles.
+    const e = 1 - g.lift, half = (TOP - EDGE - 2) / 2, c = Math.min(r, half) + (d / 2 - Math.min(r, half)) * Math.min(1, e * 5), v = Math.max(0, d / 2 - c);
+    const room = right - r - x - rt, w = Math.min(Math.min(r, half) + 130 * e, room / 5), L = x + g.barL + 150 * e, R = Math.max(L + 4 * w, W - g.barR - 150 * e), m = w * (1 - .3 * e), n = c * (.448 + .1 * e);
+    p += `H${L}c${w * .552} 0 ${m} ${n - c} ${w} ${-c}v${-v * 2}c${w - m} ${-n} ${w * .448} ${-c} ${w} ${-c}H${R - 2 * w}c${w * .552} 0 ${m} ${c - n} ${w} ${c}v${v * 2}c${w - m} ${n} ${w * .448} ${c} ${w} ${c}`;
   }
   p += `H${right - r}a${r} ${r} 0 0 1 ${r} ${r}V${bottom - r}a${r} ${r} 0 0 1 ${-r} ${r}${low ? hang(g, bottom, x + rb, right - r) : ''}H${x + rb}a${rb} ${rb} 0 0 1 ${-rb} ${-rb}`;
   if (room) p += `V${y1 + fb}a${fb} ${fb} 0 0 0 ${-fb} ${-fb}H${x - reach + q}a${q} ${q} 0 0 1 ${-q} ${-q}V${y0 + q}a${q} ${q} 0 0 1 ${q} ${-q}H${x - ft}a${ft} ${ft} 0 0 0 ${ft} ${-ft}`;
@@ -112,7 +115,7 @@ export function drawHull() {
   // The hanging bookmark has a colour of its own. It reaches a hair into the page, so no line shows between them.
   const low = floor(), y = low - 1, tab = hang(geo, low, geo.side + set.round, innerWidth - EDGE - set.round);
   $('#hull .foot').setAttribute('d', tab ? `M${geo.mx + geo.mw + 9} ${y}V${low}${tab}V${y}z` : '');
-  $('#strip').style.left = `${geo.side}px`;
+  $('#strip').style.left = `${geo.side}px`; $('#strip').style.setProperty('--in', `${set.round + 8}px`);
   for (const s of $('#shade').children) s.setAttribute('d', line);
   // What is inside keeps the width it will have at rest; only the edge moves over it.
   $('#side').style.width = `${sideKind() === 'hide' ? S.side : geo.side}px`; $('#side').style.setProperty('--w', `${sideKind() === 'rail' ? RAIL : S.side}px`);
@@ -190,7 +193,7 @@ export function layout(anim = true) {
   }
   drawPeek(area, holes.get(peek?.from)?.r ?? 0);
   tween(geo, 'side', sideW(), ms);
-  tween(geo, 'lift', atHome() ? 1 : 0, ms);
+  tween(geo, 'lift', atHome() ? 1 : 0, ms && 520, swell);
   drawStrip();
   tween(geo, 'foot', stripH(), ms);
   tongue(ms);
@@ -198,7 +201,7 @@ export function layout(anim = true) {
   raf ||= requestAnimationFrame(frame);
   requestAnimationFrame(over);
 }
-export function tongue(ms = 320) {
+export function tongue(ms = 320, low = ms) {
   const e = $('#tabs .tab.on'), box = $('#tabs').getBoundingClientRect();
   const y = e ? box.top + e.offsetTop - $('#tabs').offsetTop - $('#tabs').scrollTop : 0;
   const on = e && sideKind() !== 'hide' && y > box.top - 20 && y + 20 < box.bottom;
@@ -207,8 +210,8 @@ export function tongue(ms = 320) {
   if (on) { tween(geo, 'ty', y, ms); tween(geo, 'th', z, ms); }
   tween(geo, 'ton', on ? 1 : 0, ms);
   const m = stripAt();
-  if (m) { const x = sideW() + m.x; if (geo.mon < .05) { geo.mx = x; geo.mw = m.w; } tween(geo, 'mx', x, ms); tween(geo, 'mw', m.w, ms); }
-  tween(geo, 'mon', m ? 1 : 0, ms);
+  if (m) { const x = sideW() + m.x; if (geo.mon < .05) { geo.mx = x; geo.mw = m.w; } tween(geo, 'mx', x, low); tween(geo, 'mw', m.w, low); }
+  tween(geo, 'mon', m ? 1 : 0, low);
   skin(y + z / 2);
 }
 
