@@ -33,7 +33,7 @@ export function skin(y = skinY) {
   if (isWeb(p.url) && l?.edge?.length) {
     const n = l.edge.length, own = clamp(Math.floor((y - r.y) / r.h * n), 0, n - 1);
     all = l.edge.map((v, i) => v >= 0 ? [v >> 16, v >> 8 & 255, v & 255] : l.look?.[i] ?? null);
-    if (l.edge.includes(-1) && l.looked !== l.edge) lookSoon(p, r.h);
+    if (l.edge.includes(-1) && l.looked !== l.edge) lookSoon(p);
     // A part whose colour is not known yet takes that of the nearest one that is.
     all = all.map((v, i) => { for (let d = 0; !v && d < n; d++) v = all[i - d] ?? all[i + d]; return v; });
     c = all[own] ?? null;
@@ -72,18 +72,19 @@ function shade(all, r, y) {
   });
   [...g.children].forEach((s, k) => { const i = Math.min(k >> 1, n - 1); s.setAttribute('offset', k < 2 * n ? at[k] : 1); s.style.stopColor = `rgb(${all[i].join(' ')})`; });
 }
-/** Parts of the edge are pictures: once the page rests, one thin screenshot tells their colours. */
-function lookSoon(p, height) {
+/** Parts of the edge are pictures: once the page rests, one screenshot tells their colours. It takes the whole page: cut to
+    the edge, the engine gives the page another size for a moment, and the user sees it go blank. */
+function lookSoon(p) {
   clearTimeout(lookT);
   lookT = setTimeout(async () => {
     const l = live.get(p.id);
     if (!l || l.load || !cur()?.panes.includes(p)) return;
     l.looked = l.edge;
     try {
-      const { data } = await ask('cdp', { id: p.id, m: 'Page.captureScreenshot', p: { format: 'png', clip: { x: 0, y: 0, width: 4, height: height / (l.zoom ?? 1), scale: 1 }, captureBeyondViewport: false } });
-      const img = new Image(); img.src = `data:image/png;base64,${data}`; await img.decode();
+      const { data } = await ask('cdp', { id: p.id, m: 'Page.captureScreenshot', p: { format: 'jpeg', quality: 60, optimizeForSpeed: true } });
+      const img = new Image(); img.src = `data:image/jpeg;base64,${data}`; await img.decode();
       const n = l.edge.length, g = h('canvas', { width: 1, height: n }).getContext('2d', { willReadFrequently: true });
-      g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, 1, n);
+      g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, 4, img.height, 0, 0, 1, n);
       const d = g.getImageData(0, 0, 1, n).data;
       l.look = Array.from({ length: n }, (_, i) => [...d.slice(i * 4, i * 4 + 3)]);
       if (cur()?.panes.includes(p)) skin();

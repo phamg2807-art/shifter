@@ -1,6 +1,6 @@
 [package]
 name = "shifter"
-version = "0.5.1"
+version = "0.5.2"
 edition = "2021"
 description = "A Windows browser with a glass frame, a real sky and an AI lab, built on WebView2"
 license = "MIT"

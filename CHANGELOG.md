@@ -2,6 +2,11 @@
 
 Versions before 0.5.0 are described in Vietnamese.
 
+## 0.5.2
+
+- Pages no longer flash blank when you scroll. Shifter took a small picture of the page's edge to colour the tab, and that emptied the whole page for a moment on sites with a picture or video at their left edge.
+- Japanese lyrics are drawn cleanly. The lit words sit exactly on the dim ones, and kanji and kana share one typeface.
+
 ## 0.5.1
 
 - Downloads finish again. Programs such as .exe and .msi files used to stop at 100% and vanish when Shifter closed; now every file ends properly, Windows still checks it before it runs, and a file keeps coming when you close the tab it came from.

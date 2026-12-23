@@ -314,13 +314,13 @@ html[ship-oled][dark] :is(ytd-app,#background.ytd-masthead,#guide-inner-content,
 .ship-music h2{margin:0;font:600 clamp(16px,2.2cqw,30px)/1.22 "YouTube Sans",Roboto,Arial,sans-serif;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .ship-music .by{color:rgba(255,255,255,.74);font:400 clamp(13px,1.3cqw,17px)/1.3 Roboto,Arial,sans-serif;margin-top:4px}
 .ship-music .lines{position:relative;z-index:1;height:100%;min-height:0;overflow:hidden}
-.ship-music .roll{will-change:transform;transition:transform .62s cubic-bezier(.3,.8,.2,1)}
+.ship-music .roll:lang(ja){font-family:"Yu Gothic UI","Yu Gothic",Meiryo,sans-serif}.ship-music .roll{will-change:transform;transition:transform .62s cubic-bezier(.3,.8,.2,1)}
 .ship-music .roll p{width:fit-content;max-width:100%;margin:0;padding:.36em 0;font-size:clamp(18px,3cqw,42px);font-weight:700;line-height:1.22;letter-spacing:-.018em;text-wrap:balance;color:rgba(255,255,255,calc((.5 - var(--d,5)*.07)*var(--o,1)));transform-origin:0 50%;transform:scale(.92);transition:color .45s,transform .5s cubic-bezier(.3,.8,.2,1);pointer-events:auto;cursor:pointer}
 .ship-music .roll p:hover{color:rgba(255,255,255,.62)}.ship-music .roll p.on{transform:none;color:rgba(255,255,255,.38)}
 .ship-music .roll p.rest{display:flex;gap:.34em;padding:.62em 0}.ship-music .rest i{width:.3em;height:.3em;border-radius:50%;background:#fff;opacity:.16}.ship-music .rest.on i{opacity:calc(.24 + .76*clamp(0,var(--r,0),1))}.ship-music .rest.on i+i{opacity:calc(.24 + .76*clamp(0,var(--r,0) - 1,1))}.ship-music .rest.on i+i+i{opacity:calc(.24 + .76*clamp(0,var(--r,0) - 2,1))}
 .ship-music .roll p.plain.on,.ship-music .roll p.plain.on b{color:#fff;background:none}.ship-music .roll p small{display:block;font-size:.56em;font-weight:400;letter-spacing:0;margin-top:.15em}
 .ship-music .roll b{font-weight:inherit;position:relative}.ship-music .roll p.on b.sung{color:#fff}
-.ship-music .fill{position:absolute;left:0;top:0;overflow:hidden;white-space:pre;line-height:normal;color:#fff;will-change:transform;mask:linear-gradient(90deg,#000 calc(100% - .4em),transparent)}.ship-music .fill span{display:block;padding-right:.4em;will-change:transform}
+.ship-music .fill{position:absolute;left:0;top:-.3em;padding:.3em 0;overflow:hidden;white-space:pre;color:#fff;will-change:transform;mask:linear-gradient(90deg,#000 calc(100% - .4em),transparent)}.ship-music .fill span{display:block;padding-right:.4em;will-change:transform}
 .ship-music canvas{position:absolute;left:0;right:0;bottom:0;width:100%;height:25cqh}
 .ship-music.bare .set{grid-template-columns:minmax(0,1fr);padding-bottom:30cqh}.ship-music.bare .lines{display:none}.ship-music.bare .who{justify-items:center;text-align:center}.ship-music.bare canvas{height:38cqh}
 .ship-music .tools{position:absolute;right:20px;top:18px;z-index:2;display:flex;gap:6px;opacity:0;transition:opacity .2s;pointer-events:auto}.html5-video-player:hover .ship-music .tools,.ship-music.bare .tools:not(.quiet){opacity:1}
@@ -581,6 +581,7 @@ html.ship-sclean ytd-reel-video-renderer:hover .metadata-container:hover{opacity
     if (box.w !== W) { box.w = W; box.e.style.setProperty('--w', `${W}px`); }
     const t = heardAt(v), i = cueAt(subs.cues, t), c = subs.cues[i], live = c && t < c.b, key = live ? `${i}/${subs.two.length}` : '';
     box.e.hidden = !live;
+    if (box.of !== subs.cues) { box.of = subs.cues; box.body.lang = tongue(subs.cues); }
     if (key !== shown) {
       shown = key;
       if (!live) return void box.body.replaceChildren();
@@ -667,10 +668,13 @@ html.ship-sclean ytd-reel-video-renderer:hover .metadata-container:hover{opacity
       p.words = words;
       return p;
     });
+    h.roll.lang = tongue(cues);
     h.roll.replaceChildren(...h.rows);
     h.words.onwheel = x => { x.stopPropagation(); x.preventDefault(); h.free = Date.now() + 2600; h.y = Math.max(-h.roll.offsetHeight + h.words.clientHeight * .5, Math.min(h.words.clientHeight * .5, h.y - x.deltaY)); h.roll.style.transform = `translateY(${h.y}px)`; fade(h); };
     drawTools();
   };
+  /** The language of the words. Without it the engine takes Japanese signs from a Chinese font, and one line gets two weights. */
+  const tongue = cues => { const t = (cues ?? []).map(c => c.text).join(''); return /[\u3040-\u30ff]/.test(t) ? 'ja' : /[\uac00-\ud7af]/.test(t) ? 'ko' : ''; };
   /** Lines near the top and bottom fade by their own colour. A mask over the column would be redrawn with every word. */
   const fade = h => { const H = h.words.clientHeight; h.rows.forEach(p => { const y = p.offsetTop + h.y; p.style.setProperty('--o', Math.max(0, Math.min(1, (y + p.offsetHeight * .3) / (H * .13), (H - y - p.offsetHeight * .6) / (H * .2))).toFixed(2)); }); };
   /** Fills the word being sung from left to right: a window slides in while its text slides back. The graphics card moves
@@ -680,6 +684,8 @@ html.ship-sclean ytd-reel-video-renderer:hover .metadata-container:hover{opacity
     if (!b) return;
     if (b.getClientRects().length !== 1) return void b.classList.add('sung'); // broken over two lines: it lights up whole
     const text = el('span', {}, b.textContent), box = h.fillEl = el('span', { className: 'fill' }, text), ms = Math.max(80, secs * 1000), o = { duration: ms, fill: 'both', easing: `steps(${Math.ceil(ms / 16)})` };
+    // As tall as the word's own font, so both copies stand on one line. A normal line height grows with a borrowed font, such as a Japanese one.
+    box.style.lineHeight = `${b.offsetHeight}px`;
     b.append(box);
     h.run = [box.animate({ transform: ['translateX(-100%)', 'none'] }, o), text.animate({ transform: ['translateX(100%)', 'none'] }, o)];
   };

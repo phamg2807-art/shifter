@@ -113,9 +113,9 @@ async function start() {
       { at: top(last) - H * .48, sky: line(.7), mid: .78, near: 1, haze: 0, win: rest(3), veil: none, turn: 2, cover: 0 },
       { at: Math.max(top(last), document.documentElement.scrollHeight - H), sky: line(.8), mid: .72, near: .94, haze: 0, win: rest(3), veil: none, turn: 2, cover: 0 },
     ];
-    size();
+    return size();
   }
-  const size = () => { const w = Math.round(W * scale), h = Math.round(H * scale); if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; gl.viewport(0, 0, w, h); } };
+  const size = () => { const w = Math.round(W * scale), h = Math.round(H * scale); if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; gl.viewport(0, 0, w, h); return true; } };
   function pose(y) {
     let i = 0; while (i < keys.length - 2 && keys[i + 1].at <= y) i++;
     const a = keys[i], b = keys[i + 1], raw = clamp((y - a.at) / Math.max(1, b.at - a.at)), t = ease(raw), m = k => mix(a[k], b[k], t);
@@ -126,9 +126,11 @@ async function start() {
 
   let y = scrollY, born = scrollY > innerHeight || calm.matches ? 1 : 0, was = 0, mx = 0, my = 0, px = 0, py = 0, slow = 0, seen = 0, ink = null, sheet = null, still = '';
   addEventListener('pointermove', e => { if (e.pointerType === 'mouse') { mx = e.clientX / W - .5; my = e.clientY / H - .5; } }, { passive: true });
-  new ResizeObserver(measure).observe(document.body);
-  addEventListener('resize', measure);
-  document.fonts.ready.then(measure);
+  // A canvas that gets another size is empty until something is drawn on it, so that happens before the screen shows it.
+  const again = () => { if (measure()) draw(performance.now(), calm.matches ? 0 : 1); };
+  new ResizeObserver(again).observe(document.body);
+  addEventListener('resize', again);
+  document.fonts.ready.then(again);
   measure();
 
   function frame(now) {
@@ -140,8 +142,8 @@ async function start() {
     if (born < 1) born = calmly ? 1 : Math.min(1, born + dt / 2.6);
     px = mix(mx, px, Math.exp(-dt * 3)); py = mix(my, py, Math.exp(-dt * 3));
     if (calmly) { const sig = `${y}|${W}|${H}|${!!shots}`; if (sig === still) return; still = sig; }
-    draw(now, calmly ? 0 : 1);
     if (!calmly && born === 1) pace(dt);
+    draw(now, calmly ? 0 : 1);
   }
   function draw(now, move) {
     const p = pose(y), drift = k => [-px * k * W * move, -py * k * H * move];
