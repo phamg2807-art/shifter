@@ -155,6 +155,11 @@ impl Db {
         let _ = self.0.execute("INSERT OR IGNORE INTO dl(path,url,size,at) VALUES(?,?,?,?)", params![path, url, size, now()]);
     }
 
+    /// Takes one file off the list, or all of them. The files themselves stay.
+    pub fn forget_download(&self, path: Option<&str>) {
+        let _ = self.0.execute("DELETE FROM dl WHERE ?1 IS NULL OR path=?1", params![path]);
+    }
+
     pub fn downloads(&self) -> Value {
         let run = || -> rusqlite::Result<Vec<Value>> {
             let mut st = self.0.prepare("SELECT path,url,size,at FROM dl ORDER BY at DESC LIMIT 300")?;

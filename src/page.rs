@@ -1,15 +1,15 @@
 //! Pages: where they sit, how they come and go, and everything they report.
 use crate::{
     block,
-    comp::Rect,
+    comp::{Rect, Tongue},
     dev, emit, extra, host,
-    prefs::{backdrop, private_prefs, BLACK_ON, CLEAN, DARK, OLED},
+    prefs::{backdrop, private_prefs, theme_ground, BLACK_ON, CLEAN, OLED, WHITE},
     shell::resized,
     web::{create, flag, later, light, read, Home, Pane},
     words, App,
 };
 use serde_json::{json, Value};
-use std::{cell::Cell, rc::Rc, sync::atomic::Ordering, time::{Duration, Instant}};
+use std::{cell::Cell, rc::Rc, sync::atomic::Ordering};
 use webview2_com::{Microsoft::Web::WebView2::Win32::*, *};
 use windows::{
     core::{h, w, Interface, Result, HSTRING},
@@ -47,7 +47,7 @@ pub fn place(a: &App, p: &Pane, r: RECT, anim: bool) -> Result<()> {
 pub fn loud(p: &Pane) -> bool { p.view.wv.cast::<ICoreWebView2_8>().is_ok_and(|w| flag(|b| unsafe { w.IsDocumentPlayingAudio(b) })) }
 
 /// Shows or hides a page with a short glide; `dir` is the side it comes from.
-fn show(a: &'static App, id: &str, p: &Rc<Pane>, on: bool, dir: f32) -> Result<()> {
+fn show(a: &'static App, id: &str, p: &Rc<Pane>, on: bool, dir: f32, covered: bool) -> Result<()> {
     if p.shown.replace(on) == on {
         return Ok(());
     }
@@ -69,9 +69,10 @@ fn show(a: &'static App, id: &str, p: &Rc<Pane>, on: bool, dir: f32) -> Result<(
             a.comp.fade(&p.inner, Some(0.0), 1.0, 200)?;
             a.comp.slide(&p.inner, Some(Vector3 { X: 0.0, Y: dir * 28.0, Z: 0.0 }), Vector3::default(), 340)?;
         } else {
-            a.comp.fade(&p.inner, None, 0.0, 130)?;
+            // Under another page it stays whole until that one has come in: two half-seen pages would let the light glass through.
+            if !covered { a.comp.fade(&p.inner, None, 0.0, 130)?; }
             let id = id.to_string();
-            later(140, move |app| {
+            later(if covered { 260 } else { 140 }, move |app| {
                 let Some(p) = app.panes.borrow().get(&id).cloned() else { return };
                 if p.epoch.get() != epoch {
                     return;
@@ -102,6 +103,7 @@ pub fn open(a: &'static App, id: String, url: String, private: bool, then: Optio
             epoch: Cell::new(0),
             nav: Default::default(),
             script: Default::default(),
+            ground: Default::default(),
             tube: Cell::new(false),
             blocked: Cell::new(0),
             private,
@@ -120,7 +122,7 @@ pub fn open(a: &'static App, id: String, url: String, private: bool, then: Optio
             p.view.base.SetZoomFactor(zoom)?;
         }
         p.view.base.SetIsVisible(false)?;
-        backdrop(&p.view.base, DARK.load(Ordering::Relaxed))?;
+        backdrop(&p.view.base, host(&url).and_then(|h| a.grounds.borrow().get(h).copied()).unwrap_or_else(theme_ground))?;
         let size = a.client();
         p.view.base.SetBounds(RECT { left: 0, top: 0, right: size.right.max(800), bottom: size.bottom.max(600) })?;
         a.panes.borrow_mut().insert(id.clone(), p.clone());
@@ -146,13 +148,32 @@ pub fn whole(a: &'static App, id: Option<String>) -> Result<()> {
     Ok(())
 }
 
-pub fn shut(a: &'static App, id: &str, p: &Pane) {
+pub fn shut(a: &'static App, id: &str, p: &Rc<Pane>) {
     // A page that goes while it fills the screen never says that it stopped filling it.
     if a.full.borrow().as_deref() == Some(id) { let _ = whole(a, None); }
     a.forget(&p.view);
     dev::forget(id);
-    unsafe { let _ = p.view.base.Close(); }
     let _ = a.comp.pages.Children().and_then(|k| k.Remove(&p.holder));
+    // A download stops with the view it came from, so that one stays, empty and unseen, until its files are here.
+    if a.downloads.borrow().values().any(|d| d.pane == id) {
+        unsafe { let _ = (p.view.base.SetIsVisible(false), p.view.wv.Navigate(w!("about:blank"))); }
+        a.staying.borrow_mut().insert(id.to_string(), p.clone());
+        return;
+    }
+    end(a, p);
+}
+
+/// Closes a view that only stayed for its downloads, once the last of them has ended.
+pub fn unstay(a: &'static App, id: &str) {
+    if a.downloads.borrow().values().any(|d| d.pane == id) { return; }
+    let gone = a.staying.borrow_mut().remove(id);
+    if let Some(p) = gone { end(a, &p); }
+}
+
+fn end(a: &'static App, p: &Pane) {
+    unsafe { let _ = p.view.base.Close(); }
+    let private = |l: &std::collections::HashMap<String, Rc<Pane>>| l.values().any(|x| x.private);
+    if p.private && !private(&a.panes.borrow()) && !private(&a.staying.borrow()) { extra::forget_private(&a.home); }
 }
 
 fn px(v: &Value, s: f64) -> RECT {
@@ -168,6 +189,7 @@ pub fn layout(a: &'static App, m: &Value) {
     let dir = m["dir"].as_f64().unwrap_or(0.0) as f32;
     let full = a.full.borrow().clone();
     let panes: Vec<_> = a.panes.borrow().iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+    let covered = want.len() == 1 && panes.iter().any(|(id, _)| want[0]["id"] == id.as_str());
     for (id, p) in panes {
         let w = want.iter().find(|w| w["id"] == id.as_str());
         if let Some(w) = w {
@@ -176,8 +198,16 @@ pub fn layout(a: &'static App, m: &Value) {
                 let _ = place(a, &p, px(w, s), m["anim"] == true);
             }
         }
-        let _ = show(a, &id, &p, w.is_some(), dir);
+        let _ = show(a, &id, &p, w.is_some(), dir, covered);
     }
+}
+
+/// Shows the open tab as a live piece of its page. False when that page is not there yet.
+pub fn mirror(a: &App, m: &Value) -> bool {
+    let page = m["id"].as_str().and_then(|id| a.panes.borrow().get(id).cloned());
+    let v: Vec<f32> = m["v"].as_array().into_iter().flatten().filter_map(|v| v.as_f64()).map(|v| (v * a.scale()) as f32).collect();
+    let (Some(p), &[x0, x, top, bottom, y0, y1, r, rt, rb, ft, fb, q]) = (page, v.as_slice()) else { let _ = a.comp.mirror(None); return false };
+    a.comp.mirror(Some((&p.inner, Tongue { x0, x: x.round(), top: top.round(), bottom: bottom.round(), y0, y1, r, rt, rb, ft, fb, q }))).is_ok()
 }
 
 /// What floats above pages: `cover` for menus, `solid` for small pieces, `glass` for blurred panels.
@@ -242,7 +272,7 @@ fn events(a: &'static App, id: &str, p: &Rc<Pane>) -> Result<()> {
         wv.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(boot), None)?;
     }
     // Each reports one side of the page.
-    for part in [blocking, moving, arrived, facts, state, windows, posts, asks, downloads] { part(a, id, p)?; }
+    for part in [blocking, moving, arrived, facts, state, windows, posts, asks, crate::down::watch] { part(a, id, p)?; }
     Ok(())
 }
 
@@ -287,11 +317,25 @@ fn blocking(a: &'static App, id: &str, p: &Rc<Pane>) -> Result<()> {
             Ok(())
         })), t)?;
 
-        // Sites without a background of their own count on white, so the dark one only covers the first load.
-        let base = p.view.base.clone();
-        wv.cast::<ICoreWebView2_2>()?.add_DOMContentLoaded(&DOMContentLoadedEventHandler::create(Box::new(move |_, _| backdrop(&base, false))), t)?;
+        // Between two pages the engine shows this colour for a moment. White there is a flash on every dark site, so the
+        // next page waits on its own ground if Shifter has seen that site, and otherwise on the ground of the page before.
+        let w = Rc::downgrade(p);
+        wv.add_ContentLoading(&ContentLoadingEventHandler::create(Box::new(move |_, _| {
+            let Some(p) = w.upgrade() else { return Ok(()) };
+            backdrop(&p.view.base, awaited(a, &p))
+        })), t)?;
+        // Sites without a ground of their own count on white; page.js tells which those are, but it is not in every document.
+        let w = Rc::downgrade(p);
+        wv.cast::<ICoreWebView2_2>()?.add_DOMContentLoaded(&DOMContentLoadedEventHandler::create(Box::new(move |_, _| {
+            let Some(p) = w.upgrade() else { return Ok(()) };
+            if p.nav.borrow().starts_with("http") { Ok(()) } else { backdrop(&p.view.base, WHITE) }
+        })), t)?;
         Ok(())
     }
+}
+
+fn awaited(a: &App, p: &Pane) -> i32 {
+    host(&p.nav.borrow()).and_then(|h| a.grounds.borrow().get(h).copied()).or_else(|| p.ground.get()).unwrap_or_else(theme_ground)
 }
 
 /// Going from address to address.
@@ -319,6 +363,8 @@ fn moving(a: &'static App, id: &str, p: &Rc<Pane>) -> Result<()> {
             }
             emit(json!({"t": "load", "id": i, "url": url}));
             *p.nav.borrow_mut() = url.clone();
+            // The page still on screen covers this colour itself, unless it counts on white.
+            if p.ground.get().is_some() { backdrop(&p.view.base, awaited(a, &p))?; }
             p.busy.set(true);
             p.blocked.set(0);
             tube(a, &p, &url)?;
@@ -532,6 +578,17 @@ fn posts(a: &'static App, id: &str, p: &Rc<Pane>) -> Result<()> {
                 emit(json!({"t": "edge", "id": from, "v": v}));
                 return Ok(());
             }
+            // The colour the page is painted on, or -1 when it counts on white.
+            if let Some(v) = m["shipGround"].as_i64() {
+                let own = (0..=WHITE as i64).contains(&v).then_some(v as i32);
+                p.ground.set(own);
+                if !p.private {
+                    let mut l = a.grounds.borrow_mut();
+                    if l.len() > 400 { l.clear(); }
+                    if let Some(h) = host(&p.nav.borrow()) { l.insert(h.to_string(), own.unwrap_or(WHITE)); }
+                }
+                return backdrop(&p.view.base, own.unwrap_or(WHITE));
+            }
             // A link clicked with Alt. The key is looked at here as well, so a page cannot open one by itself.
             if let Some(url) = m["shipPeek"].as_str() {
                 if GetAsyncKeyState(VK_MENU.0 as i32) < 0 && url.starts_with("http") && p.shown.get() {
@@ -602,58 +659,6 @@ fn asks(a: &'static App, id: &str, p: &Rc<Pane>) -> Result<()> {
         if a.db.get("settings").is_none_or(|s| s["pick"] != false) {
             let _ = extra::watch_choosers(id, wv);
         }
-        Ok(())
-    }
-}
-
-/// Downloads, which Shifter lists itself.
-fn downloads(a: &'static App, _: &str, p: &Rc<Pane>) -> Result<()> {
-    unsafe {
-        let t = &mut 0i64;
-        let wv = &p.view.wv;
-        let private = p.private;
-        wv.cast::<ICoreWebView2_4>()?.add_DownloadStarting(&DownloadStartingEventHandler::create(Box::new(move |_, args| {
-            let args = args.ok_or(E_POINTER)?;
-            args.SetHandled(true)?;
-            let op = args.DownloadOperation()?;
-            let key = a.next.replace(a.next.get() + 1);
-            let path = read(|x| args.ResultFilePath(x));
-            let url = read(|x| op.Uri(x));
-            a.downloads.borrow_mut().insert(key, op.clone());
-            let from_url = url.clone();
-            let report = move |op: &ICoreWebView2DownloadOperation| {
-                let (mut got, mut all, mut st) = (0i64, 0i64, COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS);
-                let _ = op.BytesReceived(&mut got);
-                let _ = op.TotalBytesToReceive(&mut all);
-                let _ = op.State(&mut st);
-                let mut why = Default::default();
-                let _ = op.InterruptReason(&mut why);
-                emit(json!({"t": "dl", "key": key, "priv": private, "path": path, "url": from_url, "got": got, "all": all, "state": st.0, "why": why.0, "more": flag(|b| op.CanResume(b))}));
-                (st, path.clone(), got)
-            };
-            report(&op);
-            let (r1, last) = (report.clone(), Cell::new(Instant::now()));
-            let mut tok = 0;
-            op.add_BytesReceivedChanged(&BytesReceivedChangedEventHandler::create(Box::new(move |op, _| {
-                if let Some(op) = op.filter(|_| last.get().elapsed() > Duration::from_millis(200)) {
-                    last.set(Instant::now());
-                    r1(&op);
-                }
-                Ok(())
-            })), &mut tok)?;
-            op.add_StateChanged(&StateChangedEventHandler::create(Box::new(move |op, _| {
-                if let Some(op) = op {
-                    let (st, path, got) = report(&op);
-                    if st == COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED || st == COREWEBVIEW2_DOWNLOAD_STATE_INTERRUPTED && !flag(|b| op.CanResume(b)) {
-                        a.downloads.borrow_mut().remove(&key);
-                    }
-                    if st == COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED && !private {
-                        a.db.add_download(&path, &url, got);
-                    }
-                }
-                Ok(())
-            })), &mut tok)
-        })), t)?;
         Ok(())
     }
 }

@@ -15,13 +15,15 @@ const SONG = `<!doctype html><title>Nhạc thử</title><audio loop></audio><scr
 const n=8000*30,b=new DataView(new ArrayBuffer(44+n)),w=(o,s)=>[...s].forEach((c,i)=>b.setUint8(o+i,c.charCodeAt()));w(0,'RIFF');b.setUint32(4,36+n,true);w(8,'WAVEfmt ');b.setUint32(16,16,true);b.setUint16(20,1,true);b.setUint16(22,1,true);b.setUint32(24,8000,true);b.setUint32(28,8000,true);b.setUint16(32,1,true);b.setUint16(34,8,true);w(36,'data');b.setUint32(40,n,true);
 for(let i=0;i<n;i++)b.setUint8(44+i,128+6*Math.sin(i/8000*220*6.283));
 const m=document.querySelector('audio');m.src=URL.createObjectURL(new Blob([b],{type:'audio/wav'}));m.play();navigator.mediaSession.metadata=new MediaMetadata({title:'Khúc thử',artist:'Shifter'})</script>`;
-const site = http.createServer((q, r) => { if (q.url === '/v1/chat/completions') return say(r); r.setHeader('content-type', 'text/html;charset=utf-8'); if (q.url === '/nhac') return r.end(SONG); r.setHeader('set-cookie', 'a=1'); const n = q.url.slice(1) || 'goc'; r.end(`<!doctype html><title>Trang ${n}</title><style>body{background:#fff4e6}</style><article><h1>Trang ${n}</h1>${'<p>Khu chợ ven sông mở từ bốn giờ sáng, khi ghe thuyền chở rau và cá cập bến.</p>'.repeat(12)}</article><a href="/hai">hai</a>`); });
+// Files to take down: /tep/lau… never ends, /tep/mu… does not say how long it is. The engine by itself never ends an .exe.
+const file = async (q, r) => { const mu = q.url.includes('mu'), lau = q.url.includes('lau'); r.setHeader('content-type', 'application/octet-stream'); if (!mu) r.setHeader('content-length', lau ? 9e6 : 3e5); for (let i = 0; i < 3; i++) { r.write(Buffer.alloc(1e5, 7)); await rest(120); } if (!lau) r.end(); };
+const site = http.createServer((q, r) => { if (q.url.startsWith('/tep/')) return file(q, r); if (q.url.startsWith('/di?')) { r.writeHead(302, { location: q.url.slice(4) }); return r.end(); } if (q.url === '/v1/chat/completions') return say(r); r.setHeader('content-type', 'text/html;charset=utf-8'); if (q.url === '/nhac') return r.end(SONG); r.setHeader('set-cookie', 'a=1'); const n = q.url.slice(1) || 'goc'; r.end(`<!doctype html><title>Trang ${n}</title><style>body{background:#fff4e6}</style><article><h1>Trang ${n}</h1>${'<p>Khu chợ ven sông mở từ bốn giờ sáng, khi ghe thuyền chở rau và cá cập bến.</p>'.repeat(12)}</article><a href="/hai">hai</a>`); });
 await new Promise(r => site.listen(0, '127.0.0.1', r));
 const web = `http://127.0.0.1:${site.address().port}`;
 
-// One dangerous site, in the form src/danger.rs keeps them.
-let hash = 0xcbf29ce484222325n; for (const b of Buffer.from('lua-dao.localhost')) hash = BigInt.asUintN(64, (hash ^ BigInt(b)) * 0x100000001b3n);
-const mark = Buffer.alloc(8); mark.writeBigUInt64LE(hash); fs.writeFileSync(path.join(home, 'danger.bin'), mark);
+// Two dangerous sites, in the form src/danger.rs keeps them: a sorted list of hashes. One of them is opened anyway along the way.
+const hash = n => { let h = 0xcbf29ce484222325n; for (const b of Buffer.from(n)) h = BigInt.asUintN(64, (h ^ BigInt(b)) * 0x100000001b3n); return h; };
+fs.writeFileSync(path.join(home, 'danger.bin'), Buffer.from(BigUint64Array.from(['lua-dao.localhost', 'xau.localhost'].map(hash)).sort().buffer));
 
 const faults = [], conns = new Map();
 async function talk(part) {
@@ -163,6 +165,28 @@ try {
     await run(`A.openTab('${web}/bay')`); await until(`return cur().panes[0].title==='Trang bay'`); assert.match(await run(`document.cookie`, '/bay'), /tu_firefox=co/);
   });
   await check('ẩn danh không để lại lịch sử', async () => { await run(`(await import('https://ship.local/extra.js')).goPrivate('${web}/kin')`); await until(`return cur()?.panes[0].title==='Trang kin'||A.S.tabs.some(t=>t.panes[0].url.endsWith('/kin'))`); await rest(500); assert(!JSON.stringify(await run(`return ask('hist',{q:'kin'})`)).includes('/kin')); await run(`(await import('https://ship.local/extra.js')).leavePrivate()`); });
+  await check('tải nhiều file một lúc, cả .exe và file không rõ dung lượng', async () => {
+    const to = path.join(home, 'tai'), from = path.join(home, 'none/Default'), kept = ['cai.exe', 'goi.zip', 'mu.exe']; fs.mkdirSync(to); fs.mkdirSync(from, { recursive: true });
+    // An import brings its downloads folder along: these files must not land in the user's own.
+    fs.writeFileSync(path.join(from, 'Preferences'), JSON.stringify({ download: { default_directory: to } })); await run(`await ask('import',{from:'vivaldi'})`); assert.equal(await run(`return (await ask('prefs')).folder`), to);
+    for (const u of ['lau.bin', ...kept]) { await run(`A.openTab('${web}/tep/${u}')`); await rest(150); }
+    await until(`return !!$('#bar .dlb')`); await run(`$('#bar .dlb').click()`);
+    await until(`return $$('.downs .dl.done').length===3&&$$('.downs .dl.on').length===1`, undefined, 'three files done, one on its way');
+    assert.deepEqual(fs.readdirSync(to).sort(), ['cai.exe', 'goi.zip', 'lau.bin.part', 'mu.exe']); for (const f of kept) assert.equal(fs.statSync(path.join(to, f)).size, 3e5);
+    assert.match(fs.readFileSync(path.join(to, 'cai.exe:Zone.Identifier'), 'utf8'), /ZoneId=3/); // Windows still warns before it runs
+    await run(`$('.downs .dl.on .ib').click()`); await until(`return !!$('.downs .dl.held')`); await run(`$('.downs .dl.held .ib:last-child').click()`); await until(`return !$('.downs .dl.held,.downs .dl.on')`);
+    for (let i = 0; i < 30 && fs.readdirSync(to).length > 3; i++) await rest(100);
+    assert.deepEqual(fs.readdirSync(to).sort(), kept); await run(`A.closeLayer()`);
+    await same(`return S.tabs.filter(t=>t.panes[0].url.includes('/tep/')).length`, 0); // a tab that held only a file does not stay behind
+  });
+  await check('không tải file từ trang lừa đảo', async () => {
+    // By a frame and by a link, each straight and by way of an address that looks harmless.
+    const at = n => `http://xau.localhost:${site.address().port}/tep/doc-${n}.bin`, frame = u => `document.body.append(Object.assign(document.createElement('iframe'),{src:'${u}'}));1`, link = u => `document.body.appendChild(Object.assign(document.createElement('a'),{href:'${u}',download:''})).click();1`;
+    const ways = { khung: frame(at('khung')), khungvong: frame('/di?' + at('khungvong')), bam: link(at('bam')), bamvong: link('/di?' + at('bamvong')) };
+    for (const [n, code] of Object.entries(ways)) { await run(`A.openTab('${web}/${n}')`); await until(`return cur().panes[0].title==='Trang ${n}'`); await run(code, '/' + n); await rest(900); }
+    assert.deepEqual(fs.readdirSync(path.join(home, 'tai')).filter(x => x.startsWith('doc')), []);
+  });
+  await check('tab đang mở là một phần của trang', async () => { await run(`A.openTab('${web}/lien')`); await until(`return cur().panes[0].title==='Trang lien'&&$('#hull .sheet').getAttribute('d')===''`); await run(`A.openPage('start')`); await until(`return $('#hull .sheet').getAttribute('d')!==''`); });
   await check('mọi lệnh đều có việc để làm', async () => same(`return A.COMMANDS().filter(c=>!c.text||typeof c.run!=='function'||!A.icon(c.icon)).map(c=>c.text)`, []));
   await check('tắt chuyển động thì khung vẫn trong, chấm trạng thái vẫn tròn', async () => {
     await run(`A.set.motion='off';A.redraw();document.body.append(A.h('div',{class:'li',id:'cham'},A.h('span',{class:'dot run'}),A.h('span',{class:'m'},'x')))`);
@@ -182,7 +206,7 @@ try {
       for(const k of ['look','home','start','search','keys','shield','perms','ai','move','people','about'])await step('settings '+k,()=>M.settings.openSettings(k));
       for(const k of ['home','chat','flows','models','jobs','board'])await step('lab '+k,()=>M.lab.openLab(k));
       for(const k of ['start','history','marks','downloads','exts','dev','hello'])await step(k,()=>A.openPage(k));
-      await step('menu',()=>$('#side [aria-label="Shifter menu"]').click());await step('exam',M.study.examPanel);await step('home panel',M.home.homePanel);await step('keys',M.keys.keySheet);await step('job',()=>M.lab.editJob());await step('note',()=>M.lab.editNote());
+      await step('menu',()=>$('#side [aria-label="Shifter menu"]').click());await step('downs',()=>$('#bar .dlb').click());await step('exam',M.study.examPanel);await step('home panel',M.home.homePanel);await step('keys',M.keys.keySheet);await step('job',()=>M.lab.editJob());await step('note',()=>M.lab.editNote());
       await step('commands',()=>{for(const c of A.COMMANDS())see('command',c.text);});return [...out]`);
     assert.deepEqual(left, []);
     await speak('vi', 'Cài đặt'); await same(`return S.ws[0].name`, 'Chính'); await run(`delete A.set.combos;A.save('settings')`);

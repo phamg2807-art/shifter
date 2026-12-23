@@ -80,8 +80,10 @@ pub unsafe fn wear(a: &App, m: &Value) {
     }
 }
 
-/// The colour behind a page before it draws, so dark themes never flash white.
-pub fn backdrop(v: &ICoreWebView2Controller, dark: bool) -> Result<()> {
-    let (r, g, b) = if !dark { (255, 255, 255) } else if OLED.load(Ordering::Relaxed) { (0, 0, 0) } else { (23, 24, 29) };
+/// The colour behind a page before it draws: 0xRRGGBB.
+pub const WHITE: i32 = 0xff_ffff;
+pub fn theme_ground() -> i32 { if !DARK.load(Ordering::Relaxed) { WHITE } else if OLED.load(Ordering::Relaxed) { 0 } else { 0x17181d } }
+pub fn backdrop(v: &ICoreWebView2Controller, rgb: i32) -> Result<()> {
+    let [_, r, g, b] = rgb.to_be_bytes();
     unsafe { v.cast::<ICoreWebView2Controller2>()?.SetDefaultBackgroundColor(COREWEBVIEW2_COLOR { A: 255, R: r, G: g, B: b }) }
 }

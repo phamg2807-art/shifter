@@ -362,10 +362,15 @@ html.ship-sclean ytd-reel-video-renderer:hover .metadata-container:hover{opacity
   const ORDER = ['highres', 'hd2880', 'hd2160', 'hd1440', 'hd1080', 'hd720', 'large', 'medium', 'small', 'tiny'];
   // At the two smallest sizes YouTube may also send poorer sound, so listening stops one step above them.
   const HEARQ = 'medium';
+  // YouTube starts every later video, preview and Short at the size chosen last. Listening's small picture was nobody's
+  // choice, so it is not left behind there; one that an older Shifter left is taken away.
+  const LAST = 'yt-player-quality';
+  const chosen = () => { const was = localStorage[LAST]; try { return JSON.parse(JSON.parse(was).data).quality > 360 ? was : null; } catch { return null; } };
+  const small = p => { const was = chosen(); p.setPlaybackQualityRange(HEARQ, HEARQ); if (was) localStorage[LAST] = was; else localStorage.removeItem(LAST); };
   const quality = () => {
     const p = player();
     if (!p?.setPlaybackQualityRange) return;
-    if (hearing()) return p.setPlaybackQualityRange(HEARQ, HEARQ);
+    if (hearing()) return small(p);
     if (cfg.quality === 'auto') return p.setPlaybackQualityRange('auto', 'auto');
     const have = p.getAvailableQualityLevels?.() ?? [];
     const best = have.find(q => ORDER.indexOf(q) >= ORDER.indexOf(cfg.quality));

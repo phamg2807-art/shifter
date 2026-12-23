@@ -1,6 +1,6 @@
 // Geometry: the white sheet, the holes pages show through, and where everything sits.
 import { tr } from './words.js';
-import { $, clamp, isWeb, post, uid } from './base.js';
+import { $, ask, clamp, isWeb, post, uid } from './base.js';
 import { mode, space, S, set, lite, exam, cur, intro, win, live, atHome } from './state.js';
 import { dir } from './tabs.js';
 import { skin } from './skin.js';
@@ -46,9 +46,28 @@ function frame(now) {
     for (const k in ks) { const a = ks[k], x = clamp((now - a.t) / a.ms, 0, 1); o[k] = a.from + (a.to - a.from) * glide(x); if (x === 1) delete ks[k]; }
     if (!Object.keys(ks).length) tweens.delete(o);
   }
+  // Beside a page the host draws the resting tab itself, as a live piece of that page, and the sheet steps aside.
+  const k = tweens.size ? '' : mirrorKey();
+  if (k !== mirrored) mirrored = '';
   drawHull();
   if (tweens.size) raf ||= requestAnimationFrame(frame);
+  if (k === asked) return;
+  asked = k;
+  if (!k) return void requestAnimationFrame(() => { if (!asked) post('mirror', {}); });
+  const [id, ...v] = k.split(' ');
+  ask('mirror', { id, v: v.map(Number) }).then(ok => {
+    if (asked !== k) return;
+    if (!ok) { asked = ''; return; }
+    requestAnimationFrame(() => requestAnimationFrame(() => { if (asked === k) { mirrored = k; drawHull(); } }));
+  }, () => { asked = ''; });
 }
+let mirrored = '', asked = '';
+const mirrorKey = () => {
+  const t = cur(), p = t?.panes[0];
+  if (!t || t.panes.length > 1 || docked() || exam.on || !isWeb(p.url) || !live.has(p.id) || !win.awake || geo.lift || geo.ton < 1) return '';
+  const { rt, ft, rb, fb, y0, y1, tongue } = curves(geo);
+  return tongue ? [p.id, EDGE, geo.side, TOP, innerHeight - EDGE, y0, y1, set.round, rt, rb, ft, fb, 12].join(' ') : '';
+};
 
 const holes = new Map(); // pane id -> animated rect
 /** The hole for a page. Its corners stop a little short of the page's own, or both soft edges would leave a dotted dark line. */
@@ -56,21 +75,24 @@ const rr = (x, y, w, z, r) => {
   const i = Math.min(1.5, r), q = r - i, a = w - 2 * r, b = z - 2 * r;
   return `M${x + r} ${y}h${a}v${i}a${q} ${q} 0 0 1 ${q} ${q}h${i}v${b}h${-i}a${q} ${q} 0 0 1 ${-q} ${q}v${i}h${-a}v${-i}a${q} ${q} 0 0 1 ${-q} ${-q}h${-i}v${-b}h${i}a${q} ${q} 0 0 1 ${q} ${-q}z`;
 };
+/** Next to the first or last tab the corner and the tongue's curve share what room there is. */
+function curves(g) {
+  const x = g.side, r = set.round, f = Math.min(14, r), bottom = innerHeight - EDGE, fit = room => { const k = clamp(room / (r + f), 0, 1); return 1 - (1 - k) * g.ton; };
+  const a = fit(g.ty - TOP), b = fit(bottom - g.ty - g.th), rt = r * a, ft = f * a, rb = r * b, fb = f * b, reach = (x - EDGE) * g.ton, y0 = Math.max(g.ty, TOP + rt + ft), y1 = Math.min(g.ty + g.th, bottom - rb - fb);
+  return { rt, ft, rb, fb, reach, y0, y1, tongue: reach > f * 2 && y1 - y0 > 24 };
+}
 /** The white sheet: rounded page area, a tongue around the open tab, and dips for the bar on the start page. */
 function outline(g, tongue = true) {
-  const W = innerWidth, H = innerHeight, x = g.side, r = set.round, f = Math.min(14, r), right = W - EDGE, bottom = H - EDGE;
+  const W = innerWidth, H = innerHeight, x = g.side, r = set.round, right = W - EDGE, bottom = H - EDGE;
   const top = TOP + (EDGE + 2 - TOP) * g.lift, d = TOP - top;
-  // Next to the first or last tab the corner and the tongue's curve share what room there is.
-  const fit = room => { const k = clamp(room / (r + f), 0, 1); return 1 - (1 - k) * g.ton; };
-  const a = fit(g.ty - TOP), b = fit(bottom - g.ty - g.th), rt = r * a, ft = f * a, rb = r * b, fb = f * b;
+  const { rt, ft, rb, fb, reach, y0, y1, tongue: room } = curves(g), q = 12;
   let p = `M${x + rt} ${TOP}`;
   if (d > 1) {
     const c = Math.min(r, d / 2);
     p += `H${x + g.barL}a${c} ${c} 0 0 0 ${c} ${-c}V${top + c}a${c} ${c} 0 0 1 ${c} ${-c}H${W - g.barR - 2 * c}a${c} ${c} 0 0 1 ${c} ${c}V${TOP - c}a${c} ${c} 0 0 0 ${c} ${c}`;
   }
   p += `H${right - r}a${r} ${r} 0 0 1 ${r} ${r}V${bottom - r}a${r} ${r} 0 0 1 ${-r} ${r}H${x + rb}a${rb} ${rb} 0 0 1 ${-rb} ${-rb}`;
-  const reach = (x - EDGE) * g.ton, y0 = Math.max(g.ty, TOP + rt + ft), y1 = Math.min(g.ty + g.th, bottom - rb - fb), q = 12;
-  if (tongue && reach > f * 2 && y1 - y0 > 24) p += `V${y1 + fb}a${fb} ${fb} 0 0 0 ${-fb} ${-fb}H${x - reach + q}a${q} ${q} 0 0 1 ${-q} ${-q}V${y0 + q}a${q} ${q} 0 0 1 ${q} ${-q}H${x - ft}a${ft} ${ft} 0 0 0 ${ft} ${-ft}`;
+  if (tongue && room) p += `V${y1 + fb}a${fb} ${fb} 0 0 0 ${-fb} ${-fb}H${x - reach + q}a${q} ${q} 0 0 1 ${-q} ${-q}V${y0 + q}a${q} ${q} 0 0 1 ${q} ${-q}H${x - ft}a${ft} ${ft} 0 0 0 ${ft} ${-ft}`;
   return p + `V${TOP + rt}a${rt} ${rt} 0 0 1 ${rt} ${-rt}z`;
 }
 export const addrBox = () => { const b = $('#bar .addr').getBoundingClientRect(); return [b.x, b.width]; };
@@ -78,7 +100,7 @@ export function drawHull() {
   const line = outline(geo);
   let cut = '';
   for (const [id, r] of holes) if (r.web && r.w > 30 && r.h > 30) cut += rr(r.x, r.y, r.w, r.h, r.r);
-  $('#hull .sheet').setAttribute('d', line + cut);
+  $('#hull .sheet').setAttribute('d', mirrored ? '' : line + cut);
   for (const s of ['.s1', '.s2']) $('#shade ' + s).setAttribute('d', line);
   $('#side').style.width = `${sideKind() === 'hide' ? S.side : geo.side}px`;
   $('#bar').style.left = `${geo.side}px`;

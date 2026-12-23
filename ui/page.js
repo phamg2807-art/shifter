@@ -49,13 +49,23 @@
     if (left >= .02) { const under = /dark/.test(getComputedStyle(document.documentElement).colorScheme) && matchMedia('(prefers-color-scheme:dark)').matches ? 18 : 255; r += under * left; g += under * left; b += under * left; }
     return Math.round(r) << 16 | Math.round(g) << 8 | Math.round(b);
   };
+  // What the page is painted on: the engine shows it for the moment between this page and the next. A page without one
+  // counts on white, but light words say that a dark ground is still to come.
+  let ground = null;
+  const tellGround = () => {
+    if (!document.body) return;
+    const s = [document.documentElement, document.body].map(e => getComputedStyle(e)), c = s.map(x => rgba(x.backgroundColor)).find(x => x[3] === 255), [r, g, b] = rgba(s[1].color);
+    const v = c ? c[0] << 16 | c[1] << 8 | c[2] : r + g + b > 480 ? null : -1;
+    if (v !== null && v !== ground) post({ shipGround: ground = v });
+  };
+  document.addEventListener('DOMContentLoaded', tellGround);
   let told = '', edgeT = 0, moved = false;
   const edge = () => {
     edgeT = 0;
     if (document.hidden || !document.body || Date.now() - lit < 2500) return;
     const v = Array.from({ length: 12 }, (_, i) => colourAt(innerHeight * (i + .5) / 12)), k = v.join();
     // Pictures there look different after a scroll although the numbers are the same: Shifter has to look again.
-    if (k !== told || moved && v.includes(-1)) { told = k; post({ shipEdge: v }); dress(); }
+    if (k !== told || moved && v.includes(-1)) { told = k; post({ shipEdge: v }); dress(); tellGround(); }
     moved = false;
   };
   // The YouTube light paints the edge itself, so it tells the colours. Another script could too: they are only colours.
@@ -70,7 +80,7 @@
   addEventListener('scroll', () => { moved = true; edgeSoon(); }, { capture: true, passive: true });
   addEventListener('resize', () => { moved = true; edgeSoon(); });
   matchMedia('(prefers-color-scheme:dark)').addEventListener('change', () => { parsed.clear(); edgeSoon(60); setTimeout(edge, 700); });
-  addEventListener('load', () => { edge(); setTimeout(edge, 500); setTimeout(edge, 1600); });
+  addEventListener('load', () => { tellGround(); setTimeout(tellGround, 1500); edge(); setTimeout(edge, 500); setTimeout(edge, 1600); });
   document.addEventListener('visibilitychange', () => { told = ''; edgeSoon(60); });
 
   // ---- Shifter's scrollbar for the page itself: a thin bar in the site's colour that floats over the page and

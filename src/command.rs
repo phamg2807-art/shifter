@@ -112,9 +112,6 @@ unsafe fn pages(q: &Ask, c: &str) -> bool {
             let gone = a.panes.borrow_mut().remove(&q.s("id"));
             if let Some(p) = gone {
                 page::shut(a, &q.s("id"), &p);
-                if p.private && !a.panes.borrow().values().any(|x| x.private) {
-                    extra::forget_private(&a.home);
-                }
             }
         }
         "plain" => if let Some(p) = q.pane() {
@@ -160,6 +157,7 @@ unsafe fn pages(q: &Ask, c: &str) -> bool {
         },
         "layout" => page::layout(a, m),
         "over" => page::over(a, m),
+        "mirror" => q.reply(json!(page::mirror(a, m))),
         "cdp" => match q.pane() {
             Some(p) => dev::call(&p.view.wv, &q.s("m"), &m["p"], r),
             None => q.result(Err(tr("The page is asleep", "Trang đang ngủ").into())),
@@ -245,14 +243,16 @@ unsafe fn stored(q: &Ask, c: &str) -> bool {
         "suggest" => { let q = q.s("q"); answer(r, move || lab::suggest(&q)) }
         "report" => q.reply(json!(std::fs::read_to_string(a.home.join("crash.txt")).ok())),
         "dls" => q.reply(a.db.downloads()),
+        "dlsdel" => { a.db.forget_download(m["path"].as_str()); q.reply(json!(true)); }
         "dl" => {
-            let op = a.downloads.borrow().get(&m["key"].as_i64().unwrap_or(-1)).cloned();
+            let op = a.downloads.borrow().get(&m["key"].as_i64().unwrap_or(-1)).map(|d| d.op.clone());
             if let Some(op) = op {
                 let _ = match q.s("a").as_str() { "cancel" => op.Cancel(), "pause" => op.Pause(), _ => op.Resume() };
             }
         }
         "file" => {
             let p = q.s("path");
+            q.reply(json!(Path::new(&p).exists()));
             if m["show"] == true {
                 let _ = std::process::Command::new("explorer").raw_arg(format!("/select,\"{p}\"")).spawn();
             } else {

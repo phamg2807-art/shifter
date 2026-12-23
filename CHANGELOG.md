@@ -2,6 +2,17 @@
 
 Versions before 0.5.0 are described in Vietnamese.
 
+## 0.5.1
+
+- Downloads finish again. Programs such as .exe and .msi files used to stop at 100% and vanish when Shifter closed; now every file ends properly, Windows still checks it before it runs, and a file keeps coming when you close the tab it came from.
+- The download button opens a panel that follows all your files at once. Each has its speed, the time left, pause, resume and cancel, and finished files open from there. The ring on the button shows how far they are together.
+- The open tab is now a live part of its page. The line between them is gone and its colour changes in the same frame as the page, also beside a playing video.
+- Dark sites no longer flash white. Moving to another page, reloading and switching tabs keep the colour of the site.
+- YouTube keeps its picture quality after listening mode, which used to leave later videos, previews and Shorts at 360p.
+- The clouds on the home page drift past smoothly, with less work for the graphics card than before.
+- The sidebar, download and paste icons are redrawn, with room around their parts while they move.
+- A tab that only held a link to a file closes by itself.
+
 ## 0.5.0
 
 - Shifter now speaks English. Vietnamese is one click away in Settings, Appearance, Language, and your choice is kept for every profile.

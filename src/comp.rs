@@ -4,8 +4,10 @@ use windows::{
     core::*,
     Foundation::{IPropertyValue, PropertyValue, TimeSpan},
     Graphics::Effects::*,
+    Graphics::{IGeometrySource2D, IGeometrySource2D_Impl},
     Win32::{
         Foundation::*,
+        Graphics::Direct2D::{Common::*, *},
         System::WinRT::{Composition::ICompositorDesktopInterop, Graphics::Direct2D::*},
     },
     UI::{
@@ -68,6 +70,18 @@ impl IGraphicsEffectD2D1Interop_Impl for Fx_Impl {
     }
 }
 
+/// An outline drawn by hand, for a clip the compositor has no ready form for.
+#[implement(IGeometrySource2D, IGeometrySource2DInterop)]
+struct Drawn(ID2D1Geometry);
+impl IGeometrySource2D_Impl for Drawn_Impl {}
+impl IGeometrySource2DInterop_Impl for Drawn_Impl {
+    fn GetGeometry(&self) -> Result<ID2D1Geometry> { Ok(self.0.clone()) }
+    fn TryGetGeometryUsingFactory(&self, _: Ref<ID2D1Factory>) -> Result<ID2D1Geometry> { Err(E_NOTIMPL.into()) }
+}
+
+/// The open tab and the strip that joins it to its page, in window pixels.
+pub struct Tongue { pub x0: f32, pub x: f32, pub top: f32, pub bottom: f32, pub y0: f32, pub y1: f32, pub r: f32, pub rt: f32, pub rb: f32, pub ft: f32, pub fb: f32, pub q: f32 }
+
 /// Richer colour, then dimmer or paler, so text on the glass stays readable whatever lies behind it.
 fn glass_matrix(sat: f32, keep: f32, lift: f32) -> [f32; 20] {
     let mut m = [0.0; 20];
@@ -99,6 +113,9 @@ pub struct Comp {
     _target: DesktopWindowTarget,
     pub pages: ContainerVisual,
     pub ui: ContainerVisual,
+    mirror: SpriteVisual,
+    edge: CompositionVisualSurface,
+    d2d: ID2D1Factory,
     frost_layer: ContainerVisual,
     frost: RefCell<HashMap<String, Frost>>,
     /// Glass for light, dark and OLED looks.
@@ -142,8 +159,18 @@ impl Comp {
         for v in [&pages, &frost_layer, &ui] {
             fill(v)?;
         }
+        // Below the pages: the first column of the open page, drawn out sideways into its tab. The compositor reads it
+        // in the same frame it draws the page, so tab and page can never differ.
+        let (mirror, edge) = (c.CreateSpriteVisual()?, c.CreateVisualSurface()?);
+        let brush = c.CreateSurfaceBrushWithSurface(&edge)?;
+        brush.SetStretch(CompositionStretch::Fill)?;
+        brush.SetBitmapInterpolationMode(CompositionBitmapInterpolationMode::NearestNeighbor)?;
+        mirror.SetBrush(&brush)?;
+        mirror.SetIsVisible(false)?;
+        let d2d = unsafe { D2D1CreateFactory::<ID2D1Factory>(D2D1_FACTORY_TYPE_SINGLE_THREADED, None)? };
         let kids = root.Children()?;
         kids.InsertAtTop(&bg)?;
+        kids.InsertAtTop(&mirror)?;
         kids.InsertAtTop(&pages)?;
         kids.InsertAtTop(&frost_layer)?;
         kids.InsertAtTop(&ui)?;
@@ -157,7 +184,46 @@ impl Comp {
         };
         let blur = [glass(1.8, 0.74, 0.26)?, glass(1.7, 0.55, 0.0)?, glass(1.6, 0.36, 0.0)?];
         let ease = c.CreateCubicBezierEasingFunction(Vector2 { X: 0.2, Y: 0.85 }, Vector2 { X: 0.2, Y: 1.0 })?.cast()?;
-        Ok(Self { c, _target: target, pages, ui, frost_layer, frost: Default::default(), blur, look: Cell::new(0), lite: Cell::new(false), ease, stops })
+        Ok(Self { c, _target: target, pages, ui, mirror, edge, d2d, frost_layer, frost: Default::default(), blur, look: Cell::new(0), lite: Cell::new(false), ease, stops })
+    }
+
+    /// Lets the open tab continue the edge of the page beside it, or hides that again.
+    pub fn mirror(&self, of: Option<(&ContainerVisual, Tongue)>) -> Result<()> {
+        let Some((page, t)) = of else { return self.mirror.SetIsVisible(false) };
+        let (wide, high) = (t.x + t.r + 2.0 - t.x0, t.bottom - t.top);
+        self.edge.SetSourceVisual(page)?;
+        self.edge.SetSourceSize(Vector2 { X: 1.0, Y: high })?;
+        let at = |x: f32, y: f32| Vector2 { X: x - t.x0, Y: y - t.top };
+        let shape: ID2D1Geometry = unsafe {
+            let path = self.d2d.CreatePathGeometry()?;
+            let pen = path.Open()?;
+            let arc = |x, y, r: f32, way| if r < 0.1 { pen.AddLine(at(x, y)) } else {
+                pen.AddArc(&D2D1_ARC_SEGMENT { point: at(x, y), size: D2D_SIZE_F { width: r, height: r }, rotationAngle: 0.0, sweepDirection: way, arcSize: D2D1_ARC_SIZE_SMALL })
+            };
+            let (out, dip) = (D2D1_SWEEP_DIRECTION_CLOCKWISE, D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE);
+            pen.BeginFigure(at(t.x + t.r + 2.0, t.bottom), D2D1_FIGURE_BEGIN_FILLED);
+            pen.AddLine(at(t.x + t.rb, t.bottom));
+            arc(t.x, t.bottom - t.rb, t.rb, out);
+            pen.AddLine(at(t.x, t.y1 + t.fb));
+            arc(t.x - t.fb, t.y1, t.fb, dip);
+            pen.AddLine(at(t.x0 + t.q, t.y1));
+            arc(t.x0, t.y1 - t.q, t.q, out);
+            pen.AddLine(at(t.x0, t.y0 + t.q));
+            arc(t.x0 + t.q, t.y0, t.q, out);
+            pen.AddLine(at(t.x - t.ft, t.y0));
+            arc(t.x, t.y0 - t.ft, t.ft, dip);
+            pen.AddLine(at(t.x, t.top + t.rt));
+            arc(t.x + t.rt, t.top, t.rt, out);
+            pen.AddLine(at(t.x + t.r + 2.0, t.top));
+            pen.EndFigure(D2D1_FIGURE_END_CLOSED);
+            pen.Close()?;
+            path.cast()?
+        };
+        let source: IGeometrySource2D = Drawn(shape).into();
+        self.mirror.SetClip(&self.c.CreateGeometricClipWithGeometry(&self.c.CreatePathGeometryWithPath(&CompositionPath::Create(&source)?)?)?)?;
+        self.mirror.SetOffset(Vector3 { X: t.x0, Y: t.top, Z: 0.0 })?;
+        self.mirror.SetSize(Vector2 { X: wide, Y: high })?;
+        self.mirror.SetIsVisible(true)
     }
 
     /// Washes the glass behind everything into three new colours, top to bottom.

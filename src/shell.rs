@@ -21,7 +21,7 @@ static FILES: &[(&str, &str, &[u8])] = {
         font!("vietnamese-300"), font!("vietnamese-400"), font!("vietnamese-500"), font!("vietnamese-600"),
     ] } }
     macro_rules! font { ($name:literal) => { (concat!("font/", $name), "font/woff2", include_bytes!(concat!("../ui/font/be-vietnam-pro-", $name, "-normal.woff2"))) } }
-    ui!("app.js", "bar.js", "base.js", "board.js", "chat.js", "crop.js", "dev.js", "dock.js", "events.js", "ext.js", "extra.js", "float.js", "flow.js", "hands.js", "hello.js", "history.js", "home.js", "hull.js", "icons.js", "keys.js", "lab.js", "library.js", "many.js", "marks.js", "move.js", "omni.js", "pages.js", "peek.js", "player.js", "quick.js", "read.js", "renew.js", "settings.js", "side.js", "skin.js", "sky.js", "state.js", "study.js", "tabs.js", "talk.js", "tools.js", "tree.js", "vi.js", "words.js")
+    ui!("app.js", "bar.js", "base.js", "board.js", "chat.js", "crop.js", "dev.js", "dock.js", "down.js", "events.js", "ext.js", "extra.js", "float.js", "flow.js", "hands.js", "hello.js", "history.js", "home.js", "hull.js", "icons.js", "keys.js", "lab.js", "library.js", "many.js", "marks.js", "move.js", "omni.js", "pages.js", "peek.js", "player.js", "quick.js", "read.js", "renew.js", "settings.js", "side.js", "skin.js", "sky.js", "state.js", "study.js", "tabs.js", "talk.js", "tools.js", "tree.js", "vi.js", "words.js")
 };
 
 fn asset(a: &App, path: &str) -> Option<(Cow<'static, [u8]>, &'static str)> {

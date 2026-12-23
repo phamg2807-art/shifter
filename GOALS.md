@@ -35,7 +35,7 @@ Chỉ sang mốc sau khi mọi mục "Xong khi" của mốc trước đã đạt
 **Trước 23/12/2026:** chưa có git, phiên bản vẫn là 0.1.0, bản cũ được giữ bằng cách đổi tên file `Ship-cu.exe`. Vì vậy bạn từng mở nhầm bản cũ.
 
 - [x] Đưa mã nguồn vào git trên máy (23/12/2026). Kho riêng tư trên mạng: chưa. Kiểm tra `data/` và mọi khoá không lọt vào.
-- [x] Đánh số phiên bản và ghi lại thay đổi của từng bản. Hiện số phiên bản trong Giới thiệu.
+- [x] Đánh số phiên bản và ghi lại thay đổi của từng bản. Hiện số phiên bản trong Giới thiệu. Từ 0.5.1 mỗi lần chỉ tăng số cuối (0.0.x).
 - [ ] Đã có `check.ps1` để kiểm tra trên máy, và `.github/workflows/check.yml` viết sẵn nhưng chưa chạy lần nào. Còn thiếu: mỗi lần đẩy code, máy chủ tự build, chạy test và quét lỗ hổng của thư viện.
 - [ ] Tách ba kênh: thử nghiệm, beta, ổn định.
 - [ ] Bộ test tự động cho các luồng chính: mở tab, khôi phục phiên, nhập dữ liệu, ẩn danh, chat, workflow.

@@ -2,7 +2,7 @@
 import { tr, LOCALE } from './words.js';
 import { icon } from './icons.js';
 import { isWeb, hostOf, $, h, ib, post, uid, ask } from './base.js';
-import { curPane, live, info, atHome, marked, PAGES, title, win, dls, mode, save, cur, has, S, set, dark, oled, allMarks, store } from './state.js';
+import { curPane, live, info, atHome, marked, PAGES, title, win, mode, save, cur, has, S, set, dark, oled, allMarks, store } from './state.js';
 import { act, openPage, splitNew, labBeside, openSet, devBeside } from './tabs.js';
 import { sideKind, geo, setSide, layout } from './hull.js';
 import { fav } from './skin.js';
@@ -14,6 +14,7 @@ import { storeBar } from './ext.js';
 import { tellKeys, special, keyMenu } from './keys.js';
 import { PRIV } from './extra.js';
 import { saveSet } from './board.js';
+import { dlButton } from './down.js';
 
 export function drawBar() {
   storeBar();
@@ -36,14 +37,6 @@ export function drawBar() {
     h('div', { class: 'mid' }, addr),
     h('div', { class: 'right' }, dlButton(), ib('split', tr('Split view (Ctrl+\\)'), e => splitMenu(e.currentTarget)), h('span', { class: 'wcs' }, wc('min', tr('Minimise'), 'min'), wc(win.max ? 'restore' : 'max', win.max ? tr('Restore') : tr('Maximise'), 'max'), wc('x', tr('Close Shifter'), 'close', 'close'))));
   geo.barL = bar.firstChild.offsetWidth + 8; geo.barR = bar.lastChild.offsetWidth + 2;
-}
-/** Shown only while there is something to show: files taken down since Shifter was opened. */
-function dlButton() {
-  const l = [...dls.values()], on = l.filter(d => d.state === 0);
-  if (!l.length) return '';
-  const all = on.reduce((a, d) => a + Math.max(d.all, 0), 0), b = ib('down', on.length ? tr('Downloading {0} {0|file|files} (Ctrl+J)', on.length) : tr('Downloads (Ctrl+J)'), () => openPage('downloads'));
-  if (on.length) b.append(h('span', { class: 'barx' }, h('i', { style: `width:${all > 0 ? 100 * on.reduce((a, d) => a + d.got, 0) / all : 40}%` })));
-  return b;
 }
 export function toggleRail() { setSide(sideKind() !== 'full' ? 'full' : mode() === 'cinema' ? 'hide' : 'rail'); drawSide(); layout(); save(); }
 function splitMenu(at) {

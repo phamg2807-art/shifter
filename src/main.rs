@@ -12,6 +12,7 @@ mod comp;
 mod danger;
 mod db;
 mod dev;
+mod down;
 mod ext;
 mod extra;
 mod import;
@@ -72,6 +73,8 @@ pub struct App {
     /// Hosts where the user turned blocking off.
     pub trusted: RefCell<Vec<String>>,
     pub danger: RefCell<danger::Danger>,
+    /// The ground of each site seen since the start, to wait on while its next page loads.
+    pub grounds: RefCell<HashMap<String, i32>>,
     pub blocked: Cell<u64>,
     /// A menu or the address bar is open: every click belongs to the interface.
     pub cover: Cell<bool>,
@@ -87,7 +90,11 @@ pub struct App {
     pub hover: RefCell<Option<Rc<View>>>,
     pub capture: RefCell<Option<Rc<View>>>,
     pub focus: RefCell<Option<Rc<View>>>,
-    pub downloads: RefCell<HashMap<i64, ICoreWebView2DownloadOperation>>,
+    pub downloads: RefCell<HashMap<i64, down::Down>>,
+    /// Closed pages that still have a file on its way.
+    pub staying: RefCell<HashMap<String, Rc<web::Pane>>>,
+    /// Downloads whose file is getting its name.
+    pub ending: RefCell<HashMap<i64, ICoreWebView2DownloadOperation>>,
     pub next: Cell<i64>,
     /// Closing the window keeps Shifter running for its schedules.
     pub stay: Cell<bool>,
@@ -291,6 +298,7 @@ fn run() -> Result<()> {
             trusted: RefCell::new(trusted.and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default()),
             blocked: Cell::new(blocked.and_then(|v| v.as_u64()).unwrap_or(0)),
             danger: Default::default(),
+            grounds: Default::default(),
             cover: Cell::new(false),
             solid: Default::default(),
             full: RefCell::new(None),
@@ -299,6 +307,8 @@ fn run() -> Result<()> {
             capture: RefCell::new(None),
             focus: RefCell::new(None),
             downloads: Default::default(),
+            staying: Default::default(),
+            ending: Default::default(),
             next: Cell::new(1),
             stay: Cell::new(quiet),
             hidden: Cell::new(quiet),

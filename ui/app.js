@@ -25,6 +25,7 @@ import { told } from './move.js';
 import { startLab } from './lab.js';
 import { freshen } from './ext.js';
 import { renew } from './renew.js';
+import { past } from './down.js';
 
 addEventListener('resize', () => { if (cur()) { drawPages(); layout(false); drawBar(); } });
 addEventListener('contextmenu', e => { if (!e.target.closest('input,textarea,.msgs,.log')) e.preventDefault(); });
@@ -56,6 +57,7 @@ geo.side = sideW();
 if (set.stay && !init.win) post('stay', { on: true });
 if (set.strokes) post('strokes', { on: true });
 if (init.shut) takeTabs(init.shut, 'shut');
+past().then(drawBar);
 if (init.win) { if (cur()) render(); else openTab(); } else if (init.url) openTab(toUrl(init.url)); else if (set.hello !== 2 && !S.imported) openPage('hello'); else if ((set.boot === 'new' || init.died > 1) && cur()?.panes[0].url !== 'ship:start') openTab(); else render();
 if (S.imported && !init.win) {
   delete S.imported; save();

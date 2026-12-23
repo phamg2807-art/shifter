@@ -2,7 +2,7 @@
 import { tr } from './words.js';
 import { icon } from './icons.js';
 import { post, hostOf, h, uid, $, listen } from './base.js';
-import { info, timers, set, store, held, cur, curPane, has, live, save, intro, S, findPane, paneOf, title, secret, win, dls } from './state.js';
+import { info, timers, set, store, held, cur, curPane, has, live, save, intro, S, findPane, paneOf, title, secret, win } from './state.js';
 import { newTab, closePane, act, openPage, step, reopen, labBeside, splitNew, devBeside, toggleFull, focusPage, activate, goSpace, openTab, takeTabs, kill } from './tabs.js';
 import { drawHull, over, layout, forgetTab, tongue, drag } from './hull.js';
 import { iconRev, tones, skin } from './skin.js';
@@ -11,7 +11,7 @@ import { drawBar, copyUrl, toggleMark, toggleRail } from './bar.js';
 import { closeLayer, toast, float } from './float.js';
 import { omni } from './omni.js';
 import { redraw, render, drawPages } from './pages.js';
-import { drawDownloads } from './history.js';
+import { downTold } from './down.js';
 import { meld } from './tree.js';
 import { newWindow } from './many.js';
 import { find, findNext, overview, snapSoon, found } from './quick.js';
@@ -91,7 +91,7 @@ const HOST = {
   stuck: m => { const p = findPane(m.id)[1]; if (p) toast(tr('{0} is not responding', title(p)), tr('Stop page'), () => { kill(p); render(); }); },
   launch: m => { if (secret()) S.cur = S.ws[0].id; openTab(m.url); }, win: m => { if (win.max !== m.max) { win.max = m.max; drawBar(); } }, full: m => { win.full = m.on; if (!m.on) layout(false); },
   toast: m => toast(m.text),  filters: m => { info.filters = m.ok; if (m.err) toast(m.ok ? tr("Couldn't update the filters, using the previous ones") : tr("Couldn't download the ad filters, check your network")); },
-  dl: m => { const old = dls.get(m.key); if (!old) for (const [k, d] of dls) if (d.url === m.url && d.path !== m.path && d.state === 0 && d.why) dls.delete(k); /* the engine starts a broken download over by itself */ dls.set(m.key, m); if (!old) toast(tr('Downloading {0}', m.path.split('\\').pop())); else if (old.state !== m.state && m.state === 1 && m.why !== 26 && m.why !== 28) toast(tr('Download of {0} was interrupted', m.path.split('\\').pop()), tr('View'), () => openPage('downloads')); else if (old.state !== m.state && m.state === 2) toast(tr('Downloaded {0}', m.path.split('\\').pop()), tr('Open'), () => post('file', { path: m.path })); const b = $('#bar .right .barx i'); if (old?.state !== m.state || !b) drawBar(); else if (m.all > 0) b.style.width = `${100 * m.got / m.all}%`; drawDownloads?.(); },
+  dl: m => downTold(m),
   hide: m => { leavePrivate(); endPeek(false); S.tabs.forEach(t => t.panes.forEach(kill)); win.awake = false; }, back: m => { win.awake = true; forgetTab(); render(); }, front: m => { info.front = m.on; },
   os: m => { if (info.dark !== m.dark) { info.dark = m.dark; if (set.theme === 'auto') redraw(); } }, due: m => flowDue(m), renew: m => renewed(m), ai: m => labEvent(m), proc: m => labEvent(m), cdp: m => devEvent(m),
 };

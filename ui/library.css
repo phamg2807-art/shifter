@@ -25,7 +25,6 @@
 .lib .li.tall{min-height:52px}.lib .li.tall .m{line-height:52px}
 .kind{flex:none;display:grid;place-items:center;width:34px;height:40px;padding-top:9px;font-style:normal;font-size:9.5px;font-weight:600;letter-spacing:.01em;color:#fff;background:#6b7a92;border-radius:5px 12px 7px 7px}
 .kind.k-pic{background:#0c8a62}.kind.k-film{background:#c23a63}.kind.k-doc{background:#2563d9}.kind.k-pack{background:#a96a00}.kind.k-app{background:#6a4fd0}
-.dlitem{padding:14px 0;display:grid;gap:10px}.lib .dlitem:first-child{margin-top:22px}
 
 .marks{margin-top:24px}.marks .kids{position:relative;margin-left:26px}.marks .kids::before{content:"";position:absolute;left:-19px;top:2px;bottom:8px;width:1px;background:var(--line)}.marks .lift{opacity:.4}
 .marks .dir>.li>.m{display:flex;align-items:center;gap:10px}.marks .dir b{font-weight:500}.marks .turn{display:grid;transition:transform .2s}.marks [aria-expanded=true] .turn{transform:rotate(90deg)}.marks .turn svg{width:14px;height:14px;color:var(--faint)}

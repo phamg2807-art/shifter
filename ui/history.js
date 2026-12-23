@@ -7,6 +7,7 @@ import { fav } from './skin.js';
 import { drawBar } from './bar.js';
 import { menu } from './float.js';
 import { PRIV } from './extra.js';
+import { nameOf, sheet, openFile, openFolder, onDown, past, rowsIn, running } from './down.js';
 
 const DAY = { weekday: 'long', day: 'numeric', month: 'long' };
 /** "Today", "Yesterday", or the full day. */
@@ -48,34 +49,21 @@ export function historyPart(list) {
     acts: [until, h('button', { class: 'btn', onclick: v => menu([{ text: tr("Delete all history, this can't be undone"), icon: 'x', warn: true, run: async () => { await ask('histdel', { all: true }); more(true); } }], v.currentTarget) }, tr('Clear history'))] };
 }
 
-export let drawDownloads = null;
-const name = p => p.split(/[\\/]/).pop(), KINDS = [['pic', /^(png|jpe?g|gif|webp|avif|svg|psd|heic|bmp)$/], ['film', /^(mp4|mkv|webm|mov|avi|mp3|m4a|flac|wav|ogg)$/], ['doc', /^(pdf|docx?|txt|md|pptx?|xlsx?|csv|epub)$/], ['pack', /^(zip|rar|7z|tar|gz|iso)$/], ['app', /^(exe|msi|apk|dmg|appx|bat)$/]];
-/** A small sheet with the kind of the file written on it. */
-const sheet = p => { const x = /\.([a-z\d]{1,5})$/i.exec(name(p))?.[1].toLowerCase() ?? ''; return h('i', { class: `kind k-${KINDS.find(([, r]) => r.test(x))?.[0] ?? ''}`, 'aria-hidden': true }, x || '?'); };
+/** The library's part: files on their way first, then every file of the past under its day. */
 export function downloadsPart(e) {
-  const nowEl = h('div'), old = h('div');
-  let q = '', rows = [];
+  const nowEl = h('div', { class: 'nowdl' }), old = h('div'), sync = rowsIn(nowEl);
+  let q = '', rows = [], n = -1;
   e.append(nowEl, old);
-  const file = (path, r) => h('div', { class: 'li tall' }, sheet(path), h('button', { class: 'm', title: path, onclick: () => post('file', { path }) }, name(path)), h('small', {}, size(r.size)), h('time', { class: 'num' }, when(r.at)), ib('folder', tr('Show in folder'), () => post('file', { path, show: true })));
+  const file = r => h('div', { class: 'li tall' }, sheet(r.path), h('button', { class: 'm', title: r.path, onclick: () => openFile(r.path) }, nameOf(r.path)), h('small', {}, size(r.size)), h('time', { class: 'num' }, when(r.at)), ib('folder', tr('Show in folder'), () => openFile(r.path, true)), ib('x', tr('Take off the list'), async () => { await ask('dlsdel', { path: r.path }); load(); }));
   const draw = () => {
-    const l = q ? rows.filter(r => plain(name(r.path)).includes(plain(q))) : rows; let day = '';
-    old.replaceChildren(...(l.length ? l.flatMap(r => { const [d, full] = dayName(new Date(r.at * 1000)), head = d !== day; day = d; return [head && h('h2', {}, d, full ? h('small', {}, full) : null), file(r.path, r)].filter(Boolean); })
-      : q ? [empty('search', tr('No files match'), tr('Search by file name or by type, such as pdf or zip.'))] : dls.size ? [] : [empty('down', tr('No files yet'), tr('Files you download will be here. An unfinished download can be paused and resumed.'))]));
+    const l = q ? rows.filter(r => plain(nameOf(r.path)).includes(plain(q))) : rows; let day = '';
+    old.replaceChildren(...(l.length ? l.flatMap(r => { const [d, full] = dayName(new Date(r.at * 1000)), head = d !== day; day = d; return [head && h('h2', {}, d, full ? h('small', {}, full) : null), file(r)].filter(Boolean); })
+      : q ? [empty('search', tr('No files match'), tr('Search by file name or by type, such as pdf or zip.'))] : running().length ? [] : [empty('down', tr('No files yet'), tr('Files you download will be here. An unfinished download can be paused and resumed.'))]));
   };
-  const past = async () => { rows = await ask('dls'); draw(); };
-  let done = -1;
-  drawDownloads = () => {
-    // 26: cancelled by the user, 28: paused.
-    const act = [...dls.values()].filter(d => d.state === 0 || d.state === 1 && d.why !== 26), n = [...dls.values()].filter(d => d.state === 2).length;
-    nowEl.replaceChildren(...act.map(d => {
-      const off = d.state === 1, held = d.why === 28, send = a => () => post('dl', { key: d.key, a });
-      return h('div', { class: `dlitem${off ? ' held' : ''}` }, h('div', { class: 'row' }, sheet(d.path), h('span', { class: 'grow cutoff' }, name(d.path), off ? h('small', { class: held ? '' : 'bad' }, held ? tr('Paused') : tr('Interrupted')) : null), h('span', { class: 'num', style: 'color:var(--dim)' }, d.all > 0 ? `${size(d.got)} / ${size(d.all)}` : size(d.got)),
-        !off ? ib('pause', tr('Pause'), send('pause')) : d.more ? ib('play', tr('Resume'), send('resume')) : ib('reload', tr('Download again'), () => { dls.delete(d.key); openTab(d.url); drawDownloads?.(); }),
-        ib('x', tr('Cancel download'), () => { post('dl', { key: d.key, a: 'cancel' }); if (off) { dls.delete(d.key); drawDownloads?.(); drawBar(); } })), h('div', { class: 'barx' }, h('i', { style: `width:${d.all > 0 ? 100 * d.got / d.all : 40}%` })));
-    }));
-    if (n !== done) { done = n; past(); }
-  };
-  drawDownloads();
-  return { hint: tr('Search downloads'), find: k => { q = k; draw(); }, stop: () => { drawDownloads = null; },
-    acts: [h('button', { class: 'btn', onclick: async () => post('file', { path: (await ask('prefs')).folder }) }, tr('Open downloads folder'))] };
+  const load = async () => { rows = await past(); draw(); };
+  const tell = () => { sync(running().reverse()); const done = [...dls.values()].filter(d => d.state === 2).length; if (done !== n) { n = done; load(); } };
+  const off = onDown(tell);
+  tell();
+  return { hint: tr('Search downloads'), find: k => { q = k; draw(); }, stop: off,
+    acts: [h('button', { class: 'btn', onclick: openFolder }, tr('Open downloads folder')), h('button', { class: 'btn', onclick: v => menu([{ text: tr("Clear the whole list, the files stay"), icon: 'x', warn: true, run: async () => { await ask('dlsdel'); for (const [k, d] of dls) if (d.state === 2) dls.delete(k); await load(); drawBar(); } }], v.currentTarget) }, tr('Clear the list'))] };
 }

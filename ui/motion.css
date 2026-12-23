@@ -13,8 +13,8 @@ svg.i *{transform-box:view-box;transform-origin:50% 50%;transition:translate .38
 /* parts that only show while the pointer is there */
 .i-back .b,.i-fwd .b{scale:0 1;opacity:0}.i-back .b{transform-origin:8.5px 12px}.i-fwd .b{transform-origin:15.5px 12px}
 .i-back.hop .b,.i-fwd.hop .b{scale:1;opacity:1}.i-back.hop .a{translate:-1px 0}.i-fwd.hop .a{translate:1px 0}
-.i-side .c{opacity:0;translate:2px 0}.i-side.hop .c{opacity:1;translate:0 0}.i-side.hop .b{translate:-1.5px 0}
-.rail .i-side .b,.i-side.shut .b{translate:-1.5px 0}.rail .i-side .c{rotate:180deg;translate:-2px 0}.rail .i-side.hop .b,.i-side.shut.hop .b{translate:1.5px 0}.rail .i-side.hop .c{translate:4px 0}
+.i-side .c{opacity:0;translate:2px 0}.i-side.hop .c{opacity:1;translate:-.5px 0}.i-side.hop .b{translate:-1.5px 0}
+.rail .i-side .b,.i-side.shut .b{translate:-1.5px 0}.rail .i-side .c{rotate:180deg;translate:4px 0}.rail .i-side.hop .b,.i-side.shut.hop .b{translate:1.5px 0}.rail .i-side.hop .c{translate:6.2px 0}
 .i-shield .b,.i-code .c,.i-moon .b,.i-edit .b,.i-chat :not(.a),.i-paste .c,.i-lab :is(.c,.d){opacity:0}
 .i-shield.hop .b,.i-code.hop .c,.i-moon.hop .b,.i-edit.hop .b,.i-paste.hop .c{opacity:1}
 .i-shield.hop .b,.i-edit.hop .b,.i-paste.hop .c,.i-code.hop .c{animation:trace .4s .06s var(--glide) backwards}

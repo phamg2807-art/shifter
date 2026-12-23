@@ -34,6 +34,8 @@ pub struct Pane {
     /// Address of the document being loaded, which must never be blocked as an ad.
     pub nav: RefCell<String>,
     pub script: RefCell<Option<String>>,
+    /// The colour the page itself is painted on, when it has one.
+    pub ground: Cell<Option<i32>>,
     /// The tools for YouTube are in this tab.
     pub tube: Cell<bool>,
     pub blocked: Cell<u32>,

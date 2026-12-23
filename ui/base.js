@@ -30,7 +30,7 @@ export const h = (tag, props, ...kids) => {
 export const ib = (n, title, onclick, cls = '') => h('button', { class: `ib ${cls}`, title, 'aria-label': title, onclick }, icon(n));
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-export const size = b => b >= 1e9 ? `${(b / 1073741824).toFixed(1)} GB` : b >= 1e6 ? `${Math.round(b / 1048576)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`;
+export const size = b => b >= 1e9 ? `${(b / 1073741824).toFixed(1)} GB` : b >= 1e6 ? `${(b / 1048576).toFixed(b < 1e7 ? 1 : 0)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`;
 export const hostOf = u => { try { return new URL(u).host.replace(/^www\./, ''); } catch { return ''; } };
 export const isWeb = u => !u.startsWith('ship:');
 export const when = s => new Date(s * 1000).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
