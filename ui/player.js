@@ -143,6 +143,6 @@ document.addEventListener('pointerover', e => {
   clearTimeout(wait);
   if (!card) wait = setTimeout(open, 160);
 });
-document.documentElement.addEventListener('pointerleft', leave);
+document.documentElement.addEventListener('pointerleave', left);
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && card) { e.stopPropagation(); shut(); } }, true);
 addEventListener('resize', shut);

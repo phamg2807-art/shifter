@@ -55,7 +55,7 @@ const start = async () => {
   await until(`return !!$('#side .tab,.hi')`); return Date.now() - t0;
 };
 const gone = async () => { for (let i = 0; i < 100; i++) { if (keeper.exitCode !== null) return; await rest(100); } throw Error('did not close'); };
-const send = (m, w) => execFileSync(desk, ['send', name, `ShipWindow-${name}`, String(m), String(w)]);
+const send = (m, w, l = 0) => execFileSync(desk, ['send', name, `ShipWindow-${name}`, String(m), String(w), String(l)]);
 
 let bad = 0;
 const check = async (what, f) => { const n = faults.length, t = Date.now(); try { await f(); await rest(30); assert.equal(faults.length, n, faults.slice(n).join('\n')); console.log(`  đạt  ${what} (${Date.now() - t} ms)`); } catch (e) { bad++; console.log(`  HỎNG ${what}\n       ${String(e.message ?? e).split('\n').slice(0, 6).join('\n       ')}`); } };
@@ -75,6 +75,28 @@ try {
   await check('trang đầy màn hình bị đóng thì giao diện trở lại', async () => {
     const h = await run(`return innerHeight`); await run(`document.documentElement.requestFullscreen()`, '/nam'); await until(`return innerHeight>${h}`, undefined, 'full screen');
     await run(`A.closePane(cur(),cur().panes[0])`); await until(`return innerHeight===${h}`, undefined, 'back to the old size');
+  });
+  await check('trang đầy màn hình mà tab khác lên trước thì giao diện trở lại', async () => {
+    await run(`A.openTab('${web}/day')`); await until(`return cur().panes[0].title==='Trang day'`); const h = await run(`return innerHeight`);
+    await run(`document.documentElement.requestFullscreen()`, '/day'); await until(`return innerHeight>${h}`, undefined, 'full screen');
+    await run(`A.openTab('${web}/khac')`); await until(`return innerHeight===${h}`, undefined, 'back to the old size'); await until(`!document.fullscreenElement`, '/day', 'the page left full screen');
+  });
+  await check('thu nhỏ rồi mở lại, giao diện không co', async () => {
+    const at = await run(`return [innerWidth,innerHeight]`);
+    for (let i = 0; i < 5; i++) { send(0x112, 0xf020); await rest(150); await same(`return [innerWidth,innerHeight]`, at); send(0x112, 0xf120); await rest(150); await same(`return [innerWidth,innerHeight]`, at); }
+  });
+  await check('nút của trang nằm cạnh dấu hiệu Shifter, thanh bên hẹp thì về thanh địa chỉ', async () => {
+    const where = `return [!!$('#side .pagekeys [aria-label^="Tải lại"]'),!!$('#bar .addr [aria-label^="Tải lại"]')]`;
+    await until(`return !$('#side .pagekeys [aria-label^="Tải lại"]')?.disabled`); await same(`return $('#side .pagekeys').checkVisibility({opacityProperty:true})`, true); await same(where, [true, false]);
+    await run(`A.toggleRail()`); await same(where, [false, true]); await run(`A.toggleRail()`); await same(where, [true, false]);
+    const url = await run(`return cur().panes[0].url`); await run(`$('#side .pagekeys [aria-label^="Lưu dấu trang"]').click()`); await until(`return A.store.marks.some(m=>m.url==='${web}/khac')&&!!$('#side .pagekeys .ib.on')`, undefined, url);
+    await run(`$('#side .pagekeys .ib.on').click()`); await until(`return !$('#side .pagekeys .ib.on')`);
+  });
+  await check('tắt màu của trang web thì khung giữ màu riêng', async () => {
+    const tone = `return $('#tone').firstChild?.style.stopColor??''`; await until(`return !!($('#tone').firstChild?.style.stopColor)`);
+    await run(`A.set.hue=false;A.skin();A.layout(false)`); await same(tone, ''); await until(`return $('#hull .sheet').getAttribute('d')!==''`);
+    await run(`A.set.hue=true;A.skin();A.layout(false)`); await until(`return !!($('#tone').firstChild?.style.stopColor)`);
+    await run(`for(const t of S.tabs.filter(t=>/\\/(day|khac)$/.test(t.panes[0].url)))A.closeTab(t)`);
   });
   await check('bảng web bên cạnh', async () => { await run(`A.openTab('${web}/sau')`); await until(`return cur().panes[0].title==='Trang sau'`); await run(`const D=await import('https://ship.local/dock.js');D.toggleDock()`); await until(`return !!$('#dock .site')`); await run(`(await import('https://ship.local/dock.js')).closeDock()`); await until(`return !$('#dock')`); });
   await check('gợi ý ở thanh địa chỉ', async () => { await run(`A.set.suggest=false;A.omni('')`); await until(`return !!$('.omni input')`); await run(`const i=$('.omni input');i.value='trang hai';i.dispatchEvent(new Event('input'))`); await until(`return $$('.omni .sug').some(x=>x.textContent.includes('/hai')||x.textContent.includes('Trang hai'))`); await run(`A.closeLayer()`); });
@@ -120,6 +142,9 @@ try {
     await until(`return A.live.get(cur().panes[0].id).audio`); await run(`window.song=cur().panes[0].id;A.openTab('${web}/mot')`);
     await until(`return !!$('#playing')`); await run(`$('#playing').dispatchEvent(new PointerEvent('pointerover',{bubbles:true}))`);
     await until(`return $('.nowcard .who b')?.textContent==='Khúc thử'&&$('.nowcard').style.visibility===''`);
+    // The host, not the page below, must get the mouse over the card.
+    const [x, y] = await run(`const r=$('.nowcard .keys').getBoundingClientRect(),d=devicePixelRatio;window.onCard=0;document.addEventListener('pointerover',e=>{if(e.target.closest?.('.nowcard'))window.onCard++;});return [Math.round((r.x+r.width/2)*d),Math.round((r.y+r.height/2)*d)]`);
+    send(0x200, 0, y << 16 | x); await until(`return window.onCard>0`, undefined, 'the mouse on the card'); await run(`$('#playing').dispatchEvent(new PointerEvent('pointerover',{bubbles:true}))`); await until(`return !!$('.nowcard')&&$('.nowcard .who b')?.textContent==='Khúc thử'&&$('.nowcard').style.visibility===''`);
     await run(`const s=$('.nowcard .seekline');s.value=20;s.dispatchEvent(new Event('input'));s.dispatchEvent(new Event('change'))`);
     await until(`return (await ask('cdp',{id:window.song,m:'Runtime.evaluate',p:{expression:'document.querySelector("audio").currentTime>=20'}})).result.value`);
     await run(`$('.nowcard .big').click()`); await until(`return $('#playing small')?.textContent==='Đang tạm dừng'&&$('.nowcard .big').getAttribute('aria-label')==='Phát tiếp'`);
@@ -185,6 +210,10 @@ try {
     const ways = { khung: frame(at('khung')), khungvong: frame('/di?' + at('khungvong')), bam: link(at('bam')), bamvong: link('/di?' + at('bamvong')) };
     for (const [n, code] of Object.entries(ways)) { await run(`A.openTab('${web}/${n}')`); await until(`return cur().panes[0].title==='Trang ${n}'`); await run(code, '/' + n); await rest(900); }
     assert.deepEqual(fs.readdirSync(path.join(home, 'tai')).filter(x => x.startsWith('doc')), []);
+  });
+  await check('trang sập thì được ghi lại, không kèm địa chỉ', async () => {
+    await run(`A.openTab('${web}/sap')`); await until(`return cur().panes[0].title==='Trang sap'`); talk('/sap').then(c => c('Page.crash')).catch(() => {});
+    await until(`return /page: page process ended/.test(await ask('report'))`); assert(!(await run(`return ask('report')`)).includes('/sap')); await run(`A.closeTab(cur())`);
   });
   await check('tab đang mở là một phần của trang', async () => { await run(`A.openTab('${web}/lien')`); await until(`return cur().panes[0].title==='Trang lien'&&$('#hull .sheet').getAttribute('d')===''`); await run(`A.openPage('start')`); await until(`return $('#hull .sheet').getAttribute('d')!==''`); });
   await check('mọi lệnh đều có việc để làm', async () => same(`return A.COMMANDS().filter(c=>!c.text||typeof c.run!=='function'||!A.icon(c.icon)).map(c=>c.text)`, []));

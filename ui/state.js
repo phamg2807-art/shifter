@@ -51,7 +51,7 @@ export const PAGES = { exts: [tr('Extensions'), 'puzzle'], start: [tr('Home#tab'
 export const ENGINES = { google: ['Google', 'https://www.google.com/search?q='], duck: ['DuckDuckGo', 'https://duckduckgo.com/?q='], bing: ['Bing', 'https://www.bing.com/search?q='], brave: ['Brave Search', 'https://search.brave.com/search?q='] };
 
 export const S = { ws: [{ id: 'main', mode: 'web', icon: 'home', tint: 'sea', name: tr('Main') }], cur: 'main', tabs: [], active: {}, rail: false, side: 236 };
-export const set = { engine: 'google', sleep: 10, drop: 60, suggest: true, aiBase: '', welcomed: false, boot: 'last', glass: 'soft', motion: 'full', round: 18, oneTint: '', frame: '', themes: [], home: {}, tiles: null, theme: 'light', hello: false, card: true, servers: [] };
+export const set = { engine: 'google', sleep: 10, drop: 60, suggest: true, aiBase: '', welcomed: false, boot: 'last', glass: 'soft', motion: 'full', round: 18, oneTint: '', frame: '', hue: true, themes: [], home: {}, tiles: null, theme: 'light', hello: false, card: true, servers: [] };
 export const store = { marks: [], notes: [], tasks: [], jobs: [], autos: [], flows: [], chats: [], cards: [], study: {} };
 export const info = {};
 export const live = new Map(); // pane id -> { load, audio, muted, back, fwd, blocked, asleep, seen }

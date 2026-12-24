@@ -31,7 +31,7 @@ export function skin(y = skinY) {
   if (!t || !$('#hull')) return;
   const rs = rects(t), i = Math.max(0, rs.findIndex(r => r.x === rs[0].x && y >= r.y - 8 && y <= r.y + r.h + 8)), p = t.panes[i], r = rs[i], l = live.get(p.id);
   let c = null, all = null;
-  if (isWeb(p.url) && l?.edge?.length) {
+  if (set.hue !== false && isWeb(p.url) && l?.edge?.length) {
     const n = l.edge.length, own = clamp(Math.floor((y - r.y) / r.h * n), 0, n - 1);
     all = l.edge.map((v, i) => v >= 0 ? [v >> 16, v >> 8 & 255, v & 255] : l.look?.[i] ?? null);
     if ((l.edge.includes(-1) || l.foot?.includes(-1) && geo.mon) && l.looked !== l.edge) lookSoon(p);
@@ -51,7 +51,7 @@ export function skin(y = skinY) {
 function footing(p, l) {
   const f = l?.foot, n = f?.length, root = document.documentElement;
   let c = null;
-  if (isWeb(p.url) && n) { const i = clamp(Math.floor((geo.mx + geo.mw / 2 - geo.side) / (innerWidth - 8 - geo.side) * n), 0, n - 1), all = f.map((v, i) => v >= 0 ? [v >> 16, v >> 8 & 255, v & 255] : l.under?.[i] ?? null); for (let d = 0; !c && d < n; d++) c = all[i - d] ?? all[i + d] ?? null; }
+  if (set.hue !== false && isWeb(p.url) && n) { const i = clamp(Math.floor((geo.mx + geo.mw / 2 - geo.side) / (innerWidth - 8 - geo.side) * n), 0, n - 1), all = f.map((v, i) => v >= 0 ? [v >> 16, v >> 8 & 255, v & 255] : l.under?.[i] ?? null); for (let d = 0; !c && d < n; d++) c = all[i - d] ?? all[i + d] ?? null; }
   $('#hull .foot').style.fill = c ? `rgb(${c.join(' ')})` : '';
   root.classList.toggle('onfoot', c ? c[0] * .3 + c[1] * .59 + c[2] * .11 < 140 : dark());
 }

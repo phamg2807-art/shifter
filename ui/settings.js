@@ -1,6 +1,6 @@
 // Settings: one section at a time, with a search across all of them.
 import { tr, LANG, LOCALE } from './words.js';
-import { h, empty, ask, post, save, set, store, info, S, icon, ib, size, ENGINES, SITES, TINTS, hostOf, menu, toast, trust, wear, render, redraw, accent, SIDES, sideKind, setSide, openPage, plain, COMMANDS, float, closeLayer, pressed, copied } from './app.js';
+import { h, empty, ask, post, save, set, store, info, S, icon, ib, size, ENGINES, SITES, TINTS, hostOf, menu, toast, trust, wear, skin, layout, render, redraw, accent, SIDES, sideKind, setSide, openPage, plain, COMMANDS, float, closeLayer, pressed, copied } from './app.js';
 import { moveView } from './move.js';
 import { homePanel } from './home.js';
 import { openLab } from './lab.js';
@@ -38,6 +38,7 @@ const SECTIONS = {
     h('p', { class: 's' }, tr('OLED turns background pixels fully off. The Cinema space is always dark.')),
     opt(tr('Colour'), tr('Each space has its own colour, or use one colour for all of them'), h('div', { class: 'dots' }, [['', tr('By space'), ''], ...Object.entries(TINTS).map(([k, t]) => [k, t[0], accent(k)])].map(([k, n, c]) => h('button', { class: c ? '' : 'mix', title: n, 'aria-label': n, 'aria-pressed': set.oneTint === k, style: `--c:${c}`, onclick: b => { set.oneTint = k; save('settings'); wear(); pressed(b); } })))),
     opt(tr('Glass frame'), tr('How much of the desktop shows through the frame around the page'), mine('glass', [['clear', tr('Clear')], ['soft', tr('Medium')], ['solid', tr('Solid')]], wear)),
+    opt(tr('Colour of the website'), tr('The open tab and the edge beside the page take on the colour of the website'), sw(set.hue !== false, v => { set.hue = v; save('settings'); skin(); layout(false); }, tr('Colour of the website'))),
     opt(tr('Corners'), '', mine('round', [[11, tr('Tight')], [18, tr('Medium')], [26, tr('Round')]], render)),
     opt(tr('Motion'), '', mine('motion', [['full', tr('Fluid')], ['calm', tr('Quick')], ['off', tr('Off')]], wear)),
     opt(tr('Performance'), tr('{0}The light mode drops frosted glass and the moving sky, and puts tabs to sleep early.', info.weak ? tr('This computer has {0} threads and {1} of RAM. #set', info.weak[0], size(info.weak[1])) : ''), mine('perf', [[undefined, tr('Choose for me')], ['full', tr('Best looking')], ['lite', tr('Lightest')]], () => { redraw(); toast(tr('The number of web processes changes after you reopen Shifter')); })),

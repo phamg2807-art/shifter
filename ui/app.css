@@ -64,6 +64,9 @@ svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stro
 .top{height:46px;display:flex;align-items:center;gap:8px;padding:0 4px 0 12px;app-region:drag}
 .top>*{app-region:no-drag}
 .lg{flex:none;border-radius:9px}
+.pagekeys{display:flex;flex:none}.pagekeys .ib{width:28px;height:30px}.pagekeys .ib svg{width:16px;height:16px}.top .pagekeys .ib.on{color:var(--blue)}
+/* With no room for a whole word the space's name goes; the space at the foot of the sidebar still wears it. */
+.top{container-type:inline-size}@container (max-width:212px){.wsname{visibility:hidden}}@container (max-width:242px){.pagekeys:has(>:nth-child(4))~.wsname{visibility:hidden}}
 .wsname{flex:1;min-width:0;height:30px;padding:0 8px;margin-left:-2px;border-radius:10px;text-align:left;font-size:14px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transition:background .2s}.wsname:hover{background:rgb(var(--hi)/calc(.55*var(--k)))}
 .top .ib,.newrow .ib{color:var(--dim)}.top .ib:hover,.newrow .ib:hover{color:var(--ink)}
 .logo{width:28px;height:28px;display:block;transition:transform .55s var(--spring)}
@@ -123,7 +126,7 @@ svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stro
 .ib.on{color:var(--blue)}.ib.full svg{fill:currentColor}.ib.bad{color:var(--red)}
 .dock .ib.on{background:var(--lift);box-shadow:0 2px 8px rgb(var(--sh)/calc(.14*var(--ks)))}
 .ib .live{position:absolute;right:6px;top:6px;width:7px;height:7px;border-radius:50%;background:var(--blue);box-shadow:0 0 0 2px var(--sail);animation:blink 1.2s steps(2) infinite}
-.rail .wsname,.rail .tab .t,.rail .new .t,.rail .tab .x,.rail .tab .snd{display:none!important}
+.rail .wsname,.rail .pagekeys,.rail .tab .t,.rail .new .t,.rail .tab .x,.rail .tab .snd{display:none!important}
 .rail .top{flex-direction:column;height:auto;padding:9px 0 6px;gap:10px}
 .rail .space{flex:none;width:100%;padding:0}.rail .space .t{display:none}.rail .newrow{flex-direction:column}.rail .newrow>*{flex:none;width:100%}
 .rail #tabs{padding-top:8px}.rail .pins{padding:2px 8px 4px}

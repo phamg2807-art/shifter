@@ -38,6 +38,8 @@ pub struct Pane {
     pub ground: Cell<Option<i32>>,
     /// The tools for YouTube are in this tab.
     pub tube: Cell<bool>,
+    /// The engine's name for those tools, to take them back.
+    pub tubed: RefCell<Option<String>>,
     pub lesson: Cell<bool>,
     pub blocked: Cell<u32>,
     pub private: bool,

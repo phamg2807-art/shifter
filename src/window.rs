@@ -458,7 +458,7 @@ pub unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM
             }
             LRESULT(0)
         }
-        WM_SIZE => {
+        WM_SIZE if w.0 != SIZE_MINIMIZED as usize => {
             resized(a);
             emit(json!({"t": "win", "max": IsZoomed(hwnd).as_bool()}));
             LRESULT(0)

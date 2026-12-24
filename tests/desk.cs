@@ -1,6 +1,6 @@
 // Runs Shifter on a desktop of its own, so a test never touches the user's screen, focus or mouse.
 // start <desktop> <exe> : prints the process id and stays until the program ends, because the desktop goes with its last handle
-// send <desktop> <window class> <message> <wParam> : sends a window message there
+// send <desktop> <window class> <message> <wParam> [lParam] : sends a window message there
 using System; using System.Runtime.InteropServices; using System.Threading;
 class Desk {
   [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct Si { public int cb; public string r, desk, title; public int x, y, w, h, cx, cy, fill, flags; public short show, r2; public IntPtr r3, i, o, e; }
@@ -19,7 +19,7 @@ class Desk {
       if (!CreateProcessW(null, "\"" + a[2] + "\"", IntPtr.Zero, IntPtr.Zero, false, 0, IntPtr.Zero, null, ref si, out pi)) { Console.Error.WriteLine("no process " + Marshal.GetLastWin32Error()); return 1; }
       Console.WriteLine(pi.pid); Console.Out.Flush(); WaitForSingleObject(pi.p, 0xffffffff); return 0;
     }
-    int code = 1; Thread t = new Thread(() => { if (!SetThreadDesktop(d)) return; IntPtr h = FindWindowW(a[2], null); if (h == IntPtr.Zero) return; SendMessageW(h, uint.Parse(a[3]), (IntPtr)long.Parse(a[4]), IntPtr.Zero); code = 0; });
+    int code = 1; Thread t = new Thread(() => { if (!SetThreadDesktop(d)) return; IntPtr h = FindWindowW(a[2], null); if (h == IntPtr.Zero) return; SendMessageW(h, uint.Parse(a[3]), (IntPtr)long.Parse(a[4]), (IntPtr)(a.Length > 5 ? long.Parse(a[5]) : 0)); code = 0; });
     t.Start(); t.Join(); return code;
   }
 }

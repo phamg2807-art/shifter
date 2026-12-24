@@ -2,6 +2,16 @@
 
 Versions before 0.5.0 are described in Vietnamese.
 
+## 0.5.7
+
+- The window no longer turns into an empty gradient after it was minimised. The interface used to shrink with the window and sometimes stayed small.
+- Another tab coming forward while a page fills the screen brings the interface back instead of leaving an empty window.
+- The music card beside the sidebar can be used over any website. The mouse used to reach the page under it, and the card closed.
+- Back, reload and bookmark sit beside Shifter's mark at the top of the sidebar. With a folded or hidden sidebar they stay in the top bar.
+- A new switch in Settings, Appearance: the open tab and the edge beside the page can keep Shifter's own colour instead of the website's.
+- YouTube's ambient light follows the Performance setting at once, and the video tools say when the lightest mode keeps it off.
+- Settings, About, Crash reports also lists when a page or the graphics part of the web engine failed. It names no page and stays on this computer.
+
 ## 0.5.6
 
 - The bookmark tabs are lower and tidier. The bookmarks bar of another browser stands on the row itself, and folders inside folders open in place with a way back.

@@ -41,10 +41,10 @@ export function drawSide() {
   }
   const [top, pins, list] = side.children, dock = $('.dock', side);
   const chip = w => { const on = w.id === S.cur; return h('button', { class: `space${on ? ' on' : ''}`, title: `${w.name} (Alt+${S.ws.indexOf(w) + 1})`, 'aria-label': tr('Space: {0}', w.name), 'aria-pressed': on, style: `--c:${accent(w.tint)}`, onclick: e => on ? chipMenu(w, e.currentTarget) : goSpace(w), oncontextmenu: e => { e.preventDefault(); chipMenu(w, e.currentTarget); } }, icon(w.icon), on ? h('span', { class: 't' }, w.name) : null); };
-  if (!top.firstChild) top.append(h('button', { class: 'lg', title: tr('Shifter menu'), 'aria-label': tr('Shifter menu'), onclick: e => shipMenu(e.currentTarget) }, mark()),
+  if (!top.firstChild) top.append(h('button', { class: 'lg', title: tr('Shifter menu'), 'aria-label': tr('Shifter menu'), onclick: e => shipMenu(e.currentTarget) }, mark()), h('span', { class: 'pagekeys', role: 'group', 'aria-label': tr('Page buttons') }),
     h('button', { class: 'wsname', title: tr("Change the space's name, icon and colour"), onclick: e => chipMenu(space(), e.currentTarget) }), ib('side', tr('Fold the sidebar (Ctrl+B)'), toggleRail));
   const sig = JSON.stringify([S.ws, S.cur, dark(), oled()]);
-  if (dock.dataset.sig !== sig) { dock.dataset.sig = sig; top.children[1].textContent = space().name; dock.replaceChildren(...S.ws.map(chip), ib('plus', tr('Add a space'), e => spaceMenu(null, e.currentTarget), 'add')); }
+  if (dock.dataset.sig !== sig) { dock.dataset.sig = sig; $('.wsname', top).textContent = space().name; dock.replaceChildren(...S.ws.map(chip), ib('plus', tr('Add a space'), e => spaceMenu(null, e.currentTarget), 'add')); }
 
   S.tabs = gather(S.tabs);
   const mine = S.tabs.filter(t => t.ws === S.cur);

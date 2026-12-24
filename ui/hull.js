@@ -66,7 +66,7 @@ function frame(now) {
 let mirrored = '', asked = '';
 const mirrorKey = () => {
   const t = cur(), p = t?.panes[0];
-  if (!t || t.panes.length > 1 || docked() || exam.on || !isWeb(p.url) || !live.has(p.id) || !win.awake || geo.lift || geo.ton < 1) return '';
+  if (set.hue === false || !t || t.panes.length > 1 || docked() || exam.on || !isWeb(p.url) || !live.has(p.id) || !win.awake || geo.lift || geo.ton < 1) return '';
   const { rt, ft, rb, fb, y0, y1, tongue } = curves(geo);
   return tongue ? [p.id, EDGE, geo.side, TOP, floor(), y0, y1, set.round, rt, rb, ft, fb, 12].join(' ') : '';
 };
@@ -232,7 +232,7 @@ export function over() {
     const o = bar.getBoundingClientRect(), under = sideKind() === 'hide' && bar.id === 'side' ? [] : panes.filter(e => !bar.contains(e)).map(still).filter(b => b.x < o.right && b.x + b.w > o.left && b.y < o.bottom && b.y + b.h > o.top);
     bar.style.clipPath = under.length ? `path(evenodd,"M-40 -40H${o.width + 40}V${o.height + 40}H-40z${under.map(b => rr(b.x - o.x, b.y - o.y, b.w, b.h, Math.min(b.r, b.h / 2, b.w / 2))).join('')}")` : '';
   }
-  post('over', { cover: !!$('#layer .veil,#greet') || drag.on, glass: panes.map(still), solid: [...document.querySelectorAll('.float,.toast,.renew')].filter(e => !e.matches('.going')).map(still) });
+  post('over', { cover: !!$('#layer .veil,#greet') || drag.on, glass: panes.map(still), solid: [...document.querySelectorAll('.float,.toast,.renew,.nowcard:not(.out)')].filter(e => !e.matches('.going')).map(still) });
 }
 /** A tab is being dragged. */
 export const drag = { on: false };

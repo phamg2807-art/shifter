@@ -123,6 +123,7 @@
   'Time shift': 'Lệch thời gian',
   '{0}{1} s': '{0}{1} giây',
   'Picture': 'Khung hình',
+  'Off while Shifter is in its lightest mode. To use it, open Settings, Appearance and set Performance to Best looking.': 'Đang tắt vì Shifter ở chế độ nhẹ nhất. Muốn dùng, mở Cài đặt, Giao diện rồi đặt Sức máy là Đủ đẹp.',
   'Ambient light': 'Ánh sáng tràn trang',
   'Colours at the edge of the picture spread over the page': 'Màu ở rìa hình toả ra cả trang',
   'Dark background while watching': 'Nền tối khi xem video',

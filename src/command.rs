@@ -254,7 +254,7 @@ unsafe fn stored(q: &Ask, c: &str) -> bool {
         "tubetools" => { let d = a.home.clone(); outcome(r, move || crate::tube::fetch(&d)) }
         "here" => outcome(r, lab::here),
         "icon" => { let u = q.s("url"); outcome(r, move || page::fetch_icon(&u)) }
-        "report" => q.reply(json!(std::fs::read_to_string(a.home.join("crash.txt")).ok())),
+        "report" => q.reply(json!(system::report(&a.home))),
         "dls" => q.reply(a.db.downloads()),
         "dlsdel" => { a.db.forget_download(m["path"].as_str()); q.reply(json!(true)); }
         "dl" => {

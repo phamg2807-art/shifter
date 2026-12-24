@@ -3,6 +3,7 @@ use crate::words::tr;
 use crate::{emit, many, App, WM_TRAY};
 use serde_json::json;
 use std::path::Path;
+use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use windows::{
     core::*,
     Win32::{
@@ -14,6 +15,50 @@ use windows::{
 
 /// Starts a console program without its black window.
 pub const NO_WINDOW: u32 = 0x0800_0000;
+
+/// Notes that a part of the web engine failed, for Settings, About. It says what and when, never which page.
+pub fn failed(a: &App, whose: &str, args: &ICoreWebView2ProcessFailedEventArgs) {
+    use std::io::Write;
+    let (mut kind, mut why, mut code) = (Default::default(), Default::default(), 0);
+    unsafe {
+        let _ = args.ProcessFailedKind(&mut kind);
+        if let Ok(x) = args.cast::<ICoreWebView2ProcessFailedEventArgs2>() { let _ = x.Reason(&mut why); let _ = x.ExitCode(&mut code); }
+    }
+    let part = match kind {
+        COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED => "engine ended",
+        COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED => "page process ended",
+        COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE => "page process not responding",
+        COREWEBVIEW2_PROCESS_FAILED_KIND_FRAME_RENDER_PROCESS_EXITED => "frame process ended",
+        COREWEBVIEW2_PROCESS_FAILED_KIND_GPU_PROCESS_EXITED => "graphics process ended",
+        _ => "helper process ended",
+    };
+    let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
+    let line = format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}  Shifter {}  {whose}: {part}, reason {}, code {code:#x}\n", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, env!("CARGO_PKG_VERSION"), why.0);
+    let file = a.home.join(FAILS);
+    // A page that fails over and over must not fill the disk: past 64 KB the list starts again.
+    let long = std::fs::metadata(&file).is_ok_and(|m| m.len() > 65_536);
+    let _ = std::fs::OpenOptions::new().create(true).write(true).append(!long).truncate(long).open(file).and_then(|mut f| f.write_all(line.as_bytes()));
+}
+const FAILS: &str = "failures.txt";
+
+/// What the user can read and copy: the latest failures of the engine, newest first, then the last crash of Shifter itself.
+pub fn report(home: &Path) -> Option<String> {
+    let read = |n| std::fs::read_to_string(home.join(n)).ok();
+    let fails = read(FAILS).map(|t| t.lines().rev().take(30).collect::<Vec<_>>().join("\n"));
+    let all: Vec<_> = [fails, read("crash.txt")].into_iter().flatten().collect();
+    (!all.is_empty()).then(|| all.join("\n\n"))
+}
+
+#[test]
+fn report_puts_the_newest_failure_first() {
+    let d = std::env::temp_dir().join(format!("shifter-report-{}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    assert_eq!(report(&d), None);
+    std::fs::write(d.join(FAILS), "one\ntwo\n").unwrap();
+    std::fs::write(d.join("crash.txt"), "crash").unwrap();
+    assert_eq!(report(&d).as_deref(), Some("two\none\n\ncrash"));
+    std::fs::remove_dir_all(&d).unwrap();
+}
 
 /// Whether Windows is set to dark apps.
 pub fn os_dark() -> bool {

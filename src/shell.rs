@@ -6,7 +6,7 @@ use std::{borrow::Cow, rc::Rc};
 use webview2_com::{Microsoft::Web::WebView2::Win32::*, *};
 use windows::{
     core::{w, Interface, Result, HSTRING},
-    Win32::{Foundation::*, UI::Input::KeyboardAndMouse::*},
+    Win32::{Foundation::*, UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::IsIconic}},
 };
 
 /// Everything the interface is made of, built into the program.
@@ -118,7 +118,7 @@ pub fn interface(a: &'static App, v: Rc<View>, url: String) -> Result<()> {
         })), t)?;
         v.wv.add_ProcessFailed(&ProcessFailedEventHandler::create(Box::new(move |wv, args| {
             let mut k = Default::default();
-            if let Some(x) = args { x.ProcessFailedKind(&mut k)?; }
+            if let Some(x) = args { x.ProcessFailedKind(&mut k)?; crate::system::failed(a, "interface", &x); }
             match k {
                 // The whole engine is gone and every page with it: only a new Shifter brings them back.
                 COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED => {
@@ -141,10 +141,9 @@ pub fn interface(a: &'static App, v: Rc<View>, url: String) -> Result<()> {
 
 pub fn resized(a: &App) {
     let Some(ui) = a.ui.get() else { return };
+    // Minimised, a window without a system frame still reports a size, 160 by 28. Taking it on would shrink the interface.
+    if unsafe { IsIconic(a.hwnd) }.as_bool() { return; }
     let r = a.client();
-    if r.right == 0 {
-        return; // minimised
-    }
     unsafe {
         let s = a.scale();
         let _ = ui.base.cast::<ICoreWebView2Controller3>().and_then(|c| c.SetRasterizationScale(s));

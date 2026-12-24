@@ -61,7 +61,8 @@ pub unsafe fn wear(a: &App, m: &Value) {
     let _ = a.comp.tint(&c);
     let (dark, oled) = (m["dark"] == true, m["oled"] == true);
     a.comp.look.set(if oled { 2 } else { dark as usize });
-    a.comp.lite.set(m["lite"] == true);
+    let lite = m["lite"] == true;
+    if a.comp.lite.replace(lite) != lite { crate::page::lighter(a, lite); }
     let back = if m["lite"] == true { DWMSBT_NONE } else { DWMSBT_TRANSIENTWINDOW };
     let _ = DwmSetWindowAttribute(a.hwnd, DWMWA_SYSTEMBACKDROP_TYPE, &back as *const _ as _, 4);
     if OLED.swap(oled, Ordering::Relaxed) != oled {

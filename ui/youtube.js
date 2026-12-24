@@ -490,6 +490,7 @@ html.ship-sclean ytd-reel-video-renderer:hover .metadata-container:hover{opacity
   // thousand pixels, blurred there and stretched by the graphics card
   let glow, byUs = false;
   const LW = 192, LH = 108;
+  document.addEventListener('ship-lite', e => { SHIP_LITE = e.detail === true; flags(); light(); ui?.sync(); });
   const light = () => {
     const root = document.documentElement, app = document.querySelector('ytd-app'), p = player(), v = video(), watch = location.pathname === '/watch';
     // The light needs a dark page to be seen. YouTube's own mark is put back when the video is left.
@@ -903,7 +904,7 @@ precision highp float;in vec2 p;in float h,x;uniform vec4 u;uniform vec3 a,b;out
         ...pick(tr('Second, translated line'), 'sublang', LANGS, second), ...pick(tr('Font'), 'subfont', [['soft', tr('Soft')], ['yt', 'YouTube'], ['serif', tr('Serif')], ['round', tr('Bold')]], subStyle), ...pick(tr('Text background'), 'subback', [['glass', tr('Glass')], ['shadow', tr('Shadow')], ['line', tr('Outline')], ['box', tr('Black box')]], subStyle),
         el('div', { className: 'ship-row' }, tr('Text colour'), el('div', { className: 'ship-dots' }, ...colours)), sw(tr('Light up word by word'), 'sing', () => { shown = ''; if (hear) hear.shown = null; }, tr('When subtitles have no time for each word, Shifter estimates it')), ...range(tr('Time shift'), 'sublag', -5, 5, .1, v => tr('{0}{1} s', v > 0 ? '+' : '', v.toFixed(1)), () => {})]],
       [tr('Picture'), [
-        sw(tr('Ambient light'), 'glow', light, tr('Colours at the edge of the picture spread over the page')), sw(tr('Dark background while watching'), 'night', light, tr('The light only shows well on a dark background')), ...range(tr('Strength of the light'), 'glowk', .2, 1, .05, v => `${Math.round(v * 100)}%`, light), sw(tr('Always use the wide player'), 'wide', flags), sw(tr('Video only'), 'focus', flags, tr('Hides suggestions and comments')), sw(tr('Hide end cards'), 'ends', flags), sw(tr('Hide Shorts on YouTube'), 'shorts', flags), sw(tr('Block ads'), 'ads'), sw(tr('Show bitrate and frame rate'), 'stats')]],
+        sw(tr('Ambient light'), 'glow', light, tr('Colours at the edge of the picture spread over the page')), (() => { const n = el('small', { className: 'ship-note' }, tr('Off while Shifter is in its lightest mode. To use it, open Settings, Appearance and set Performance to Best looking.')); const f = () => { n.hidden = !SHIP_LITE; }; syncs.push(f); f(); return n; })(), sw(tr('Dark background while watching'), 'night', light, tr('The light only shows well on a dark background')), ...range(tr('Strength of the light'), 'glowk', .2, 1, .05, v => `${Math.round(v * 100)}%`, light), sw(tr('Always use the wide player'), 'wide', flags), sw(tr('Video only'), 'focus', flags, tr('Hides suggestions and comments')), sw(tr('Hide end cards'), 'ends', flags), sw(tr('Hide Shorts on YouTube'), 'shorts', flags), sw(tr('Block ads'), 'ads'), sw(tr('Show bitrate and frame rate'), 'stats')]],
     ];
     const body = el('div', { className: 'ship-body' }), tabs = views.map(([n], i) => el('button', { type: 'button', role: 'tab', onclick: () => { page = i; turn(); } }, n));
     const turn = () => { body.replaceChildren(...views[page][1].filter(Boolean)); body.scrollTop = 0; tabs.forEach((t, i) => t.setAttribute('aria-selected', i === page)); };

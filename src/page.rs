@@ -115,6 +115,7 @@ pub fn open(a: &'static App, id: String, url: String, private: bool, then: Optio
             script: Default::default(),
             ground: Default::default(),
             tube: Cell::new(false),
+            tubed: Default::default(),
             lesson: Cell::new(false),
             blocked: Cell::new(0),
             private,
@@ -199,6 +200,12 @@ pub fn layout(a: &'static App, m: &Value) {
     let want = m["panes"].as_array().cloned().unwrap_or_default();
     let dir = m["dir"].as_f64().unwrap_or(0.0) as f32;
     let (ms, come) = (m["ms"].as_i64().unwrap_or(0), m["come"].as_i64().unwrap_or(0));
+    // Another tab came forward while a page filled the screen: the interface comes back, and the page leaves full screen too.
+    let hidden = a.full.borrow().clone().filter(|id| !want.iter().any(|w| w["id"] == id.as_str()));
+    if let Some(id) = hidden {
+        if let Some(p) = a.panes.borrow().get(&id) { unsafe { let _ = p.view.wv.ExecuteScript(w!("document.exitFullscreen().catch(()=>{})"), None); } }
+        let _ = whole(a, None);
+    }
     let full = a.full.borrow().clone();
     let panes: Vec<_> = a.panes.borrow().iter().map(|(k, v)| (k.clone(), v.clone())).collect();
     let covered = want.len() == 1 && panes.iter().any(|(id, _)| want[0]["id"] == id.as_str());
@@ -262,11 +269,26 @@ fn packed(a: &App, k: &str) -> bool {
     a.db.get("settings").and_then(|s| s["packs"].as_array().map(|l| l.iter().any(|x| x == k))).unwrap_or(true)
 }
 /// The tools for YouTube are most of the code Shifter adds to pages, so a tab only gets them once it meets YouTube.
-fn tube(a: &App, p: &Pane, url: &str) -> Result<()> {
+fn tube(a: &App, p: &Rc<Pane>, url: &str) -> Result<()> {
     if p.tube.get() || !host(url).is_some_and(is_tube) || !packed(a, "youtube") { return Ok(()) }
     p.tube.set(true);
-    let js = format!("(()=>{{const SHIP_LITE={},SHIP_PRIV={};{}\n{YOUTUBE_JS}\n}})()", light(a), p.private, words::for_page());
-    unsafe { p.view.wv.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(js), None) }
+    let js = format!("(()=>{{let SHIP_LITE={};const SHIP_PRIV={};{}\n{YOUTUBE_JS}\n}})()", a.comp.lite.get(), p.private, words::for_page());
+    let w = Rc::downgrade(p);
+    unsafe {
+        p.view.wv.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(js), &AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(move |_, id| {
+            let Some(p) = w.upgrade() else { return Ok(()) };
+            let old = p.tubed.replace(Some(id));
+            if let Some(old) = old { let _ = p.view.wv.RemoveScriptToExecuteOnDocumentCreated(&HSTRING::from(old)); }
+            Ok(())
+        })))
+    }
+}
+/// The light mode was turned on or off: the open video hears of it at once, and the next one starts with it.
+pub fn lighter(a: &App, on: bool) {
+    for p in a.panes.borrow().values().filter(|p| p.tube.replace(false)) {
+        let _ = unsafe { p.view.wv.ExecuteScript(&HSTRING::from(format!("document.dispatchEvent(new CustomEvent('ship-lite',{{detail:{on}}}))")), None) };
+        let _ = tube(a, p, "https://www.youtube.com/");
+    }
 }
 /// The tools for the live classroom, given to a tab the first time it goes there.
 fn lesson(a: &App, p: &Pane, url: &str) -> Result<()> {
@@ -709,7 +731,7 @@ fn asks(a: &'static App, id: &str, p: &Rc<Pane>) -> Result<()> {
         let i = id.to_string();
         wv.add_ProcessFailed(&ProcessFailedEventHandler::create(Box::new(move |_, args| {
             let mut k = Default::default();
-            if let Some(x) = args { x.ProcessFailedKind(&mut k)?; }
+            if let Some(x) = args { x.ProcessFailedKind(&mut k)?; crate::system::failed(a, "page", &x); }
             if k == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED {
                 emit(json!({"t": "crash", "id": i}));
             } else if k == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE {
