@@ -29,6 +29,9 @@ img{display:block;max-width:100%;height:auto}
 
 header{position:fixed;z-index:6;inset:0 0 auto;display:flex;justify-content:space-between;align-items:center;padding:clamp(14px,2vw,24px) var(--pad);transition:color .4s;pointer-events:none}
 header>*{pointer-events:auto}header a{text-decoration:none}.on-paper header{color:var(--ink);background:var(--paper)}
+/* past the film, cards and words pass under the header: a strip of the same sky keeps it readable */
+header::before{content:"";position:absolute;z-index:-1;inset:0 0 -22px;background:var(--top);opacity:0;transition:opacity .3s;pointer-events:none;-webkit-mask:linear-gradient(#000 74%,transparent);mask:linear-gradient(#000 74%,transparent)}
+.past header::before{opacity:1}.on-paper header::before{opacity:0;transition:none}
 .brand{display:flex;align-items:center;gap:8px;font-weight:600;font-size:19px}.brand svg{width:30px;height:30px}
 nav{display:flex;gap:clamp(18px,2.4vw,34px);font-size:15.5px;font-weight:500}nav a{padding:6px 0}nav a:hover{text-decoration:underline}
 
@@ -88,7 +91,7 @@ dt{font-size:21px;font-weight:600;letter-spacing:-.01em;margin-bottom:.35em}dd{c
 .own{max-width:36em;margin-top:clamp(70px,8vw,120px);font-size:clamp(20px,1.7vw,26px);line-height:1.5;text-wrap:pretty}
 
 .last{position:relative;min-height:100vh;min-height:100svh;padding:clamp(110px,18vh,200px) var(--pad) 0;display:flex;flex-direction:column;align-items:flex-start}
-.last h2{font-size:clamp(46px,8.4vw,136px);margin-bottom:.4em}.last p{max-width:34em;margin-top:22px;font-weight:450}
+.last h2{font-size:clamp(46px,8.4vw,136px);margin-bottom:.4em}.last .early{max-width:36em;margin:26px 0 40px;padding:20px 24px 22px;border-radius:24px;background:var(--card);color:var(--ink);text-shadow:none;transition:background .8s,color .8s}.early p+p{margin-top:.7em}
 footer{margin-top:auto;align-self:stretch;margin-inline:calc(var(--pad)*-1);padding:22px var(--pad);display:flex;flex-wrap:wrap;gap:8px 30px;font-size:15px;font-weight:500;color:var(--ink);background:var(--card)}footer a{text-decoration:none}footer a:hover{text-decoration:underline}
 
 @media(max-width:1000px){.lanes{grid-template-columns:repeat(2,minmax(0,1fr))}.lane:nth-child(2){grid-column:1/-1;grid-row:1;min-height:150px}dl{grid-template-columns:repeat(2,minmax(0,1fr))}}

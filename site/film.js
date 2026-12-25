@@ -127,6 +127,7 @@ function frame(now) {
   // A slow graphics card gets fewer pixels, never fewer frames.
   if (!still && !covered) { slow = mix(dt * 1000, slow, .95); if (++seen > 60 && slow > 24 && scale > .6) { scale *= .8; seen = 0; slow = 16; } }
   root.classList.toggle('on-paper', r.top < 50 && r.bottom > 50);
+  root.classList.toggle('past', scrollY > (still ? 8 : scene.offsetTop + long + 8));
 }
 addEventListener('resize', () => { stale = true; });
 if (!calm.matches) root.classList.add('live');
