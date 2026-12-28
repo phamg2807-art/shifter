@@ -191,7 +191,8 @@ function dragTab(t, e, d) {
     into?.removeAttribute('data-into');
     into = chip && chip.dataset.ws !== t.ws && chip.dataset.ws !== PRIV && t.ws !== PRIV ? chip : null;
     if (into) { into.dataset.into = ''; zone?.remove(); zone = null; return; }
-    if (!inside() && target !== t && target.panes.length + t.panes.length <= 4) {
+    // The open tab itself makes room for a second page beside it.
+    if (!inside() && target.panes.length + (target === t ? 1 : t.panes.length) <= 4) {
       const a = rects({ ...target, panes: [0] })[0], left = at[0] < a.x + a.w / 2;
       spot = left ? 'left' : 'right';
       zone ??= document.body.appendChild(h('div', { class: 'drop' }));
@@ -212,10 +213,12 @@ function dragTab(t, e, d) {
     const out = keep && !spot && (at[0] < -12 || at[1] < -12 || at[0] > innerWidth + 12 || at[1] > innerHeight + 12);
     if (!keep) { S.tabs.splice(0, S.tabs.length, ...was.tabs); was.g ? t.g = was.g : delete t.g; }
     else if (spot) {
-      const target = cur();
-      S.tabs.splice(S.tabs.indexOf(t), 1);
-      target.panes[spot === 'left' ? 'unshift' : 'push'](...t.panes);
-      target.focus = spot === 'left' ? 0 : target.panes.length - 1;
+      const target = cur(), own = target === t;
+      if (own) e.classList.remove('drag'); else S.tabs.splice(S.tabs.indexOf(t), 1);
+      // Dropped on the left the open tab stays there, and the new page comes to its right.
+      const first = (spot === 'left') !== own;
+      target.panes[first ? 'unshift' : 'push'](...own ? [{ id: uid(), url: 'ship:start', title: '' }] : t.panes);
+      target.focus = first ? 0 : target.panes.length - 1;
     }
     render(); over();
     const home = !spot && !out && els.get(t.id), land = () => { ghost.remove(); home && home.classList.remove('drag'); };

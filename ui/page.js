@@ -39,16 +39,18 @@
     parsed.set(c, v);
     return v;
   };
+  /** How much of a piece shows through its own opacity and that of all it stands in. */
+  const seenAt = e => { let o = 1; for (; e && o > .02; e = e.parentElement) o *= +getComputedStyle(e).opacity; return o; };
   const colourAt = (y, x = 3) => {
     let r = 0, g = 0, b = 0, left = 1;
     const root = document.documentElement, bare = getComputedStyle(root), hit = document.elementsFromPoint(x, y);
     // A page without a colour of its own on <html> is filled with that of <body>, also where <body> does not reach.
-    const all = hit.filter(e => e !== document.body);
+    const all = hit.filter(e => e !== document.body && seenAt(e) > .02);
     if (bare.backgroundImage === 'none' && !rgba(bare.backgroundColor)[3]) all.push(document.body); else if (hit.includes(document.body)) all.splice(-1, 0, document.body);
     for (const e of all) {
       const s = getComputedStyle(e);
       if (/^(IMG|VIDEO|CANVAS|IFRAME)$/.test(e.tagName) || s.backgroundImage !== 'none') return -1; // a picture: Shifter looks at it instead
-      const [x, z, w, a] = rgba(s.backgroundColor), k = left * a / 255;
+      const [x, z, w, a] = rgba(s.backgroundColor), k = left * seenAt(e) * a / 255;
       r += x * k; g += z * k; b += w * k; left -= k;
       if (left < .02) break;
     }
@@ -89,6 +91,48 @@
   matchMedia('(prefers-color-scheme:dark)').addEventListener('change', () => { parsed.clear(); edgeSoon(60); setTimeout(edge, 700); });
   addEventListener('load', () => { tellGround(); setTimeout(tellGround, 1500); edge(); setTimeout(edge, 500); setTimeout(edge, 1600); });
   document.addEventListener('visibilitychange', () => { told = ''; edgeSoon(60); });
+
+  // ---- Pages that open others at every click. Some lay an unseen link over everything: it is taken away before it can be
+  // pressed, and the press goes to what the user sees. For the rest Shifter is told what was pressed, and refuses windows
+  // that do not belong to it (`unasked` in page.rs).
+  const siteOf = n => /^[\d.]+$|:/.test(n) ? n : n.split('.').slice(/\.(com?|org|net|gov|edu|ac)\.\w\w$/.test(n) ? -3 : -2).join('.');
+  const wide = (e, k) => { const r = e.getBoundingClientRect(); return Math.min(r.right, innerWidth) - Math.max(r.left, 0) >= innerWidth * k && Math.min(r.bottom, innerHeight) - Math.max(r.top, 0) >= innerHeight * k; };
+  const unseen = e => {
+    if (seenAt(e) < .05) return true;
+    const s = getComputedStyle(e);
+    return s.backgroundImage === 'none' && rgba(s.backgroundColor)[3] < 13 && !e.innerText?.trim() && !e.querySelector('img,svg,video,canvas,iframe,button,input') && ['::before', '::after'].every(p => /^(none|normal|"")$/.test(getComputedStyle(e, p).content));
+  };
+  const trap = e => {
+    const a = e?.closest?.('a[href]') ?? (e?.tagName === 'IFRAME' ? e : null), to = a?.href || a?.src;
+    if (!/^https?:/.test(to ?? '') || siteOf(new URL(to).hostname) === siteOf(location.hostname) || !wide(e, .8)) return null;
+    // A frame may hold something to see that is out of reach here; only one that is itself see-through is taken away.
+    return (a === e && a.tagName === 'IFRAME' ? seenAt(e) < .05 : unseen(e) && unseen(a)) ? a : null;
+  };
+  const sweep = (x, y) => { let n = 0; for (let a; n < 6 && (a = trap(document.elementFromPoint(x, y))); n++) a.remove(); if (n) post({ shipTrap: true }); return n; };
+  let swept = false, quiet = true;
+  const press = (path, more) => {
+    const a = path.find(n => n.tagName === 'A' && /^https?:/.test(n.href)), to = a && a.href.split('#')[0] !== location.href.split('#')[0] ? a.href : '';
+    const hand = !!a || path.some(n => n.matches?.('button,input,select,summary,label,[role=button],[role=link],[role=menuitem],[role=tab],[role=option]')) || path[0]?.nodeType === 1 && getComputedStyle(path[0]).cursor === 'pointer' && !wide(path[0], .5);
+    quiet = false; post({ shipPress: { to, hand, ...more } });
+  };
+  addEventListener('pointerover', e => { if (e.isTrusted) sweep(e.clientX, e.clientY); }, true);
+  addEventListener('pointerdown', e => {
+    if (!e.isTrusted) return;
+    swept = !!sweep(e.clientX, e.clientY);
+    const at = swept ? document.elementFromPoint(e.clientX, e.clientY) : null, path = [];
+    if (at) for (let n = at; n; n = n.parentElement) path.push(n);
+    press(at ? path : e.composedPath(), { menu: e.button === 2 });
+  }, true);
+  addEventListener('click', e => {
+    if (!e.isTrusted || !swept) return;
+    swept = false;
+    const at = document.elementFromPoint(e.clientX, e.clientY);
+    if (at && !e.composedPath().includes(at)) { e.preventDefault(); e.stopImmediatePropagation(); at.click(); }
+  }, true);
+  addEventListener('keydown', e => {
+    if (!e.isTrusted) return;
+    if (/^(Enter| )$/.test(e.key)) press(e.composedPath()); else if (!quiet) { quiet = true; post({ shipPress: null }); }
+  }, true);
 
   // ---- Shifter's scrollbar for the page itself: a thin bar in the site's colour that floats over the page and
   // takes no room. The compositor moves it, so it stays in step however busy the page is.

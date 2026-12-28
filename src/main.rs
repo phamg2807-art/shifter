@@ -133,8 +133,12 @@ pub fn app() -> Option<&'static App> {
 }
 
 pub fn run_jobs(a: &'static App) {
-    let jobs = std::mem::take(&mut *JOBS.lock().unwrap());
-    jobs.into_iter().for_each(|j| j(a));
+    // One at a time: a job may hand out messages itself, and the jobs behind it are then done from there.
+    loop {
+        let next = { let mut l = JOBS.lock().unwrap(); if l.is_empty() { None } else { Some(l.remove(0)) } };
+        let Some(j) = next else { return };
+        j(a);
+    }
 }
 
 /// Queues work from any thread onto the UI thread.

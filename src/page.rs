@@ -5,7 +5,7 @@ use crate::{
     dev, emit, extra, host,
     prefs::{backdrop, private_prefs, theme_ground, BLACK_ON, CLEAN, OLED, WHITE},
     shell::resized,
-    web::{create, flag, later, light, read, Home, Pane},
+    web::{create, flag, later, light, read, Home, Pane, Press},
     words, App,
 };
 use serde_json::{json, Value};
@@ -170,6 +170,8 @@ pub fn open(a: &'static App, id: String, url: String, private: bool, then: Optio
             asleep: Cell::new(false),
             typed: Cell::new(false),
             freed: Cell::new(false),
+            press: Default::default(),
+            pushy: Default::default(),
         });
         events(a, &id, &p)?;
         if private {
@@ -673,12 +675,24 @@ fn windows(a: &'static App, id: &str, p: &Rc<Pane>) -> Result<()> {
         let t = &mut 0i64;
         let wv = &p.view.wv;
         let private = p.private;
-        let i = id.to_string();
+        let (w, i) = (Rc::downgrade(p), id.to_string());
         wv.add_NewWindowRequested(&NewWindowRequestedEventHandler::create(Box::new(move |_, args| {
             let args = args.ok_or(E_POINTER)?;
             args.SetHandled(true)?;
             let url = read(|x| args.Uri(x));
-            if !flag(|b| args.IsUserInitiated(b)) {
+            let refused = w.upgrade().is_some_and(|p| {
+                let page = p.nav.borrow();
+                if is_trusted(a, &page) { return false; }
+                let mut press = p.press.borrow_mut();
+                if press.as_ref().is_some_and(|x| x.at.elapsed().as_secs() > 9) { *press = None; }
+                let site = site(&page).to_string();
+                let listed = a.engine.borrow().as_ref().is_some_and(|e| block::blocks(e, &url, &page, "other"));
+                let no = unasked(&page, &url, press.as_ref(), *p.pushy.borrow() == site, listed);
+                if let Some(x) = press.as_mut() { x.used = true; }
+                if no { p.pushy.replace(site); }
+                no
+            });
+            if refused || !flag(|b| args.IsUserInitiated(b)) {
                 emit(json!({"t": "popup", "id": i, "url": url}));
                 return Ok(());
             }
@@ -700,6 +714,45 @@ fn windows(a: &'static App, id: &str, p: &Rc<Pane>) -> Result<()> {
         })), t)?;
         Ok(())
     }
+}
+
+/// The name a site is registered under: `a.b.example.co.uk` is `example.co.uk`.
+fn site(url: &str) -> &str {
+    let h = host(url).unwrap_or("").split(':').next().unwrap_or("");
+    if h.parse::<std::net::Ipv4Addr>().is_ok() { return h; }
+    let dots: Vec<usize> = h.rmatch_indices('.').map(|x| x.0).collect();
+    let two = dots.first().is_some_and(|&d| h.len() - d == 3) && dots.get(1).is_some_and(|&d| ["co", "com", "org", "net", "gov", "edu", "ac"].contains(&&h[d + 1..dots[0]]));
+    dots.get(1 + two as usize).map_or(h, |&d| &h[d + 1..])
+}
+/// Sign-in windows, which open from a button on any site.
+const SIGN_IN: [&str; 6] = ["accounts.google.com", "appleid.apple.com", "facebook.com", "login.microsoftonline.com", "login.live.com", "github.com"];
+/// Whether a new window has nothing to do with what the user pressed. `pushy`: this site has tried that before. `listed`: the address is on the ad lists.
+fn unasked(page: &str, url: &str, press: Option<&Press>, pushy: bool, listed: bool) -> bool {
+    let to = site(url);
+    if !to.is_empty() && to == site(page) { return false; }
+    let Some(p) = press else { return pushy || listed };
+    if p.menu { return false; }
+    // One press opens one window.
+    if p.used { return true; }
+    if !p.to.is_empty() { return site(&p.to) != to; }
+    if p.hand && host(url).is_some_and(|h| SIGN_IN.contains(&h)) { return false; }
+    pushy || listed || !p.hand
+}
+#[test]
+fn refuses_windows_nobody_asked_for() {
+    assert_eq!(["https://a.b.example.co.uk/x", "https://www.shop.vn", "http://127.0.0.1:80/", "https://x.com.vn/", "about:blank"].map(site), ["example.co.uk", "shop.vn", "127.0.0.1", "x.com.vn", ""]);
+    let press = |to: &str, hand, menu, used| Press { to: to.into(), hand, menu, used, at: std::time::Instant::now() };
+    let (page, ad) = ("https://ytmp3.tube/download/", "https://convergenceclub.org/4/60");
+    let no = |url: &str, p: Press, pushy| unasked(page, url, Some(&p), pushy, false);
+    assert!(no(ad, press("", false, false, false), false)); // a click on nothing
+    assert!(no(ad, press("https://ytmp3.tube/faq", true, false, false), false)); // a link to somewhere else
+    assert!(no(ad, press("", true, false, true), false)); // the second window of one press
+    assert!(no(ad, press("", true, false, false), true) && no("about:blank", press("", true, false, false), true)); // a button on a site known for it
+    assert!(!no(ad, press("", true, false, false), false)); // a button that opens a page
+    assert!(!no(ad, press("https://www.convergenceclub.org/", true, false, false), true)); // a link the user sees and presses
+    assert!(!no("https://accounts.google.com/o/oauth2", press("", true, false, false), true));
+    assert!(!no("https://ytmp3.tube/x", press("", false, false, false), true) && !no(ad, press("", false, true, false), true));
+    assert!(!unasked(page, ad, None, false, false) && unasked(page, ad, None, true, false) && unasked(page, ad, None, false, true));
 }
 
 /// Anything a page posts is untrusted: it can ask for hiding rules and tell its edge colours, nothing else.
@@ -728,6 +781,13 @@ fn posts(a: &'static App, id: &str, p: &Rc<Pane>) -> Result<()> {
                 }
                 return backdrop(&p.view.base, own.unwrap_or(WHITE));
             }
+            // What was just pressed. A page could lie here, and would only win the windows other browsers let it open anyway.
+            if let Some(x) = m.get("shipPress") {
+                let press = x.is_object().then(|| Press { to: x["to"].as_str().unwrap_or("").to_string(), hand: x["hand"] == true, menu: x["menu"] == true, used: false, at: std::time::Instant::now() });
+                p.press.replace(press);
+                return Ok(());
+            }
+            if m["shipTrap"] == true { let s = site(&p.nav.borrow()).to_string(); p.pushy.replace(s); return Ok(()); }
             if let Some(on) = m["shipTyped"].as_bool() { p.typed.set(on); return Ok(()); }
             // A link clicked with Alt. The key is looked at here as well, so a page cannot open one by itself.
             if let Some(url) = m["shipPeek"].as_str() {

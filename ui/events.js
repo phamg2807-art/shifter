@@ -97,7 +97,8 @@ const HOST = {
   store: m => { const p = findPane(m.id)[1], s = p && storeOf(p.url); if (s) install(s); },
   child: m => { const [from] = findPane(m.from), p = { id: m.id, url: m.url || 'about:blank', title: '' }, t = { id: uid(), ws: from?.ws ?? S.cur, pin: false, g: from?.g, from: from?.id, panes: [p], focus: 0, x: .5, y: .5 }; live.set(p.id, { load: true, seen: Date.now() }); S.tabs.splice(S.tabs.indexOf(from) + 1 || S.tabs.length, 0, t); if (m.back) render(); else activate(t); },
   found: m => found(m),
-  popup: m => toast(tr('Blocked a pop-up from {0}', hostOf(m.url) || tr('this page')), tr('Open anyway'), () => openTab(m.url, { ws: findPane(m.id ?? m.from)[0]?.ws })),
+  // A page that keeps trying is mentioned once in a while, not at every click.
+  popup: m => { const l = live.get(m.id); if (l) { if (Date.now() - (l.popped ?? 0) < 20000) return; l.popped = Date.now(); } toast(tr('Blocked a pop-up from {0}', hostOf(m.url) || tr('this page')), tr('Open anyway'), () => openTab(m.url, { ws: findPane(m.id ?? m.from)[0]?.ws })); },
   tube: m => { const p = findPane(m.id)[1]; if (p) tubeSheet(p); }, tubeset: m => tubeSet(m), lesson: m => lesson(m), closeme: m => { const [t, p] = findPane(m.id); if (t) closePane(t, p); },
   note: m => pageNote(m),
   noted: m => { const [t, p] = findPane(m.id); if (t) { t.focus = t.panes.indexOf(p); activate(t); } },

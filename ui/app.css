@@ -177,7 +177,7 @@ body:has(#layer .omni:not(.at)) #layer .veil{background:rgb(10 18 34/.34);animat
 .drop{position:fixed;z-index:6;border-radius:16px;background:color-mix(in srgb,var(--blue) 16%,transparent);box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--blue) 60%,transparent);pointer-events:none;transition:all .28s var(--glide)}
 
 /* home: sky, time, one field, one row of places */
-.start{color:#fff;--l:0px;--t:0px;--e:0px}
+.start{color:#fff;--l:0px;--t:0px;--e:0px;--b:0px}
 .start.day{background:linear-gradient(#2c72e6,#c4defd 70%,#e6f1ff)}.start.dawn{background:linear-gradient(#6385dd,#ffd9ca 70%,#f3dcdf)}.start.dusk{background:linear-gradient(#3f4299,#f0a68c 70%,#8c6fa0)}.start.night{background:linear-gradient(#080f30,#253d78 70%,#16234c)}
 @keyframes dawn{from{opacity:0}}
 .start.plain{color:var(--ink);background:var(--sail)}

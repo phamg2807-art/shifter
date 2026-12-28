@@ -8,7 +8,7 @@ use windows::{
     Win32::{
         Foundation::*,
         Graphics::Gdi::*,
-        System::{Com::IDataObject, DataExchange::COPYDATASTRUCT, Ole::*, SystemServices::MODIFIERKEYS_FLAGS, Threading::{AttachThreadInput, GetCurrentThreadId}},
+        System::{Com::IDataObject, DataExchange::COPYDATASTRUCT, Ole::*, SystemServices::MODIFIERKEYS_FLAGS},
         UI::{Controls::*, HiDpi::*, Input::KeyboardAndMouse::*, Shell::*, WindowsAndMessaging::*},
     },
 };
@@ -356,7 +356,8 @@ impl IDropTarget_Impl for Drops_Impl {
 }
 
 /// Lets the user drop a file that is on this computer somewhere else, as from Explorer. Copy only, so the file stays where it is.
-/// Windows holds the calling thread until the button is let go, so that is a thread of its own, sharing the pointer with this one.
+/// Windows holds this thread until the button is let go and hands out its messages meanwhile. So this must not run inside an
+/// event of the engine, which sends no other until that one returns; and a thread of its own gets stuck without the pointer.
 pub fn carry(a: &App, path: &str) {
     // Let go already: Windows would carry the file on until the next movement and drop it wherever that is.
     let down = unsafe { GetAsyncKeyState(VK_LBUTTON.0 as i32) < 0 || GetAsyncKeyState(VK_RBUTTON.0 as i32) < 0 };
@@ -365,24 +366,15 @@ pub fn carry(a: &App, path: &str) {
     }
     unsafe {
         // The interface sees the button go up outside of itself: the drag is no click.
-        if let Some(v) = a.capture.borrow_mut().take() {
+        let held = a.capture.borrow_mut().take();
+        if let Some(v) = held {
             let _ = v.comp.SendMouseInput(COREWEBVIEW2_MOUSE_EVENT_KIND_LEFT_BUTTON_UP, COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_NONE, 0, POINT { x: -9, y: -9 });
         }
         let _ = ReleaseCapture();
-        let (ui, path) = (GetCurrentThreadId(), HSTRING::from(path));
-        std::thread::spawn(move || {
-            if OleInitialize(None).is_err() {
-                return;
-            }
-            let me = GetCurrentThreadId();
-            let _ = AttachThreadInput(me, ui, true);
-            let file: Result<IDataObject> = SHCreateItemFromParsingName::<_, _, IShellItem>(&path, None).and_then(|i| i.BindToHandler(None, &BHID_DataObject));
-            if let Ok(d) = file {
-                let _ = SHDoDragDrop(None, &d, None, DROPEFFECT_COPY);
-            }
-            let _ = AttachThreadInput(me, ui, false);
-            OleUninitialize();
-        });
+        let file: Result<IDataObject> = SHCreateItemFromParsingName::<_, _, IShellItem>(&HSTRING::from(path), None).and_then(|i| i.BindToHandler(None, &BHID_DataObject));
+        if let Ok(d) = file {
+            let _ = SHDoDragDrop(None, &d, None, DROPEFFECT_COPY);
+        }
     }
 }
 

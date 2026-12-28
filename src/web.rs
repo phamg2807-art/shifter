@@ -55,6 +55,18 @@ pub struct Pane {
     pub typed: Cell<bool>,
     /// Its process was ended to free memory. The view stays, and with it the way back, the way forward and the place on the page.
     pub freed: Cell<bool>,
+    /// The last thing pressed on the page, and the site that was caught opening windows nobody asked for.
+    pub press: RefCell<Option<Press>>,
+    pub pushy: RefCell<String>,
+}
+
+/// What the user pressed: the other page it links to, whether it is made for pressing, and whether it has opened a window already.
+pub struct Press {
+    pub to: String,
+    pub hand: bool,
+    pub menu: bool,
+    pub used: bool,
+    pub at: std::time::Instant,
 }
 
 pub fn read(f: impl FnOnce(*mut PWSTR) -> Result<()>) -> String {

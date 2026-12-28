@@ -2,6 +2,14 @@
 
 Versions before 0.5.0 are described in Vietnamese.
 
+## 0.6.12
+
+- The home page keeps its search and its widgets when it stands beside another page.
+- Drag the tab you are looking at into the page to split it. Before, this worked only with the other tabs.
+- Shifter stops most pages that open an ad at every click. Unseen links over the page are taken away, and windows that have nothing to do with what you pressed are refused, with a way to open them anyway.
+- Dragging a finished download out of the list no longer gets stuck.
+- An unseen layer over a page no longer turns the frame and the open tab black.
+
 ## 0.6.11
 
 - The sky rises into the top bar again on the home page. The island and the search go up out of sight with it, and come back down with the next tab.

@@ -141,6 +141,26 @@ try {
     const now = await run(order); await say('mousePressed', x, mid(2)); await go(mid(2), mid(0)); await run(`dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`); await rest(400);
     await same(order, now); await say('mouseReleased', x, mid(0), 0); await rest(100); await same(order, now); await same(`return $$('.ghost').length`, 0);
   });
+  await check('kéo tab đang mở vào trang, trang chủ bên cạnh đủ ô tìm và tiện ích', async () => {
+    await run(`A.openTab('${web}/chia')`); await until(`return cur().panes[0].title==='Trang chia'`); await rest(300);
+    const n = await run(`return S.tabs.length`), wide = await run(`return innerWidth`);
+    await pull(`$('#tabs .tab.on')`, [wide - 200, 400]); await same(`return [S.tabs.length,cur().panes.map(p=>p.url),$$('.tab.drag,.ghost,.drop').length]`, [n, ['ship:start', `${web}/chia`], 0]);
+    await rest(400); assert(await run(`return $('.pg.start .hold').offsetHeight`) > 200, 'the home page is flat');
+    await run(`A.closeTab(cur())`);
+  });
+  await check('quảng cáo không mở được trang khác, liên kết và nút thật vẫn mở', async () => {
+    await run(`A.openTab('${web}/qc')`); await until(`return cur().panes[0].title==='Trang qc'`); const call = await talk('/qc'), n = await run(`return S.tabs.length`), far = web.replace('127.0.0.1', 'quang-cao.localhost');
+    const click = async (x, y) => { for (const [type, buttons] of [['mouseMoved', 0], ['mousePressed', 1], ['mouseReleased', 0]]) await call('Input.dispatchMouseEvent', { type, x, y, button: buttons || type === 'mouseReleased' ? 'left' : 'none', buttons, clickCount: 1 }); await rest(500); }, tabs = () => run(`return S.tabs.length`);
+    const trap = style => run(`document.body.insertAdjacentHTML('beforeend','<a id=trap target=_blank href="${far}/ad" style="position:fixed;inset:0;z-index:99999;${style}"></a>');1`, '/qc');
+    await run(`document.body.innerHTML='<button id=b style="position:fixed;left:20px;top:20px;width:90px;height:40px">Nút</button><a id=l target=_blank href="${far}/that" style="position:fixed;left:20px;top:90px">Liên kết thật</a><p style="margin-top:200px">Chữ</p>';window.hits=0;b.onclick=()=>hits++;1`, '/qc');
+    await trap('background:#000;opacity:.01'); await rest(700); assert.notEqual(await run(`return A.live.get(cur().panes[0].id).edge[5]`), 0, 'an unseen layer paints the frame black');
+    await click(50, 40); assert.deepEqual([await run(`[hits,!!document.querySelector('#trap')]`, '/qc'), await tabs()], [[1, false], n], 'the unseen link');
+    await run(`document.addEventListener('click',window.pop=()=>{window.open('${far}/ad2')});1`, '/qc'); await click(400, 400); await click(50, 40); assert.equal(await tabs(), n, 'a window at every click');
+    await run(`document.removeEventListener('click',pop);1`, '/qc'); await click(50, 98); assert.equal(await tabs(), n + 1, 'a real link'); await run(`A.closeTab(cur());A.activate(S.tabs.find(t=>t.panes[0].url.endsWith('/qc')))`); await rest(300);
+    await run(`A.openTab('${web}/nut')`); await until(`return cur().panes[0].title==='Trang nut'`); await run(`document.body.innerHTML='<button style="position:fixed;left:20px;top:20px;width:90px;height:40px">Nút</button>';document.querySelector('button').onclick=()=>window.open('${far}/mo');1`, '/nut');
+    const m = await run(`return S.tabs.length`), nut = await talk('/nut'); for (const [type, buttons] of [['mousePressed', 1], ['mouseReleased', 0]]) await nut('Input.dispatchMouseEvent', { type, x: 50, y: 40, button: 'left', buttons, clickCount: 1 });
+    await rest(500); assert.equal(await tabs(), m + 1, 'a button on an honest page'); await run(`for(const t of S.tabs.filter(t=>/\\/(qc|nut|mo)$/.test(t.panes[0].url)))A.closeTab(t)`);
+  });
   await check('kéo tab vào trang để chia đôi, kéo vạch giữa để đổi cỡ', async () => {
     await run(`A.activate(S.tabs[0])`); await rest(400);
     const n = await run(`return S.tabs.length`), last = await run(`return $$('#tabs .tab').length-1`), wide = await run(`return innerWidth`);
