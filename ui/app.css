@@ -157,7 +157,7 @@ body:has(#layer .omni:not(.at)) #layer .veil{background:rgb(10 18 34/.34);animat
 .pg{position:fixed;overflow:hidden;background:var(--sail);contain:layout style;animation:come-in .22s var(--glide)}.pg.back{animation:none}
 @keyframes come-in{from{opacity:0}}
 @keyframes in{from{opacity:0;transform:translateY(8px)}}
-.pg.out{opacity:0;transition:opacity .13s}
+#crest{position:fixed;left:0;top:0;width:100%;height:46px;pointer-events:none}.pg.out{opacity:0;transition:opacity .13s}
 .ring{position:fixed;pointer-events:none;border-radius:13px;box-shadow:0 0 0 2px color-mix(in srgb,var(--blue) 0%,transparent);transition:box-shadow .25s}
 .ring.on{box-shadow:0 0 0 2px color-mix(in srgb,var(--blue) 60%,transparent)}
 .split{position:fixed;z-index:3;display:grid;place-items:center}
@@ -720,7 +720,10 @@ body:has(#layer .cropper) #toasts{bottom:84px}
 .tubesheet{grid-template-columns:minmax(0,1fr)}.tubesheet>*{min-width:0}.renew h3{text-wrap:balance}
 
 /* The island. It is one piece that flows from size to size; what it holds only fades. */
-#hub{position:fixed;z-index:19;top:6px;left:50%;translate:-50% 0;display:flex;align-items:flex-start;gap:6px;transition:left .38s var(--glide),translate .38s var(--glide)}
+#hub{position:fixed;z-index:19;top:6px;left:50%;translate:-50% 0;display:flex;align-items:flex-start;gap:6px;transition:left .38s var(--glide),translate .38s var(--glide),transform .52s cubic-bezier(.45,.05,.2,1),opacity .3s .1s}
+#hub[data-away=yes]{transform:translateY(-48px);opacity:0;transition:transform .42s cubic-bezier(.45,.05,.2,1),opacity .26s}.home #seek{display:none}
+/* Of the same stuff as the chosen space at the foot of the sidebar: a raised white piece with the colour of the space. */
+#hub[data-look=pane] :is(#isle:not([data-over]),#seek){background:var(--lift);box-shadow:0 2px 8px rgb(var(--sh)/calc(.14*var(--ks)))}.oled #hub[data-look=pane] :is(#isle,#seek){box-shadow:0 0 0 1px var(--line)}#hub[data-look=pane] #seek svg{color:var(--blue)}
 /* Ink on a pale frame, one shade lighter than the frame on a dark one: it stands out by itself, without a shadow at rest. */
 #hub[data-look=ink]{color-scheme:dark;--pane:20 30 52;--ink:#f3f6fc;--ink2:#cfd8ea;--dim:#a3b0cb;--faint:#8492af;--line:rgb(235 240 255/.12);--wash:rgb(235 240 255/.1);--lo:235 240 255;--hi:255 255 255;--k:.12;--card:#1b2947;--lift:#33446a;--on:#0d0f14;--red:#ff8b7d;--blue:var(--deep)}
 .dark #hub[data-look=ink]{--pane:42 46 57;--card:#2f343f;--lift:#4a505f}.oled #hub[data-look=ink]{--pane:22 24 29}
@@ -735,12 +738,12 @@ body:has(#layer .omni[data-top]) #hub{left:calc(var(--ox) - 8px)!important;trans
 body:has(#layer .omni[data-top]) #isle{width:34px!important}body:has(#layer .omni[data-top]) .isleview{left:0;translate:0;padding:0 4px}body:has(#layer .omni[data-top]) .isleview>:not(:first-child),body:has(#layer .omni[data-top]) .isleface>:not(:first-child){opacity:0}body:has(#layer .omni[data-top]) .isleface{padding:0 5px}
 body:has(#layer .omni:not([data-top],.at)) #hub{opacity:0;pointer-events:none}
 .omni[data-top]{app-region:no-drag;border-radius:19px;animation:none;box-shadow:0 18px 50px rgb(var(--sh)/calc(.24*var(--ks))),0 0 0 1px var(--line)}.omni[data-top] .in{height:38px;padding:0 14px}.omni[data-top] ul{padding-top:5px;border-top:1px solid var(--line)}
-.isleline{width:1px;height:14px;flex:none;background:var(--line);margin:0 2px}.isleface>span.isleday{color:var(--ink2)}
+.islesite{min-width:0;height:26px;padding:0 8px;border-radius:13px;display:flex;align-items:center}.islesite b{font-weight:550}.islesite:hover{background:var(--wash)}.islesite:active{scale:.97}.isleline{width:1px;height:14px;flex:none;background:var(--line);margin:0 2px}.isleface>span.isleday{color:var(--ink2)}
 .isleview,.isleopen{position:absolute;top:0;left:50%;translate:-50% 0;width:max-content}
 .isleview{display:flex;align-items:center;gap:2px;min-height:34px;padding:0 5px}
 .isleface{display:flex;align-items:center;gap:8px;min-width:0;min-height:34px;padding:0 8px;text-align:left}.isleface>svg.i{width:16px;height:16px;color:var(--blue)}.isleface>b{font-weight:550;min-width:0}.isleface>span.num{color:var(--dim)}
 .isleface .art{width:22px;height:22px;flex:none;border-radius:7px;overflow:hidden;display:grid;place-items:center}.isleface .art>img{width:100%;height:100%;object-fit:cover}
-.isleview .ib{width:26px;height:26px;border-radius:13px}.isleview .ib svg{width:15px;height:15px}
+.isleview .ib{width:26px;height:26px;border-radius:13px}.isleview .ib svg{width:16px;height:16px}body:has(#layer .omni[data-top]) .isleview .ib svg{width:18px;height:18px}
 .islebar{position:absolute;left:0;right:0;bottom:0;height:2.5px;background:var(--blue);transform-origin:0 50%;transform:scaleX(var(--p));transition:transform .3s linear}
 .isledot{width:8px;height:8px;flex:none;border-radius:50%;background:var(--blue);animation:blink 1.2s steps(2) infinite}
 .islesay{display:grid;min-width:0;line-height:1.4;padding:8px 0}.islesay b{font-weight:600}.isleview .islesay span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}

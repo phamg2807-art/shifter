@@ -5,7 +5,7 @@ import { icon } from './icons.js';
 import { isWeb, hostOf, $, h, ib, post, uid, ask } from './base.js';
 import { curPane, live, info, atHome, marked, title, win, mode, save, cur, has, S, set, dark, oled, allMarks, store, secret } from './state.js';
 import { act, openPage, splitNew, labBeside, openSet, devBeside } from './tabs.js';
-import { sideKind, setSide, layout } from './hull.js';
+import { sideKind, geo, setSide, layout } from './hull.js';
 import { fav } from './skin.js';
 import { drawSide } from './side.js';
 import { menu, toast, closeLayer, float, copied } from './float.js';
@@ -37,6 +37,7 @@ export function drawBar() {
     h('div', { class: 'left' }, sideKind() === 'hide' ? ib('side', tr('Show the sidebar (Ctrl+B)'), toggleRail) : '', ...beside ? [] : [...go, again]),
     h('div', { class: 'right' }, web && zoom !== 100 ? h('button', { class: 'chip num', title: tr('Back to 100%'), onclick: () => post('zoom', { id: p.id, z: 1 }) }, `${zoom}%`) : '',
       web && special(p) ? ib('key', tr('Shortcuts for this page (Ctrl+/)'), e => keyMenu(e.currentTarget)) : '', beside || !web || off('star') ? '' : star(), down, off('split') ? '' : ib('split', tr('Split view (Ctrl+\\)'), e => splitMenu(e.currentTarget)), h('span', { class: 'wcs' }, wc('min', tr('Minimise'), 'min'), wc(win.max ? 'restore' : 'max', win.max ? tr('Restore') : tr('Maximise'), 'max'), wc('x', tr('Close Shifter'), 'close', 'close'))));
+  geo.barL = bar.firstChild.offsetWidth + 8; geo.barR = bar.lastChild.offsetWidth + 2;
 }
 export function toggleRail() { setSide(sideKind() !== 'full' ? 'full' : mode() === 'cinema' ? 'hide' : 'rail'); drawSide(); drawBar(); layout(); save(); }
 function splitMenu(at) {

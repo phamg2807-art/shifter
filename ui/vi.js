@@ -1561,6 +1561,7 @@ export default {
   'Bookmark tabs': 'Dải dấu trang',
   'Your bookmarks as tabs along the bottom edge': 'Dấu trang hiện thành tab dọc mép dưới',
   'About {0}': 'Thông tin về {0}',
+  'Copy address (Ctrl+Shift+C)': 'Sao chép địa chỉ (Ctrl+Shift+C)',
   'Top bar and tabs': 'Thanh trên và tab',
   'Island at rest': 'Đảo lúc nghỉ',
   'What it shows while nothing plays and nothing downloads': 'Hiện gì khi không có nhạc và không tải file',

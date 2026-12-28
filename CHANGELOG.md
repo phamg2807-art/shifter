@@ -2,6 +2,13 @@
 
 Versions before 0.5.0 are described in Vietnamese.
 
+## 0.6.11
+
+- The sky rises into the top bar again on the home page. The island and the search go up out of sight with it, and come back down with the next tab.
+- The island looks like the rest of Shifter: a raised piece in the colours of your theme. Ink is still there in Settings, Top bar and tabs.
+- Click the name of the site in the island to copy its address.
+- The sign in the small island beside the open search stands in the middle.
+
 ## 0.6.1
 
 - Going to the home page and back is smooth. The top bar stays where it is instead of being swallowed by the sky and pushed out again, and the clouds are drawn in small pieces and hold still while tabs change.

@@ -1,6 +1,6 @@
 // The island in the middle of the top bar: what is playing, what is on its way, what the AI does, what a page has to say, and otherwise the time and the sky.
 import { tr, LOCALE } from './words.js';
-import { $, h, ib, icon, post, uid, S, cur, live, exam, intro, has, secret, atHome, pace, over, clamp, findPane, activate, fav, sleepAll, focusPage, toast, curPane, isWeb, hostOf, title, set, midX, omni, sitePanel } from './app.js';
+import { $, h, ib, icon, post, uid, S, cur, live, exam, intro, has, secret, atHome, pace, over, clamp, findPane, activate, fav, sleepAll, focusPage, toast, curPane, isWeb, hostOf, title, set, midX, omni, sitePanel, copyUrl } from './app.js';
 import { PRIV } from './extra.js';
 import { complete, hush, findModels, rich, askPage, addServer } from './lab.js';
 import { running, busy, share, rowsIn, onDown, nameOf } from './down.js';
@@ -23,13 +23,13 @@ const nowSky = () => { const w = secret() ? null : sky.last(); return w ? [kind(
 const face = (name, ...kids) => h('button', { class: 'isleface', 'aria-label': name, 'aria-expanded': false, onclick: () => show('held') }, kids);
 
 const FACES = {
-  // At rest: where you are, then the hour and the sky. The home page has a large clock of its own, so there it is the day.
+  // At rest: where you are, then the hour and the sky.
   sky: () => {
-    const s = nowSky(), p = here(), home = atHome(), site = set.isleRest !== 'air' && !home, air = set.isleRest !== 'site' || home;
-    const day = home ? new Date().toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'numeric' }) : clock();
+    const s = nowSky(), p = here(), site = set.isleRest !== 'air', air = set.isleRest !== 'site', day = clock();
     return [[site && p.name, p.web, p.safe, air && day, air && s?.[0][0], air && s?.[1]].join('|'), () => [
       site && p.web ? h('button', { class: `ib${p.safe ? '' : ' bad'}`, title: p.safe ? tr('Secure connection. Click to see details') : tr('Connection not encrypted. Click to see details'), onclick: e => sitePanel(e.currentTarget) }, icon(p.safe ? 'lock' : 'open')) : null,
-      face(tr('Open the island'), site ? h('b', { class: 'cutoff' }, p.name) : null, site && air ? h('i', { class: 'isleline' }) : null, ...air ? [s ? icon(s[0][0]) : null, h('span', { class: 'num isleday' }, day), s ? h('span', { class: 'num' }, s[1]) : null] : [])]];
+      site && p.web ? h('button', { class: 'islesite', title: tr('Copy address (Ctrl+Shift+C)'), onclick: copyUrl }, h('b', { class: 'cutoff' }, p.name)) : null, site && p.web ? h('i', { class: 'isleline' }) : null,
+      face(tr('Open the island'), site && !p.web ? h('b', { class: 'cutoff' }, p.name) : null, site && !p.web && air ? h('i', { class: 'isleline' }) : null, ...air ? [s ? icon(s[0][0]) : null, h('span', { class: 'num isleday' }, day), s ? h('span', { class: 'num' }, s[1]) : null] : p.web ? [icon('dn')] : [])]];
   },
   song: () => musicFace(face),
   file: () => {
@@ -99,7 +99,15 @@ export function drawIsle() {
   if (!box) make();
   const gone = exam.on || intro(), k = what(), off = gone || set.isleRest === 'none' && k === 'sky' && !open, p = here(), l = live.get(curPane().id);
   if (hub.hidden !== gone) { hub.hidden = gone; drawn = ''; }
-  if (hub.dataset.look !== (set.isleLook ?? 'ink')) hub.dataset.look = set.isleLook ?? 'ink';
+  hub.dataset.look = set.isleLook === 'ink' ? 'ink' : 'pane';
+  // The home page has a search, a clock and a sky of its own: the island goes up out of sight as the sheet rises there, and comes back down as it sinks.
+  const away = atHome() && k === 'sky' && !open;
+  if (away !== (hub.dataset.away === 'yes')) {
+    hub.dataset.away = away ? 'yes' : 'no'; hub.inert = away;
+    // It comes back already in its right size, so only one thing moves.
+    if (!away) { box.style.transition = 'none'; setTimeout(() => { box.style.transition = ''; }, 60); }
+  }
+  if (away) return;
   drawSeek(p, off, l?.load);
   if (box.hidden !== off) { box.hidden = off; drawn = ''; over(); }
   if (off) { if (open) hide(); fit(); return; }
@@ -113,11 +121,11 @@ export function drawIsle() {
 
 /** The search is a button beside the island. With the island put away it says where you are. A page that anybody could read along shows it here too. */
 function drawSeek(p, alone, busy) {
-  const bad = p.web && !p.safe, sig = [bad, alone && p.name, !!busy, atHome()].join('|');
+  const bad = p.web && !p.safe, sig = [bad, alone && p.name, !!busy].join('|');
   if (seek.sig === sig) return;
   seek.sig = sig; seek.dataset.busy = busy ? 'yes' : 'no'; seek.dataset.bad = bad ? 'yes' : 'no';
   seek.title = tr('Search or enter an address (Ctrl+L)');
-  seek.replaceChildren(icon(bad ? 'open' : 'search'), ...alone ? [h('b', { class: 'cutoff' }, atHome() ? tr('Search or enter an address') : p.name)] : []);
+  seek.replaceChildren(icon(bad ? 'open' : 'search'), ...alone ? [h('b', { class: 'cutoff' }, p.name)] : []);
 }
 
 // ---------------------------------------------------------------- open

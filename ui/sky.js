@@ -127,7 +127,7 @@ export function sky(canvas, mood = 'day', rest = false) {
     part = dirty ? 0 : (part + 1) % 3; dirty = false;
     canvas.classList.add('lit');
   }
-  const eye = new ResizeObserver(() => { if (canvas.clientWidth) { const [w, h] = fit(); dirty ||= canvas.width !== w || canvas.height !== h; calm = performance.now() + 500; awake = Date.now(); wake(); } });
+  const eye = new ResizeObserver(() => { if (canvas.clientWidth) { const [w, h] = fit(); dirty ||= canvas.width !== w || canvas.height !== h; calm = performance.now() + 650; awake = Date.now(); wake(); } });
   eye.observe(canvas);
   const stop = () => { gone = true; t0 = clock; eye.disconnect(); removeEventListener('pointermove', touch); cancelAnimationFrame(id); gl.getExtension('WEBGL_lose_context')?.loseContext(); };
   /** Moves the light between two moods. */

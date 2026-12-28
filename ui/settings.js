@@ -51,7 +51,7 @@ const SECTIONS = {
   ]],
   bar: [tr('Top bar and tabs'), 'max', () => [
     opt(tr('Island at rest'), tr('What it shows while nothing plays and nothing downloads'), mine('isleRest', [[undefined, tr('Site and time')], ['site', tr('Site')], ['air', tr('Time and weather')], ['none', tr('Nothing')]], drawBar)),
-    opt(tr('Look of the island'), '', mine('isleLook', [[undefined, tr('Ink')], ['pane', tr('Same as Shifter')]], drawBar)),
+    opt(tr('Look of the island'), '', seg(set.isleLook === 'ink' ? 'ink' : 'pane', [['pane', tr('Same as Shifter')], ['ink', tr('Ink')]], v => { set.isleLook = v; save('settings'); drawBar(); })),
     opt(tr('Music in the island'), tr('What plays in another tab, with its buttons'), without('isleOff', 'song', tr('Music in the island'))),
     opt(tr('Downloads in the island'), '', without('isleOff', 'file', tr('Downloads in the island'))),
     opt(tr('Messages in the island'), tr('Off: they appear at the bottom of the window'), without('isleOff', 'note', tr('Messages in the island'))),
