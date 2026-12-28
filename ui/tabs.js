@@ -114,7 +114,12 @@ export function closePane(t, p) {
   t.focus = clamp(t.focus, 0, t.panes.length - 1);
   render();
 }
-export const kill = p => { if (live.delete(p.id)) post('close', { id: p.id }); };
+const freed = new Set(); // panes whose view still waits in the host, without a process
+export const kill = p => { if (live.delete(p.id) | freed.delete(p.id)) post('close', { id: p.id }); };
+/** The host ended this page's process. */
+export const gone = p => { live.delete(p.id); freed.add(p.id); };
+/** Frees the memory of these pages; opened again they are where they were. */
+export const doze = l => { l = l.filter(p => live.has(p.id)); if (l.length) post('free', { ids: l.map(p => p.id) }); };
 export function reopen(c) {
   c = closed.includes(c) ? closed.splice(closed.indexOf(c), 1)[0] : closed.pop();
   if (!c) return toast(tr('No recently closed tabs'));
@@ -157,7 +162,7 @@ export function devBeside() {
 }
 export function newTab() { openTab(); focusPage(); }
 /** Frees the memory of every page not on screen. Private pages stay: closing them would end their session. */
-export const sleepAll = () => { S.tabs.filter(t => t !== cur() && t.ws !== PRIV).forEach(t => t.panes.forEach(kill)); render(); toast(tr('Background tabs are asleep and their RAM is free')); };
+export const sleepAll = () => { doze(S.tabs.filter(t => t !== cur() && t.ws !== PRIV).flatMap(t => t.panes)); toast(tr('Background tabs are asleep and their RAM is free')); };
 export const toggleFull = () => { win.full = !win.full; post('win', { a: 'full', on: win.full }); };
 
 export function step(n) {

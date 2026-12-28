@@ -182,6 +182,36 @@ fn engine(a: &App) -> Result<Vec<(u32, COREWEBVIEW2_PROCESS_KIND)>> {
     }
 }
 
+/// Every process that draws pages, with the numbers of the pages it draws a part of.
+pub fn drawn(a: &App, then: Box<dyn FnOnce(Vec<(u32, Vec<u32>)>)>) {
+    let env = a.env.get().and_then(|e| e.cast::<ICoreWebView2Environment13>().ok());
+    let Some(env) = env else { return then(vec![]) };
+    let _ = unsafe { env.GetProcessExtendedInfos(&GetProcessExtendedInfosCompletedHandler::create(Box::new(move |_, list| {
+        then(list.map_or(Ok(vec![]), |l| tops(&l)).unwrap_or_default());
+        Ok(())
+    }))) };
+}
+
+fn tops(list: &ICoreWebView2ProcessExtendedInfoCollection) -> Result<Vec<(u32, Vec<u32>)>> {
+    let mut all = vec![];
+    unsafe {
+        for x in every!(list) {
+            let (info, frames) = (x.ProcessInfo()?, x.AssociatedFrameInfos()?.GetIterator()?);
+            let (mut pid, mut kind, mut more, mut own) = (0, COREWEBVIEW2_PROCESS_KIND_BROWSER, Default::default(), vec![]);
+            info.ProcessId(&mut pid)?;
+            info.Kind(&mut kind)?;
+            if kind != COREWEBVIEW2_PROCESS_KIND_RENDERER { continue }
+            frames.HasCurrent(&mut more)?;
+            while more.as_bool() {
+                own.push(top_frame(&frames.GetCurrent()?));
+                frames.MoveNext(&mut more)?;
+            }
+            all.push((pid as u32, own));
+        }
+    }
+    Ok(all)
+}
+
 pub fn pids(a: &App) -> Vec<u32> {
     std::iter::once(std::process::id()).chain(engine(a).unwrap_or_default().into_iter().map(|x| x.0)).collect()
 }

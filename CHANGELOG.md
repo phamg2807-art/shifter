@@ -2,6 +2,20 @@
 
 Versions before 0.5.0 are described in Vietnamese.
 
+## 0.6.0
+
+- A new top bar. The middle belongs to an island: the time and the sky, what is playing, files on their way, messages, notifications of websites, and what the AI is doing. Click it to steer the music, look ahead at the weather, ask the AI a quick question or free memory.
+- The address rests folded at the right. Opening it brings the search to the middle and dims everything else.
+- Bookmark tabs take less height, and show icons alone when there is no room for every name. Folders keep their names.
+- Likely causes of a frozen top bar and sidebar, and of an empty grey window after coming back from another app, are fixed. If the interface ever stops drawing, Shifter now notices and starts it again by itself, without closing your pages.
+- A download cut off by closing Shifter stays on the list, ready to be started again.
+- Spaces: drop a tab on a space to move it there, change their order, put a whole space to sleep, and see which one is playing sound.
+- Pages shown in a minimised window rest until you come back.
+- Tabs you leave alone give all their memory back after 15 minutes instead of an hour, and sooner when the computer runs short. Tabs with unsent text, sound or a download are kept.
+- A tab that gave its memory back opens where you left it, and still goes back and forward.
+- YouTube runs smoother with the ambient light on: reading its colours no longer makes the page wait for the graphics card. On slow graphics cards that wait may have been what froze the video.
+- Putting tabs to sleep by hand frees their memory at once, also on sites with a background worker such as YouTube.
+
 ## 0.5.7
 
 - The window no longer turns into an empty gradient after it was minimised. The interface used to shrink with the window and sometimes stayed small.

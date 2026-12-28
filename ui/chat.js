@@ -5,6 +5,7 @@ import { stream, hush, findModels, rich, modelPick, noModel, addNote, models, op
 import { toApi, tokens, fork, flip, needs, urlsIn, byDay, stuck, planOf } from './talk.js';
 import { TOOLS, SPEC, RULES, takeBack, openPages, readPane, look } from './tools.js';
 import { paneFor, wake, facts, shoot } from './hands.js';
+import { isleHand } from './island.js';
 
 const ROUNDS = 40, CALLS = 8; // enough for real work, short enough to end a model that runs in circles
 let cur = null, add = [], view = null; // the open conversation, what waits to be sent with the next question, the view on screen
@@ -67,13 +68,9 @@ async function handle(c, job, m, k, t, a) {
 }
 /** Says over any page that the AI is at work there, with the way to stop it. */
 function band(c, k) {
-  const old = document.querySelector('#aihand:not(.going)'), on = k && run.has(c.id) && !run.get(c.id).stop && (k.host || k.state === 'ask');
-  if (on) old?.remove(); else leave(old, { opacity: 0, transform: 'translateY(14px)' }, 170);
-  if (on) {
-    const need = k.state === 'ask';
-    if (need && view) return over(); // the question itself is in sight
-    document.body.append(h('div', { id: 'aihand', class: `float${need ? ' need' : ''}`, role: 'status' }, h('i'), h('span', { class: 'cutoff' }, need ? tr('AI is waiting for your answer') : tr('AI is controlling {0}', k.host)), need && !view ? h('button', { class: 'btn', onclick: () => { cur = c; openLab('chat'); } }, tr('View')) : null, h('button', { class: 'btn go', onclick: () => halt(c) }, tr('Stop'))));
-  }
+  const on = k && run.has(c.id) && !run.get(c.id).stop && (k.host || k.state === 'ask'), need = on && k.state === 'ask';
+  // A question that is in sight in the chat needs no second place.
+  isleHand(on && !(need && view) ? { text: need ? tr('AI is waiting for your answer') : tr('AI is controlling {0}', k.host), view: need ? () => { cur = c; openLab('chat'); } : null, stop: () => halt(c) } : null);
   over();
 }
 

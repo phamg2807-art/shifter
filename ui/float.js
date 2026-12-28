@@ -6,6 +6,7 @@ import { exam, pace } from './state.js';
 import { focusPage } from './tabs.js';
 import { over } from './hull.js';
 import { ctx, arrows } from './extra.js';
+import { isleNote } from './island.js';
 
 /** The engine keeps a page waiting while its menu is open, so every way of closing the menu says so. */
 const endCtx = () => { if (ctx.open) { ctx.open = false; post('ctx'); } };
@@ -58,6 +59,7 @@ export function menu(items, at, kind = '') {
 }
 export function toast(text, act, run, force) {
   if (exam.on && !force) return void exam.held.push([text, act, run]);
+  if (!force && isleNote({ text, act, run })) return;
   const e = h('div', { class: 'glass toast' }, text, act ? h('button', { onclick: () => { run(); bye(); } }, act) : null);
   const bye = () => { e.classList.add('bye'); setTimeout(() => { e.remove(); over(); }, 220); };
   $('#toasts').append(e);

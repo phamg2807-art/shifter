@@ -3,6 +3,7 @@
 //! into one window.
 #[macro_use]
 mod words;
+mod alive;
 mod beat;
 mod block;
 mod browsers;

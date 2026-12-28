@@ -3,7 +3,7 @@ import { tr } from './words.js';
 import { icon } from './icons.js';
 import { post, hostOf, h, uid, $, listen } from './base.js';
 import { info, timers, set, store, held, cur, curPane, has, live, save, intro, S, findPane, paneOf, title, secret, win } from './state.js';
-import { newTab, closePane, act, openPage, flipPage, step, reopen, labBeside, splitNew, devBeside, toggleFull, focusPage, activate, goSpace, openTab, takeTabs, kill } from './tabs.js';
+import { newTab, closePane, act, openPage, flipPage, step, reopen, labBeside, splitNew, devBeside, toggleFull, focusPage, activate, goSpace, openTab, takeTabs, kill, gone } from './tabs.js';
 import { drawStrip } from './strip.js';
 import { drawHull, over, layout, forgetTab, tongue, drag } from './hull.js';
 import { iconRev, tones, skin } from './skin.js';
@@ -29,6 +29,7 @@ import { devEvent } from './dev.js';
 import { flowPage, flowDue } from './flow.js';
 import { renewed } from './renew.js';
 import { tubeSheet, tubeSet } from './tube.js';
+import { pageNote } from './island.js';
 
 function sync(k, v) {
   if (k === 'trusted') { info.trusted = v ?? []; return drawBar(); }
@@ -58,7 +59,7 @@ const EV = {
   icon(m) { iconRev.set(m.host, Date.now()); tones.delete(m.host); },
   edge(m, t, p, l) { const now = performance.now(); l.flow = now - (l.edgeAt ?? 0) < 400; l.edgeAt = now; l.edge = m.v; if (m.f) l.foot = m.f; },
   // Nobody looked at it for a while: it sleeps, and much later it gives all its memory back.
-  rest(m, t, p, l) { if (m.gone) kill(p); else l.asleep = true; },
+  rest(m, t, p, l) { if (m.gone) { gone(p); render(); } else l.asleep = true; },
 };
 const paneWaits = new Map();
 /** Resolves when a page opened outside any tab has finished loading. */
@@ -78,6 +79,8 @@ function press(k) {
 }
 /** What the host says that is not about one open page. */
 const HOST = {
+  // Answered with a drawn frame: the host starts the interface again when none comes.
+  ping: m => requestAnimationFrame(() => post('pong', { n: m.n })),
   peek: m => openPeek(m.url), stroke: m => stroke(m.d, m.end),
   key: m => { if (recording(m.k)) return; if (m.k === 'esc' && drag.on) return void dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); if (m.k === 'esc') return void (peek ? endPeek() : 0); if (intro()) return void document.dispatchEvent(new CustomEvent('playkey', { detail: m.k })); if (/^(ctrl|alt)\+\d$/.test(m.k)) { const n = +m.k.at(-1), l = m.k[0] === 'c' ? S.tabs.filter(t => t.ws === S.cur) : S.ws, x = l[n === 9 ? l.length - 1 : n - 1]; if (x) m.k[0] === 'c' ? activate(x) : goSpace(x); } else press(m.k); },
   ctx: m => pageMenu(m), pick: m => choose(m).catch(() => toast(tr("Couldn't open the file picker"))),
@@ -96,6 +99,7 @@ const HOST = {
   found: m => found(m),
   popup: m => toast(tr('Blocked a pop-up from {0}', hostOf(m.url) || tr('this page')), tr('Open anyway'), () => openTab(m.url, { ws: findPane(m.id ?? m.from)[0]?.ws })),
   tube: m => { const p = findPane(m.id)[1]; if (p) tubeSheet(p); }, tubeset: m => tubeSet(m), lesson: m => lesson(m), closeme: m => { const [t, p] = findPane(m.id); if (t) closePane(t, p); },
+  note: m => pageNote(m),
   noted: m => { const [t, p] = findPane(m.id); if (t) { t.focus = t.panes.indexOf(p); activate(t); } },
   sync: m => sync(m.k, m.v), tabs: m => takeTabs(m.tabs ?? [], m.how),
   crash: m => { const [t, p] = findPane(m.id); if (!p) return; kill(p); toast(tr('{0} has stopped working', title(p)), tr('Reload'), render); },

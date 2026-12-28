@@ -34,6 +34,13 @@ export function town(v) {
   float(h('div', { class: 'glass panel townpick', role: 'dialog', 'aria-label': tr('Choose a town') }, h('label', { class: 'find' }, icon('search'), input), mine, list,
     set.town ? h('button', { class: 'li', onclick: () => put(undefined) }, icon('x'), h('span', { class: 'm' }, tr('Stop following {0}', set.town.name))) : null), v?.currentTarget ?? v);
 }
+/** The weather for the island: what is known at once from `last`, brought up to date when it is old. */
+export async function sky() {
+  if (!set.town || set.sky?.of === set.town.name && Date.now() - set.sky.at < HALF) return;
+  const { name, lat, lon } = set.town, w = await ask('weather', { lat, lon }).catch(() => null);
+  if (w && set.town?.name === name) { set.sky = { of: name, at: Date.now(), w }; save('settings'); }
+}
+sky.last = () => set.town && set.sky?.of === set.town.name ? set.sky.w : null;
 const deg = t => `${Math.round(t)}°`;
 
 export function weather(e) {

@@ -23,7 +23,7 @@ function slideSide(on) {
   if (on && !was) { e.classList.add('peek', 'glass'); over(); setTimeout(over, 380); }
   if (!on && was) peekT = setTimeout(() => { if ($('#layer').firstChild || drag.on) return; e.classList.remove('peek', 'glass'); over(); }, 260);
 }
-addEventListener('pointermove', e => { if (sideKind() === 'hide') slideSide((e.clientX <= HIDE && e.clientY > TOP) || !!e.target.closest?.('#side,#layer,.nowcard')); });
+addEventListener('pointermove', e => { if (sideKind() === 'hide') slideSide((e.clientX <= HIDE && e.clientY > TOP) || !!e.target.closest?.('#side,#layer')); });
 document.documentElement.addEventListener('pointerleave', () => slideSide(false));
 export const geo = { barL: 150, barR: 250, side: 236, lift: 0, ty: 0, th: 0, ton: 0, foot: 0, mx: 0, mw: 0, mon: 0 };
 /** The lower edge of the sheet, above the bookmarks when they are shown. */
@@ -106,7 +106,6 @@ function outline(g, low = true) {
   if (room) p += `V${y1 + fb}a${fb} ${fb} 0 0 0 ${-fb} ${-fb}H${x - reach + q}a${q} ${q} 0 0 1 ${-q} ${-q}V${y0 + q}a${q} ${q} 0 0 1 ${q} ${-q}H${x - ft}a${ft} ${ft} 0 0 0 ${ft} ${-ft}`;
   return p + `V${TOP + rt}a${rt} ${rt} 0 0 1 ${rt} ${-rt}z`;
 }
-export const addrBox = () => { const b = $('#bar .addr').getBoundingClientRect(); return [b.x, b.width]; };
 export function drawHull() {
   const line = outline(geo);
   let cut = '';
@@ -232,7 +231,7 @@ export function over() {
     const o = bar.getBoundingClientRect(), under = sideKind() === 'hide' && bar.id === 'side' ? [] : panes.filter(e => !bar.contains(e)).map(still).filter(b => b.x < o.right && b.x + b.w > o.left && b.y < o.bottom && b.y + b.h > o.top);
     bar.style.clipPath = under.length ? `path(evenodd,"M-40 -40H${o.width + 40}V${o.height + 40}H-40z${under.map(b => rr(b.x - o.x, b.y - o.y, b.w, b.h, Math.min(b.r, b.h / 2, b.w / 2))).join('')}")` : '';
   }
-  post('over', { cover: !!$('#layer .veil,#greet') || drag.on, glass: panes.map(still), solid: [...document.querySelectorAll('.float,.toast,.renew,.nowcard:not(.out)')].filter(e => !e.matches('.going')).map(still) });
+  post('over', { cover: !!$('#layer .veil,#greet') || drag.on, glass: panes.map(still), solid: [...document.querySelectorAll('.float,.toast,.renew,#isle[data-over]')].filter(e => !e.matches('.going')).map(still) });
 }
 /** A tab is being dragged. */
 export const drag = { on: false };

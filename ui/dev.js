@@ -1,6 +1,6 @@
 // Dev Tools: what every open website is doing right now, read from its process and over the DevTools protocol.
 import { tr, LOCALE } from './words.js';
-import { h, empty, ask, post, S, live, cur, title, hostOf, isWeb, fav, icon, ib, size, toast, activate, act, kill, render, wipeSite, menu, spark, pressed, copied } from './app.js';
+import { h, empty, ask, post, S, live, cur, title, hostOf, isWeb, fav, icon, ib, size, toast, activate, act, doze, render, wipeSite, menu, spark, pressed, copied } from './app.js';
 
 const TABS = [['sum', tr('Overview'), 'pulse'], ['net', tr('Network'), 'net'], ['log', 'Console', 'term'], ['store', tr('Storage'), 'db'], ['proc', tr('Processes'), 'chip']];
 let tab = 'sum', pick = null, root = null;
@@ -36,7 +36,7 @@ export function devPage(e) {
   const drawHead = () => {
     const p = pages().find(([, p]) => p.id === pick)?.[1];
     head.replaceChildren(h('div', { class: 'row who' }, p ? fav(p.url) : icon('globe'), h('div', { class: 'grow cutoff' }, h('b', {}, p ? title(p) : tr('No page selected')), p ? h('small', {}, p.url) : null),
-      p ? [ib('reload', tr('Reload, ignoring the cache'), () => act('hard', p)), ib('moon', tr('Put to sleep to free RAM'), () => { if (cur().panes.includes(p)) return toast(tr('This page is on screen')); kill(p); render(); drawAll(); }), ib('code', tr("Open Chromium's own DevTools"), () => act('dev', p))] : null),
+      p ? [ib('reload', tr('Reload, ignoring the cache'), () => act('hard', p)), ib('moon', tr('Put to sleep to free RAM'), () => { if (cur().panes.includes(p)) return toast(tr('This page is on screen')); doze([p]); }), ib('code', tr("Open Chromium's own DevTools"), () => act('dev', p))] : null),
       h('div', { class: 'seg', role: 'tablist' }, TABS.map(([k, n, i]) => h('button', { role: 'tab', 'aria-pressed': k === tab, title: n, onclick: () => { tab = k; drawAll(); } }, icon(i), h('span', {}, n)))));
   };
   const drawAll = () => {

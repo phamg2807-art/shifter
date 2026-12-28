@@ -1,5 +1,5 @@
 //! The window: which view each mouse event belongs to, dropping files, and every message Windows sends.
-use crate::{app, emit, many, run_jobs, shell::resized, system::{notify, os_dark, tray_menu, wake}, web::{shutdown, View}, App, SIGNED_OUT, WM_JOBS, WM_TRAY};
+use crate::{alive, app, emit, many, page, run_jobs, shell::resized, system::{notify, os_dark, tray_menu, wake}, web::{shutdown, View}, App, SIGNED_OUT, WM_JOBS, WM_TRAY};
 use serde_json::json;
 use std::{cell::RefCell, rc::Rc};
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
@@ -41,8 +41,9 @@ impl App {
     fn hit(&self, p: POINT) -> Option<Rc<View>> {
         if !self.cover.get() && !self.solid.borrow().iter().any(|r| inside(r, p)) {
             let panes = self.panes.borrow();
-            if let Some(id) = self.full.borrow().as_ref() {
-                return panes.get(id).map(|x| x.view.clone());
+            // Only while a page really fills the screen: a page wrongly remembered here would swallow every click.
+            if let Some(x) = self.full.borrow().as_ref().filter(|_| self.wide.get() & 2 != 0).and_then(|id| panes.get(id)) {
+                return Some(x.view.clone());
             }
             if let Some(x) = self.front.borrow().as_ref().and_then(|id| panes.get(id)) {
                 let r = x.view.rect.get();
@@ -117,6 +118,11 @@ impl App {
                 let _ = ScreenToClient(self.hwnd, &mut p);
             }
         }
+        // No button is down, so nothing is held: the release went to somebody else, as after a drag out of the page.
+        if msg == WM_MOUSEMOVE && w.0 & 0x73 == 0 && self.capture.borrow().is_some() {
+            unsafe { let _ = ReleaseCapture(); }
+            *self.capture.borrow_mut() = None;
+        }
         let held = self.capture.borrow().clone();
         let Some(t) = held.or_else(|| self.hit(p)) else { return };
         self.enter(Some(t.clone()));
@@ -127,6 +133,7 @@ impl App {
         let up = matches!(msg, WM_LBUTTONUP | WM_RBUTTONUP | WM_MBUTTONUP | WM_XBUTTONUP);
         unsafe {
             if down {
+                alive::touched(self);
                 SetCapture(self.hwnd);
                 *self.capture.borrow_mut() = Some(t.clone());
                 self.focus_on(&t);
@@ -142,6 +149,7 @@ impl App {
             // MK_LBUTTON | MK_RBUTTON | MK_MBUTTON | MK_XBUTTON1 | MK_XBUTTON2
             if up && w.0 & 0x73 == 0 {
                 let _ = ReleaseCapture();
+                *self.capture.borrow_mut() = None;
             }
         }
     }
@@ -458,7 +466,12 @@ pub unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM
             }
             LRESULT(0)
         }
-        WM_SIZE if w.0 != SIZE_MINIMIZED as usize => {
+        WM_SIZE if w.0 == SIZE_MINIMIZED as usize => {
+            page::minimised(a, true);
+            LRESULT(0)
+        }
+        WM_SIZE => {
+            page::minimised(a, false);
             resized(a);
             emit(json!({"t": "win", "max": IsZoomed(hwnd).as_bool()}));
             LRESULT(0)
@@ -517,6 +530,7 @@ pub unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM
         WM_ACTIVATE => {
             // Moving pictures rest while another program is in front.
             emit(json!({"t": "front", "on": w.0 & 0xffff != 0}));
+            alive::front(a, w.0 & 0xffff != 0);
             DefWindowProcW(hwnd, msg, w, l)
         }
         WM_ERASEBKGND => LRESULT(1),

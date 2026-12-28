@@ -530,15 +530,19 @@ html.ship-sclean ytd-reel-video-renderer:hover .metadata-container:hover{opacity
     // Old light fades into the new, so ten small steps a second look continuous.
     g.globalAlpha = .26; g.filter = 'blur(9px) saturate(1.45)';
     g.drawImage(w, -10, -8, LW + 20, LH + 16);
-    if (Date.now() - glow.told > 60) {
-      glow.told = Date.now();
-      const o = cfg.glowk, base = root.hasAttribute('ship-oled') ? 0 : root.hasAttribute('dark') ? 15 : 255;
-      try {
-        const d = g.getImageData(1, 0, 1, LH).data;
-        glow.edge = Array.from({ length: 12 }, (_, i) => { const j = Math.floor((i + .5) / 12 * LH) * 4, z = [0, 1, 2].map(n => Math.round(base + (d[j + n] - base) * o) & ~1); return z[0] << 16 | z[1] << 8 | z[2]; });
-        document.dispatchEvent(new CustomEvent('ship-edge', { detail: glow.edge }));
-      } catch {}
-    }
+    if (!glow.reading && Date.now() - glow.told > 190) tell(glow, root);
+  };
+  /** The colours down the left edge, for the open tab. Read without waiting for the graphics card: a page that waits stands still, on a slow card long enough to freeze the video. */
+  const tell = async (l, root) => {
+    l.told = Date.now(); l.reading = true;
+    const o = cfg.glowk, base = root.hasAttribute('ship-oled') ? 0 : root.hasAttribute('dark') ? 15 : 255;
+    try {
+      const f = new VideoFrame(l.c, { timestamp: 0 }), d = new Uint8Array(LH * 8);
+      try { await f.copyTo(d, { rect: { x: 0, y: 0, width: 2, height: LH }, format: 'RGBA' }); } finally { f.close(); }
+      const edge = Array.from({ length: 12 }, (_, i) => { const j = Math.floor((i + .5) / 12 * LH) * 8, z = [0, 1, 2].map(n => Math.round(base + (d[j + n] - base) * o) & ~1); return z[0] << 16 | z[1] << 8 | z[2]; });
+      if (l === glow && l.c.style.opacity !== '0') { l.edge = edge; document.dispatchEvent(new CustomEvent('ship-edge', { detail: edge })); }
+    } catch { /* the tab then keeps the page's own colour */ }
+    l.reading = false;
   };
   // Ten steps a second while the picture moves; a paused one is only looked at now and then.
   let lightN = 0;

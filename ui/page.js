@@ -14,6 +14,12 @@
     if (!b || !/^\/detail\//.test(location.pathname) || !/chrome/i.test(b.innerText)) return;
     e.preventDefault(); e.stopImmediatePropagation(); post({ shipStore: true });
   }, true);
+  // Words typed here and still in their field keep this page in memory while it is hidden. Only yes or no is told.
+  const typed = new Set(), search = e => e.type === 'search' || /^(searchbox|combobox)$/.test(e.role) || e.form?.role === 'search' || /^(q|search_query)$/.test(e.name);
+  addEventListener('input', e => { if (e.isTrusted) typed.add(e.composedPath()[0]); }, true);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) post({ shipTyped: document.activeElement?.tagName === 'IFRAME' || [...typed].some(e => e.isConnected && !search(e) && (e.isContentEditable ? e.textContent : /^(checkbox|radio)$/.test(e.type) ? 'x' : e.value ?? '').trim()) });
+  });
   // Alt and a click on a link: Shifter shows it floating over this page.
   addEventListener('click', e => {
     if (!e.isTrusted || e.button || !e.altKey || e.ctrlKey || e.shiftKey) return;

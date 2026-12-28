@@ -277,6 +277,12 @@ pub fn machine() -> (usize, u64) {
     (std::thread::available_parallelism().map_or(4, |n| n.get()), m.ullTotalPhys)
 }
 
+pub fn memory_load() -> u32 {
+    let mut m = MEMORYSTATUSEX { dwLength: size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
+    unsafe { let _ = GlobalMemoryStatusEx(&mut m); }
+    m.dwMemoryLoad
+}
+
 /// Blocking: NVIDIA load, video memory and temperature. Null when there is no NVIDIA driver.
 /// Asks the driver's own library, because starting `nvidia-smi` for every reading costs more than what it measures.
 pub fn gpu() -> Value {

@@ -1,7 +1,8 @@
-// What is playing in a tab that is not on screen: a small block in the sidebar, and a card beside it to steer the music.
+// What is playing in a tab that is not on screen: the island's face for it, and the card to steer the music.
 import { tr } from './words.js';
-import { $, h, ask, S, live, cur, title, hostOf, fav, icon, ib, over, activate, set, mute, secret, uid, clamp, leave } from './app.js';
+import { h, ask, S, live, cur, title, hostOf, fav, icon, ib, activate, mute, secret } from './app.js';
 import { PRIV } from './extra.js';
+import { drawIsle } from './island.js';
 
 const MEDIA = "[...document.querySelectorAll('video,audio')].filter(m=>m.currentSrc||m.srcObject).sort((a,b)=>(a.paused-b.paused)||(b.duration||0)-(a.duration||0))[0]";
 const run = (p, js) => ask('cdp', { id: p.id, m: 'Runtime.evaluate', p: { expression: js, userGesture: true, returnByValue: true } }).then(r => r.result?.value).catch(() => null);
@@ -12,7 +13,7 @@ const LOOK = `(()=>{const m=${MEDIA};if(!m)return null;${UP}const d=navigator.me
 
 let play = null, quiet; // { id, held, off, at }
 const GAP = 6000; // the silence between two songs is not the end of the music
-const spot = () => {
+export const spot = () => {
   const here = cur()?.panes.map(p => p.id) ?? [];
   const all = S.tabs.flatMap(t => t.panes.map(p => [t, p])).filter(([t, p]) => live.has(p.id) && !here.includes(p.id) && (t.ws !== PRIV || secret()));
   return all.find(([, p]) => live.get(p.id).audio && play?.off !== p.id) ?? all.find(([, p]) => p.id === play?.id && (play.held || card || Date.now() - play.at < GAP)) ?? [];
@@ -22,38 +23,28 @@ const flip = async p => {
   if (on == null) return mute(p); // sound without a player: muting is all that can be done
   play = { id: p.id, held: !on };
   if (live.has(p.id)) live.get(p.id).audio = on;
-  nowPlaying(); look();
+  drawIsle(); look();
 };
 const skip = p => run(p, `document.querySelector('${NEXT}')?.click()`).then(soon);
 /** As every player does: back to the start of the song, and only near its start to the one before. */
 const prior = p => run(p, `(()=>{const m=${MEDIA},b=[...document.querySelectorAll('${PREV}')].find(b=>getComputedStyle(b).display!=='none'&&b.getAttribute('aria-disabled')!=='true');if(!m)return;if(m.currentTime>4||!b)m.currentTime=0;else b.click()})()`).then(soon);
 const jump = (p, v) => /^[\w-]{11}$/.test(v) && run(p, `(()=>{${UP}const e=up.find(e=>key(e)==='${v}');e?e.querySelector('a[href*="v="]').click():location.assign('/watch?v=${v}')})()`).then(soon);
 
-const away = e => leave(e, { opacity: 0, transform: 'translateY(8px) scale(.98)' }, 180, $('#side'));
-export function nowPlaying() {
+/** The closed island: a cover, the name, and the two buttons used most. */
+export function musicFace(face) {
   const [t, p] = spot();
-  let e = $('#playing:not(.going)');
-  if (!p) { if (play && !play.off) play = null; away(e); return shut(); }
   if (play?.id !== p.id) play = { id: p.id, held: false };
-  if (card && card.p.id !== p.id) shut();
-  if (live.get(p.id).audio) play.at = Date.now(); else { clearTimeout(quiet); quiet = setTimeout(nowPlaying, GAP + 50); }
-  const loud = live.get(p.id).audio, yt = /[?&]v=([\w-]{11})/.exec(p.url)?.[1], sig = [p.id, p.title, loud, yt].join('|');
-  if (e?.dataset.sig === sig) return;
-  const n = h('div', { id: 'playing', class: loud ? 'loud' : '' },
-    h('button', { class: 'go', 'aria-label': tr('Open {0}', title(p)), onclick: () => { shut(); t.focus = t.panes.indexOf(p); activate(t); } },
-      h('span', { class: 'art' }, yt && t.ws !== PRIV ? h('img', { src: `https://i.ytimg.com/vi/${yt}/mqdefault.jpg`, alt: '', draggable: false }) : fav(p.url), h('span', { class: 'eq' }, h('i'), h('i'), h('i'))),
-      h('span', { class: 'm' }, h('b', { class: 'cutoff' }, title(p)), h('small', { class: 'cutoff' }, loud ? hostOf(p.url) : tr('Paused')))),
-    bare(loud ? 'pause' : 'play', loud ? tr('Pause') : tr('Play'), () => flip(p)),
-    yt ? bare('next', tr('Next song'), () => skip(p)) : null,
-    bare('x', tr('Stop and hide'), async () => { shut(); await run(p, `${MEDIA}?.pause()`); play = { off: p.id }; setTimeout(() => { if (play?.off) play = null; }, 4000); away($('#playing:not(.going)')); }));
-  n.dataset.sig = sig;
-  if (e) { n.style.animation = 'none'; e.replaceWith(n); } else $('#side .dock').before(n);
+  if (live.get(p.id).audio) play.at = Date.now(); else { clearTimeout(quiet); quiet = setTimeout(drawIsle, GAP + 50); }
+  const loud = live.get(p.id).audio, yt = t.ws !== PRIV && /[?&]v=([\w-]{11})/.exec(p.url)?.[1];
+  return [[p.id, p.title, loud, yt].join('|'), () => [
+    face(tr('Playing'), h('span', { class: 'art' }, yt ? h('img', { src: `https://i.ytimg.com/vi/${yt}/mqdefault.jpg`, alt: '', draggable: false }) : fav(p.url)), h('b', { class: 'cutoff' }, title(p)), loud ? h('span', { class: 'eq' }, h('i'), h('i'), h('i')) : null),
+    bare(loud ? 'pause' : 'play', loud ? tr('Pause') : tr('Play'), () => flip(p)), yt ? bare('next', tr('Next song'), () => skip(p)) : null]];
 }
 /** A button without a hint: the card beside it already says everything. */
 const bare = (i, name, f) => h('button', { class: 'ib', 'aria-label': name, onclick: f }, icon(i));
 
 // ---------------------------------------------------------------- the card
-let card = null, wait, tick; // card: { p, priv, e, sig, held }
+let card = null, tick; // card: { p, priv, e, parts, sig }
 const time = s => `${s >= 3600 ? `${Math.floor(s / 3600)}:` : ''}${String(Math.floor(s / 60) % 60).padStart(s >= 3600 ? 2 : 1, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const https = u => /^https:\/\//.test(u ?? '');
 /** A line to drag. It is left alone while it is held, so what the page says never pulls it away. */
@@ -62,22 +53,17 @@ const line = (name, cls, max, step, input, done) => {
   const put = i.put = v => { i.value = v; i.style.setProperty('--p', `${i.max > 0 ? v / i.max * 100 : 0}%`); };
   return i;
 };
-function shut() {
-  clearTimeout(wait); wait = null;
+export function endCard() {
   if (!card) return;
-  clearInterval(tick);
-  const { e } = card; card = null;
-  e.classList.add('out'); e.classList.remove('glass'); over();
-  setTimeout(() => e.remove(), set.motion === 'off' ? 0 : 160);
-  clearTimeout(quiet); quiet = setTimeout(nowPlaying, GAP);
+  clearInterval(tick); card = null;
+  if (play) play.at = Date.now();
+  clearTimeout(quiet); quiet = setTimeout(drawIsle, GAP);
 }
 const soon = () => { for (const t of [250, 900, 2200]) setTimeout(look, t); };
 
-function open() {
-  const [t, p] = spot(), at = $('#playing');
-  if (card || !p || !at || $('#layer').firstChild || $('.ghost')) return;
-  const e = h('div', { class: 'glass nowcard', role: 'dialog', 'aria-label': tr('Playing') });
-  const art = h('button', { class: 'cover', 'aria-label': tr('Open the playing tab'), onclick: () => { shut(); t.focus = t.panes.indexOf(p); activate(t); } });
+export function musicCard(t, p, close) {
+  const e = h('div', { class: 'nowcard', role: 'group', 'aria-label': tr('Playing') });
+  const art = h('button', { class: 'cover', 'aria-label': tr('Open the playing tab'), onclick: () => { close(); t.focus = t.panes.indexOf(p); activate(t); } });
   const name = h('b'), by = h('small', { class: 'cutoff' }), now = h('span', { class: 'num' }), end = h('span', { class: 'num' });
   const seek = line(tr('Position in the song'), 'seekline', 1, .1, v => { now.textContent = time(v); }, v => run(p, `(()=>{const m=${MEDIA};if(m)m.currentTime=${v}})()`).then(soon));
   const vol = line(tr('Volume'), 'vol', 1, .01, v => run(p, `(()=>{const m=${MEDIA},y=document.getElementById('movie_player');if(y?.setVolume)y.setVolume(${v * 100});else if(m)m.volume=${v}})()`));
@@ -86,23 +72,9 @@ function open() {
   e.append(art, h('div', { class: 'who' }, name, by), h('div', { class: 'span' }, now, seek, end),
     h('div', { class: 'keys' }, h('span', { class: 'hush' }, hush, vol), ib('prev', tr('Play from the start, or the previous song'), () => prior(p)), main, nx), list);
   card = { p, priv: t.ws === PRIV, e, parts: { art, name, by, now, end, seek, vol, main, hush, nx, list } };
-  e.style.visibility = 'hidden';
-  document.body.append(e);
-  look().then(() => {
-    if (card?.e !== e) return;
-    place(); e.style.visibility = '';
-    e.animate([{ opacity: 0, transform: 'translateX(-14px) scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: set.motion === 'off' ? 0 : 260, easing: 'cubic-bezier(.2,.85,.2,1)' });
-    over();
-  });
-  tick = setInterval(look, 500);
-}
-/** Beside the block, its foot level with the block's, never outside the window. */
-function place() {
-  const at = $('#playing')?.getBoundingClientRect();
-  if (!card || !at) return;
-  const { e } = card;
-  e.style.left = `${$('#side').getBoundingClientRect().right + 10}px`;
-  e.style.top = `${clamp(at.bottom - e.offsetHeight + 6, 54, Math.max(54, innerHeight - e.offsetHeight - 12))}px`;
+  name.textContent = title(p); by.textContent = hostOf(p.url); art.classList.add('none'); art.append(fav(p.url)); list.hidden = true;
+  look(); tick = setInterval(look, 500);
+  return e;
 }
 /** Reads the page and brings the card up to date; only what changed is touched. */
 async function look() {
@@ -111,7 +83,7 @@ async function look() {
   const s = await run(c.p, LOOK), x = c.parts;
   if (card !== c) return;
   const l = live.get(c.p.id);
-  if (!l) return shut();
+  if (!l) return endCard();
   const d = s ?? { on: l.audio, at: 0, len: 0, vol: 1, name: '', by: '', art: '', list: [] };
   const swap = (b, i, name) => { if (b.dataset.i !== i) { b.dataset.i = i; b.replaceChildren(icon(i)); b.setAttribute('aria-label', name); } };
   swap(x.main, d.on ? 'pause' : 'play', d.on ? tr('Pause') : tr('Play'));
@@ -132,17 +104,4 @@ async function look() {
   x.list.replaceChildren(...d.list.map(i => h('button', { onclick: b => { b.currentTarget.classList.add('chosen'); jump(c.p, i.v); } },
     c.priv ? null : h('img', { src: `https://i.ytimg.com/vi/${i.v}/default.jpg`, alt: '', loading: 'lazy', draggable: false }), h('span', {}, h('b', { class: 'cutoff' }, i.name), h('small', { class: 'cutoff' }, i.by)))));
   x.list.scrollTop = 0;
-  if (c.e.style.visibility !== 'hidden') { place(); over(); }
 }
-
-const near = e => !!e.target.closest?.('#playing,.nowcard');
-const left = () => { clearTimeout(wait); wait = card ? setTimeout(() => { if (card?.e.querySelector(':active')) return left(); shut(); }, 340) : null; };
-document.addEventListener('pointerover', e => {
-  if (e.pointerType === 'touch') return;
-  if (!near(e)) return left();
-  clearTimeout(wait);
-  if (!card) wait = setTimeout(open, 160);
-});
-document.documentElement.addEventListener('pointerleave', left);
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && card) { e.stopPropagation(); shut(); } }, true);
-addEventListener('resize', shut);

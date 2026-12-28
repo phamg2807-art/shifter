@@ -51,6 +51,10 @@ pub struct Pane {
     pub seen: Cell<std::time::Instant>,
     pub busy: Cell<bool>,
     pub asleep: Cell<bool>,
+    /// The user has typed something here that is still in its field.
+    pub typed: Cell<bool>,
+    /// Its process was ended to free memory. The view stays, and with it the way back, the way forward and the place on the page.
+    pub freed: Cell<bool>,
 }
 
 pub fn read(f: impl FnOnce(*mut PWSTR) -> Result<()>) -> String {
@@ -97,7 +101,10 @@ pub fn start(a: &'static App, url: String) -> Result<()> {
         // Shifter's own tabs and lists replace these; leaving them out saves memory.
         // One engine serves every window, and refuses a second set of switches.
         let few = if light(a) { " --renderer-process-limit=4 --process-per-site" } else { "" };
-        let args = format!("--disable-features=msSmartScreenProtection,msEdgeShopping,msWebOOUI,msPdfOOUI --autoplay-policy=no-user-gesture-required --force-webrtc-ip-handling-policy=default_public_interface_only --enable-features=msWebView2EnableDraggableRegions{few}");
+        // The engine keeps one empty page process in reserve; Shifter does without it.
+        // Told that its window is covered, the engine stops drawing and does not always begin again: a frozen interface, or
+        // only the glass behind it. Shifter knows itself what is on screen and rests what is not.
+        let args = format!("--disable-features=CalculateNativeWinOcclusion,SpareRendererForSitePerProcess,msSmartScreenProtection,msEdgeShopping,msWebOOUI,msPdfOOUI --autoplay-policy=no-user-gesture-required --force-webrtc-ip-handling-policy=default_public_interface_only --enable-features=msWebView2EnableDraggableRegions{few}");
         let args = if crate::many::open(&a.class).len() > 1 { a.db.get("engine").and_then(|v| v.as_str().map(String::from)).unwrap_or(args) } else { let _ = a.db.set("engine", &json!(args)); args };
         o.set_additional_browser_arguments(args);
         let o: ICoreWebView2EnvironmentOptions = o.into();

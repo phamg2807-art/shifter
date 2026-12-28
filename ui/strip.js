@@ -9,7 +9,7 @@ import { menu, toast, closeLayer } from './float.js';
 import { layout, over } from './hull.js';
 import { drawBar } from './bar.js';
 
-const ROOM = 22, MOST = 60;
+const ROOM = 18, MOST = 60;
 /** The height the strip takes from the sheet, which is none without bookmarks. */
 export const stripH = () => set.strip !== false && store.marks?.length && !exam.on && !intro() && !secret() ? ROOM : 0;
 /** An address without what sites like to change by themselves. */
@@ -58,13 +58,16 @@ export function drawStrip() {
     const more = h('button', { class: 'mk more', 'aria-label': tr('More bookmarks'), title: tr('More bookmarks'), 'aria-haspopup': 'menu', onclick: v => { const top = e.firstChild.offsetTop, k = [...e.querySelectorAll('.mk:not(.more)')].filter(b => b.offsetTop > top + 4).length; list(l.slice(l.slice(0, MOST).length - k), v.currentTarget); } }, icon('chev'));
     e.replaceChildren(h('div', { class: 'mks' }, l.slice(0, MOST).map(m => {
       const b = h('button', { class: 'mk', title: m.kids ? nameOf(m) : `${nameOf(m)}\n${m.url}`, onclick: v => m.kids ? list(m.kids, b) : go(m, v.ctrlKey), onauxclick: v => { if (v.button === 1 && !m.kids) go(m, true); }, oncontextmenu: v => edit(v, m) }, m.kids ? icon('folder') : fav(m.url), h('span', { class: 'cutoff' }, nameOf(m)));
-      if (m.kids) b.setAttribute('aria-haspopup', 'menu');
+      if (m.kids) { b.setAttribute('aria-haspopup', 'menu'); b.dataset.dir = ''; }
       b.url = m.kids ? '' : key(m.url);
       return b;
     })), more);
   }
   const box = e.firstChild; let found = false;
   for (const b of box.children) { const is = !found && !!here && b.url === here; found ||= is; b.classList.toggle('open', is); is ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); }
+  // With no room for every name the sites are told by their icons; folders and the open one keep theirs.
+  const room = `${now}${here}${e.clientWidth}`;
+  if (room !== e.room) { e.room = room; delete e.dataset.tight; if (box.scrollHeight > box.clientHeight + 4) e.dataset.tight = ''; }
   // What does not fit wraps out of sight and is found under the last button.
   e.lastChild.hidden = box.scrollHeight <= box.clientHeight + 4 && l.length <= MOST;
 }

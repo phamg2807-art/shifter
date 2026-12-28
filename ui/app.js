@@ -26,7 +26,7 @@ import { startLab } from './lab.js';
 import { freshen } from './ext.js';
 import { renewStart, usual } from './renew.js';
 import { sweep } from './studio.js';
-import { past } from './down.js';
+import { past, cutsBack } from './down.js';
 
 addEventListener('resize', () => { if (cur()) { drawPages(); layout(false); drawBar(); } });
 addEventListener('contextmenu', e => { if (!e.target.closest('input,textarea,.msgs,.log')) e.preventDefault(); });
@@ -57,6 +57,8 @@ if (init.kv.state?.ws?.length) Object.assign(S, init.kv.state);
 // Workspaces saved before they had icons and colours.
 for (const w of S.ws) if (!w.icon) Object.assign(w, { main: { icon: 'home', tint: 'sea' }, lab: { icon: 'lab', tint: 'iris' }, fun: { icon: 'play', tint: 'coral' } }[w.id] ?? { icon: 'globe', tint: 'mist' });
 Object.assign(set, init.kv.settings);
+// Until 0.6.0 an hour was the usual, and saved for everyone.
+if (!set.lean) { set.lean = true; if (set.drop === 60) set.drop = 15; save('settings'); }
 // Commands that got another name keep the key the user gave them.
 if (/[^\x00-\x7f]/.test(Object.keys(set.combos ?? {}).join())) { // they were kept under Vietnamese names until 0.4
   const old = new Map(Object.entries((await import('./vi.js')).default).map(([en, vi]) => [vi, en]));
@@ -75,6 +77,7 @@ geo.side = sideW();
 if (set.stay && !init.win) post('stay', { on: true });
 if (set.strokes) post('strokes', { on: true });
 if (init.shut) takeTabs(init.shut, 'shut');
+if (!init.win) cutsBack();
 past().then(drawBar);
 if (init.win) { if (cur()) render(); else openTab(); } else if (init.url) openTab(toUrl(init.url)); else if (set.hello !== 2 && !S.imported) openPage('hello'); else if ((set.boot === 'new' || init.died > 1) && cur()?.panes[0].url !== 'ship:start') openTab(); else render();
 welcome(!!init.url || init.hidden);

@@ -64,6 +64,7 @@ fn show(a: &'static App, id: &str, p: &Rc<Pane>, on: bool, dir: f32, covered: bo
     }
     p.seen.set(std::time::Instant::now());
     p.asleep.set(false);
+    p.typed.set(false);
     let epoch = p.epoch.get() + 1;
     p.epoch.set(epoch);
     let memory = p.view.wv.cast::<ICoreWebView2_19>();
@@ -100,7 +101,50 @@ fn show(a: &'static App, id: &str, p: &Rc<Pane>, on: bool, dir: f32, covered: bo
     Ok(())
 }
 
+thread_local!(static SMALL: Cell<bool> = const { Cell::new(false) });
+/// With the window minimised, the open pages rest like any hidden tab; one that plays sound goes on.
+pub fn minimised(a: &'static App, on: bool) {
+    if SMALL.replace(on) == on { return; }
+    let rest = |a: &App, on: bool| for p in a.panes.borrow().values().filter(|p| p.shown.get() && !(on && loud(p))) {
+        unsafe {
+            let _ = p.view.base.SetIsVisible(!on);
+            if let Ok(m) = p.view.wv.cast::<ICoreWebView2_19>() { let _ = m.SetMemoryUsageTargetLevel(if on { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW } else { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL }); }
+        }
+    };
+    if on { later(WARM, move |a| if SMALL.get() { rest(a, true) }) } else { rest(a, false) }
+}
+
+/// Gives back the memory of pages nobody looks at. A process that also draws something else stays, so such a page is closed instead.
+pub fn free(a: &'static App, ids: Vec<String>) {
+    let done = move |own: Vec<(u32, Vec<u32>)>| {
+        let panes: Vec<_> = ids.iter().filter_map(|id| Some((id.clone(), a.panes.borrow().get(id).cloned()?))).filter(|(_, p)| !p.shown.get() && !p.freed.get()).collect();
+        let main = |p: &Pane| unsafe { let mut n = 0; p.view.wv.cast::<ICoreWebView2_20>().and_then(|w| w.FrameId(&mut n)).map(|_| n).unwrap_or(0) };
+        let ours: Vec<u32> = panes.iter().map(|(_, p)| main(p)).collect();
+        // A page can live in several processes: its frames from other sites have their own.
+        let (alone, shared): (Vec<_>, Vec<_>) = own.iter().partition(|(_, tops)| tops.iter().all(|t| *t != 0 && ours.contains(t)));
+        for ((id, p), frame) in panes.iter().zip(&ours) {
+            let mine = |l: &[&(u32, Vec<u32>)]| l.iter().any(|(_, tops)| tops.contains(frame));
+            match mine(&alone) && !mine(&shared) {
+                true => p.freed.set(true),
+                _ => { let gone = a.panes.borrow_mut().remove(id); if let Some(p) = gone { shut(a, id, &p); } }
+            }
+            emit(json!({"t": "rest", "id": id, "gone": true}));
+        }
+        for (pid, _) in alone.iter().filter(|(_, tops)| !tops.is_empty()) { dev::end(*pid); }
+    };
+    dev::drawn(a, Box::new(done));
+}
+
+/// A page whose process was ended starts again where it was.
+fn wake(p: &Pane, url: &str) {
+    p.freed.set(false);
+    p.seen.set(std::time::Instant::now());
+    unsafe { let _ = if read(|x| p.view.wv.Source(x)) == url { p.view.wv.Reload() } else { p.view.wv.Navigate(&HSTRING::from(url)) }; }
+}
+
 pub fn open(a: &'static App, id: String, url: String, private: bool, then: Option<Box<dyn FnOnce(&Rc<Pane>)>>) -> Result<()> {
+    let old = a.panes.borrow().get(&id).cloned();
+    if let Some(p) = old { if p.freed.get() { wake(&p, &url); } return Ok(()); }
     let (holder, inner, shape) = a.comp.page_visual()?;
     let target = inner.clone();
     create(a, target, if private { Home::Private } else { Home::Usual }, Box::new(move |view| unsafe {
@@ -124,6 +168,8 @@ pub fn open(a: &'static App, id: String, url: String, private: bool, then: Optio
             seen: Cell::new(std::time::Instant::now()),
             busy: Cell::new(false),
             asleep: Cell::new(false),
+            typed: Cell::new(false),
+            freed: Cell::new(false),
         });
         events(a, &id, &p)?;
         if private {
@@ -152,8 +198,10 @@ pub fn open(a: &'static App, id: String, url: String, private: bool, then: Optio
 /// The page that fills the screen, or none.
 pub fn whole(a: &'static App, id: Option<String>) -> Result<()> {
     let on = id.is_some();
+    // Nothing to do, and a page that is not on screen has nothing to say about it.
+    if !on && a.full.borrow().is_none() && a.wide.get() & 2 == 0 { return Ok(()); }
     *a.full.borrow_mut() = id;
-    a.comp.ui.SetIsVisible(!on)?;
+    let _ = a.comp.ui.SetIsVisible(!on);
     a.fullscreen(2, on);
     resized(a);
     emit(json!({"t": "full", "on": on}));
@@ -680,6 +728,7 @@ fn posts(a: &'static App, id: &str, p: &Rc<Pane>) -> Result<()> {
                 }
                 return backdrop(&p.view.base, own.unwrap_or(WHITE));
             }
+            if let Some(on) = m["shipTyped"].as_bool() { p.typed.set(on); return Ok(()); }
             // A link clicked with Alt. The key is looked at here as well, so a page cannot open one by itself.
             if let Some(url) = m["shipPeek"].as_str() {
                 if GetAsyncKeyState(VK_MENU.0 as i32) < 0 && url.starts_with("http") && p.shown.get() {
@@ -725,11 +774,18 @@ fn asks(a: &'static App, id: &str, p: &Rc<Pane>) -> Result<()> {
         let wv = &p.view.wv;
         let i = id.to_string();
         wv.add_ContainsFullScreenElementChanged(&ContainsFullScreenElementChangedEventHandler::create(Box::new(move |wv, _| {
-            let on = wv.is_some_and(|w| flag(|b| w.ContainsFullScreenElement(b)));
+            let Some(wv) = wv else { return Ok(()) };
+            let on = flag(|b| wv.ContainsFullScreenElement(b));
+            // A page behind another one would cover the window with nothing: the interface gone and no page in its place.
+            if on && !a.panes.borrow().get(&i).is_some_and(|p| p.shown.get()) {
+                return wv.ExecuteScript(w!("document.exitFullscreen().catch(()=>{})"), None);
+            }
+            if !on && a.full.borrow().as_ref().is_some_and(|f| *f != i) { return Ok(()); }
             whole(a, on.then(|| i.clone()))
         })), t)?;
-        let i = id.to_string();
+        let (i, w) = (id.to_string(), Rc::downgrade(p));
         wv.add_ProcessFailed(&ProcessFailedEventHandler::create(Box::new(move |_, args| {
+            if w.upgrade().is_some_and(|p| p.freed.get()) { return Ok(()) }
             let mut k = Default::default();
             if let Some(x) = args { x.ProcessFailedKind(&mut k)?; crate::system::failed(a, "page", &x); }
             if k == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED {
@@ -749,6 +805,11 @@ fn asks(a: &'static App, id: &str, p: &Rc<Pane>) -> Result<()> {
                 let from = read(|p| args.SenderOrigin(p));
                 let site = from.split("//").last().unwrap_or("").trim_end_matches('/');
                 let (title, body) = (read(|p| n.Title(p)), read(|p| n.Body(p)));
+                // In front of the user the island says it; away from Shifter, or under a full-screen page, Windows does.
+                if windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() == a.hwnd && a.full.borrow().is_none() {
+                    emit(json!({"t": "note", "id": i, "title": title, "text": body, "host": site}));
+                    return n.ReportShown();
+                }
                 crate::system::notify(a, &title, &if body.is_empty() { site.to_string() } else { format!("{body}\n{site}") });
                 n.ReportShown()?;
                 a.noted.replace(Some((i.clone(), n)));

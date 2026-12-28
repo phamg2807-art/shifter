@@ -6,6 +6,8 @@ use std::time::{Duration, Instant};
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use windows::{core::Interface, Win32::{Foundation::{FILETIME, SYSTEMTIME}, System::SystemInformation::*}};
 
+/// Percent of the computer's memory in use.
+const TIGHT: u32 = 88;
 const DAY: i64 = 86_400_000;
 
 /// One quiet thread for the life of the window.
@@ -25,26 +27,34 @@ pub fn start() {
 
 /// Minutes after which a hidden page sleeps, and after which it gives all its memory back; 0 is never.
 fn limits(set: &Value, light: bool) -> (u64, u64) {
-    let (s, d) = (set["sleep"].as_u64().unwrap_or(10), set["drop"].as_u64().unwrap_or(60));
+    let (s, d) = (set["sleep"].as_u64().unwrap_or(10), set["drop"].as_u64().unwrap_or(15));
     let least = |v: u64, max: u64| if v == 0 { max } else { v.min(max) };
-    if light { (least(s, 3), least(d, 15)) } else { (s, d) }
+    if light { (least(s, 3), least(d, 10)) } else { (s, d) }
 }
 
 fn rest(a: &'static App, set: &Value) {
     let (sleep, drop) = limits(set, web::light(a));
+    let (mut due, mut oldest) = (vec![], None);
     let panes: Vec<_> = a.panes.borrow().iter().map(|(k, p)| (k.clone(), p.clone())).collect();
     for (id, p) in panes {
         // A workflow's own page has no tab and closes by itself. Private pages stay as they are.
         if p.shown.get() { p.seen.set(Instant::now()); continue; }
         if p.private || p.busy.get() || id.starts_with("auto-") || page::loud(&p) { continue; }
         let idle = p.seen.get().elapsed().as_secs() / 60;
-        if drop > 0 && idle >= drop {
-            emit(json!({"t": "rest", "id": id, "gone": true}));
+        // Words the user typed would be lost, and so would a download the page itself makes.
+        let keep = p.freed.get() || p.typed.get() || a.downloads.borrow().values().any(|d| d.pane == id);
+        if drop > 0 && idle >= drop && !keep {
+            due.push(id);
         } else if sleep > 0 && idle >= sleep && !p.asleep.replace(true) {
             unsafe { let _ = p.view.wv.cast::<ICoreWebView2_3>().and_then(|w| w.TrySuspend(None)); }
             emit(json!({"t": "rest", "id": id}));
+        } else if drop > 0 && idle >= 3 && !keep && oldest.as_ref().is_none_or(|(_, t)| p.seen.get() < *t) {
+            oldest = Some((id, p.seen.get()));
         }
     }
+    // Before Windows runs out of memory, the page left alone the longest gives its own back, one at each round.
+    if let (true, Some((id, _))) = (due.is_empty() && crate::lab::memory_load() >= TIGHT, oldest) { due.push(id); }
+    if !due.is_empty() { page::free(a, due); }
 }
 
 /// Now, today's midnight here, both in milliseconds, and the day of the week from Sunday.
@@ -121,5 +131,5 @@ fn keeps_time() {
     assert_eq!(next(&flow(json!({"when": "hand"}), 0), &n), None);
     let real = now();
     assert!((real.ms / 1000 - crate::db::now()).abs() <= 1 && (0..DAY).contains(&(real.ms - real.day)));
-    assert_eq!((limits(&json!({}), false), limits(&json!({"sleep": 0, "drop": 0}), false), limits(&json!({"sleep": 0, "drop": 60}), true)), ((10, 60), (0, 0), (3, 15)));
+    assert_eq!((limits(&json!({}), false), limits(&json!({"sleep": 0, "drop": 0}), false), limits(&json!({"sleep": 0, "drop": 60}), true)), ((10, 15), (0, 0), (3, 10)));
 }

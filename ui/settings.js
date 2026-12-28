@@ -57,7 +57,7 @@ const SECTIONS = {
     opt(tr('Preview when pointing at a tab'), tr('Previews stay in memory only and are gone when Shifter closes'), sw(set.card, v => { set.card = v; save('settings'); }, tr('Previews'))),
     opt(tr('Bookmark tabs'), tr('Your bookmarks as tabs along the bottom edge'), sw(set.strip !== false, v => showStrip(v), tr('Bookmark tabs'))),
     opt(tr('Put background tabs to sleep after'), tr('Sleeping tabs use no CPU'), mine('sleep', [[5, tr('5 min')], [10, tr('10 min')], [30, tr('30 min')], [0, tr('Never sleep')]])),
-    opt(tr('Free all RAM of sleeping tabs after'), tr('The tab reloads when you come back'), mine('drop', [[30, tr('30 min')], [60, tr('1 hour')], [240, tr('4 hours')], [0, tr('Never')]])),
+    opt(tr('Free all RAM of sleeping tabs after'), tr('The tab reloads when you come back, at the same place. Tabs with unsent text or sound are kept.'), mine('drop', [[5, tr('5 min')], [15, tr('15 min')], [30, tr('30 min')], [60, tr('1 hour')], [240, tr('4 hours')], [0, tr('Never')]])),
     opt(tr('Mouse gestures'), tr('Hold the right button and draw a stroke on the page. Turn this off if you often drag with the right button in maps or games.'), sw(!!set.strokes, v => { set.strokes = v; save('settings'); post('strokes', { on: v }); show(); }, tr('Mouse gestures'))),
     set.strokes ? h('div', { class: 'keys' }, strokes().map(([k, n]) => h('div', {}, h('span', {}, n), h('kbd', {}, k)))) : '',
     ...Object.entries(set.rules ?? {}).map(([k, w]) => opt(k, tr('Always opens in {0}', S.ws.find(x => x.id === w)?.name ?? tr('a deleted space')), btn(tr('Remove'), () => { delete set.rules[k]; save('settings'); show(); }))),

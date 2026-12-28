@@ -18,7 +18,6 @@ pub const NO_WINDOW: u32 = 0x0800_0000;
 
 /// Notes that a part of the web engine failed, for Settings, About. It says what and when, never which page.
 pub fn failed(a: &App, whose: &str, args: &ICoreWebView2ProcessFailedEventArgs) {
-    use std::io::Write;
     let (mut kind, mut why, mut code) = (Default::default(), Default::default(), 0);
     unsafe {
         let _ = args.ProcessFailedKind(&mut kind);
@@ -32,8 +31,14 @@ pub fn failed(a: &App, whose: &str, args: &ICoreWebView2ProcessFailedEventArgs) 
         COREWEBVIEW2_PROCESS_FAILED_KIND_GPU_PROCESS_EXITED => "graphics process ended",
         _ => "helper process ended",
     };
+    note(a, &format!("{whose}: {part}, reason {}, code {code:#x}", why.0));
+}
+
+/// One dated line in the list of failures.
+pub fn note(a: &App, what: &str) {
+    use std::io::Write;
     let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
-    let line = format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}  Shifter {}  {whose}: {part}, reason {}, code {code:#x}\n", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, env!("CARGO_PKG_VERSION"), why.0);
+    let line = format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}  Shifter {}  {what}\n", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, env!("CARGO_PKG_VERSION"));
     let file = a.home.join(FAILS);
     // A page that fails over and over must not fill the disk: past 64 KB the list starts again.
     let long = std::fs::metadata(&file).is_ok_and(|m| m.len() > 65_536);

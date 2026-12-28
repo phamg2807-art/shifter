@@ -85,12 +85,23 @@ try {
     const at = await run(`return [innerWidth,innerHeight]`);
     for (let i = 0; i < 5; i++) { send(0x112, 0xf020); await rest(150); await same(`return [innerWidth,innerHeight]`, at); send(0x112, 0xf120); await rest(150); await same(`return [innerWidth,innerHeight]`, at); }
   });
-  await check('nút của trang nằm cạnh dấu hiệu Shifter, thanh bên hẹp thì về thanh địa chỉ', async () => {
-    const where = `return [!!$('#side .pagekeys [aria-label^="Tải lại"]'),!!$('#bar .addr [aria-label^="Tải lại"]')]`;
+  await check('nút của trang nằm cạnh dấu hiệu Shifter, thanh bên hẹp thì về thanh trên', async () => {
+    const where = `return [!!$('#side .pagekeys [aria-label^="Tải lại"]'),!!$('#bar .left [aria-label^="Tải lại"]')]`;
     await until(`return !$('#side .pagekeys [aria-label^="Tải lại"]')?.disabled`); await same(`return $('#side .pagekeys').checkVisibility({opacityProperty:true})`, true); await same(where, [true, false]);
     await run(`A.toggleRail()`); await same(where, [false, true]); await run(`A.toggleRail()`); await same(where, [true, false]);
     const url = await run(`return cur().panes[0].url`); await run(`$('#side .pagekeys [aria-label^="Lưu dấu trang"]').click()`); await until(`return A.store.marks.some(m=>m.url==='${web}/khac')&&!!$('#side .pagekeys .ib.on')`, undefined, url);
     await run(`$('#side .pagekeys .ib.on').click()`); await until(`return !$('#side .pagekeys .ib.on')`);
+  });
+  await check('tab trả RAM rồi mở lại: đúng chỗ, còn đường lùi', async () => {
+    await run(`A.openTab('${web}/ngu1')`); await until(`return cur().panes[0].title==='Trang ngu1'`); const id = await run(`return cur().panes[0].id`);
+    await run(`post('nav',{id:'${id}',url:'${web}/ngu2'})`); await until(`return cur().panes[0].title==='Trang ngu2'`);
+    await run(`document.body.style.height='9000px';scrollTo(0,0);window.old=1`, '/ngu2');
+    await run(`A.openTab('${web}/khac2')`); await until(`return cur().panes[0].title==='Trang khac2'`);
+    await run(`A.sleepAll()`); await until(`return !A.live.has('${id}')`, undefined, 'the page gave its memory back');
+    assert(!(await run(`return (await ask('report'))??''`)).includes('page process ended'), 'not a failure');
+    await run(`A.activate(S.tabs.find(t=>t.panes[0].id==='${id}'))`); await until(`return A.live.get('${id}')?.load===false&&A.live.get('${id}').back`, undefined, 'loaded again, with a way back');
+    assert.equal(await run(`window.old??0`, '/ngu2'), 0); await run(`A.act('back')`); await until(`return cur().panes[0].title==='Trang ngu1'`);
+    await run(`for(const t of S.tabs.filter(t=>/ngu|khac2/.test(t.panes[0].url)))A.closeTab(t)`);
   });
   await check('tắt màu của trang web thì khung giữ màu riêng', async () => {
     const tone = `return $('#tone').firstChild?.style.stopColor??''`; await until(`return !!($('#tone').firstChild?.style.stopColor)`);
@@ -140,16 +151,16 @@ try {
   await check('khối nhạc: rê chuột mở bảng, tua, dừng, rời chuột thì đóng', async () => {
     await run(`A.openTab('${web}/nhac')`); await until(`return cur().panes[0].title==='Nhạc thử'`);
     await until(`return A.live.get(cur().panes[0].id).audio`); await run(`window.song=cur().panes[0].id;A.openTab('${web}/mot')`);
-    await until(`return !!$('#playing')`); await run(`$('#playing').dispatchEvent(new PointerEvent('pointerover',{bubbles:true}))`);
-    await until(`return $('.nowcard .who b')?.textContent==='Khúc thử'&&$('.nowcard').style.visibility===''`);
+    await until(`return !!$('#isle .eq')`); await run(`$('#isle').dispatchEvent(new PointerEvent('pointerenter'))`);
+    await until(`return $('.nowcard .who b')?.textContent==='Khúc thử'`); await rest(600);
     // The host, not the page below, must get the mouse over the card.
     const [x, y] = await run(`const r=$('.nowcard .keys').getBoundingClientRect(),d=devicePixelRatio;window.onCard=0;document.addEventListener('pointerover',e=>{if(e.target.closest?.('.nowcard'))window.onCard++;});return [Math.round((r.x+r.width/2)*d),Math.round((r.y+r.height/2)*d)]`);
-    send(0x200, 0, y << 16 | x); await until(`return window.onCard>0`, undefined, 'the mouse on the card'); await run(`$('#playing').dispatchEvent(new PointerEvent('pointerover',{bubbles:true}))`); await until(`return !!$('.nowcard')&&$('.nowcard .who b')?.textContent==='Khúc thử'&&$('.nowcard').style.visibility===''`);
+    send(0x200, 0, y << 16 | x); await until(`return window.onCard>0`, undefined, 'the mouse on the card');
     await run(`const s=$('.nowcard .seekline');s.value=20;s.dispatchEvent(new Event('input'));s.dispatchEvent(new Event('change'))`);
     await until(`return (await ask('cdp',{id:window.song,m:'Runtime.evaluate',p:{expression:'document.querySelector("audio").currentTime>=20'}})).result.value`);
-    await run(`$('.nowcard .big').click()`); await until(`return $('#playing small')?.textContent==='Đang tạm dừng'&&$('.nowcard .big').getAttribute('aria-label')==='Phát tiếp'`);
-    await run(`document.body.dispatchEvent(new PointerEvent('pointerover',{bubbles:true}))`); await until(`return !$('.nowcard')`);
-    await run(`A.closeTab(S.tabs.find(t=>t.panes[0].id===window.song))`); await until(`return !$('#playing')`);
+    await run(`$('.nowcard .big').click()`); await until(`return $('.nowcard .big').getAttribute('aria-label')==='Phát tiếp'`);
+    await run(`$('#pages').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}))`); await until(`return !$('.nowcard')`);
+    await run(`A.closeTab(S.tabs.find(t=>t.panes[0].id===window.song))`); await until(`return !$('#isle .art')`);
   });
   await check('kéo mép thanh bên', async () => { const w = await run(`return S.side`); await rest(300); await pull(`$('#sizer')`, [w + 64, 400]); assert(await run(`return S.side`) > w + 40); await run(`S.side=${w};A.render()`); });
   for (const p of ['start', 'exts', 'lab', 'history', 'marks', 'downloads', 'dev', 'settings']) await check(`trang ${p}`, async () => { await run(`A.openPage('${p}')`); await until(`return cur().panes.some(p=>p.url==='ship:${p}')&&$$('.pg').some(e=>e.childElementCount&&e.offsetParent!==null||e.childElementCount)`); await rest(150); });

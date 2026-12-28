@@ -1,7 +1,7 @@
 // Downloads: the button on the bar, the panel under it, and the rows the library shows as well.
 import { tr } from './words.js';
 import { $, h, ask, post, ib, size, when, shape, hostOf } from './base.js';
-import { dls, findPane, closed } from './state.js';
+import { dls, findPane, closed, set, save } from './state.js';
 import { openPage, openTab, closePane, kill } from './tabs.js';
 import { over } from './hull.js';
 import { drawBar } from './bar.js';
@@ -20,7 +20,7 @@ export const openFolder = async () => post('file', { path: (await ask('prefs')).
 /** 26: cancelled by the user, 28: paused. */
 const stage = d => d.state === 0 ? 'on' : d.state === 2 || !('state' in d) ? 'done' : d.why === 28 ? 'held' : d.why === 26 ? 'gone' : 'cut';
 export const running = () => [...dls.values()].filter(d => ['on', 'held', 'cut'].includes(stage(d)));
-const busy = () => [...dls.values()].filter(d => d.state === 0);
+export const busy = () => [...dls.values()].filter(d => d.state === 0);
 
 /** Bytes a second over the last few seconds, falling by itself when nothing arrives any more. */
 export function speed(seen, now) {
@@ -74,9 +74,16 @@ export const past = async () => (kept = await ask('dls'));
 const lists = new Set();
 /** Whoever shows downloads is told when they change. */
 export const onDown = f => { lists.add(f); return () => lists.delete(f); };
-const changed = () => { drawBar(); draw?.(); lists.forEach(f => f()); };
+/** Files that were not whole yet are written down, so closing Shifter in the middle of one does not lose it. */
+let cuts = '';
+const keepCuts = () => {
+  const l = running().filter(d => !d.priv && !d.tube && /^https?:/.test(d.url)).map(d => ({ key: `cut ${d.path}`, path: d.path, url: d.url, got: d.got, all: d.all })), now = l.map(d => d.key).join('|');
+  if (now !== cuts) { cuts = now; set.cuts = l; save('settings'); }
+};
+export function cutsBack() { for (const d of set.cuts ?? []) dls.set(d.key, { ...d, state: 1, why: 99, more: false, seen: [] }); cuts = (set.cuts ?? []).map(d => d.key).join('|'); }
+const changed = () => { keepCuts(); drawBar(); draw?.(); lists.forEach(f => f()); };
 
-const share = l => { const all = l.reduce((a, d) => a + Math.max(d.all, 0), 0); return all > 0 && l.every(d => d.all > 0) ? l.reduce((a, d) => a + d.got, 0) / all : 0; };
+export const share = l => { const all = l.reduce((a, d) => a + Math.max(d.all, 0), 0); return all > 0 && l.every(d => d.all > 0) ? l.reduce((a, d) => a + d.got, 0) / all : 0; };
 /** The ring around the button: how far all files are together. A number takes the arrow's place when there are several. */
 const turn = b => { const l = busy(), k = share(l), v = $('.loop .v', b); if (!v) return; v.style.strokeDashoffset = 1 - (k || .28); v.parentNode.classList.toggle('free', !k); };
 /** There while a file is on its way, and for a day after the last one. */
@@ -122,6 +129,7 @@ export function downTold(m) {
   m.seen = [...(old?.seen ?? []).filter(([t], i, l) => now - t < 4000 || i === l.length - 1), [now, m.got]];
   // The engine starts a broken download over by itself.
   if (!old) for (const [k, d] of dls) if (d.url === m.url && d.path !== m.path && d.state === 0 && d.why) dls.delete(k);
+  for (const [k, d] of dls) if (typeof k === 'string' && d.url === m.url) dls.delete(k);
   dls.set(m.key, m);
   if (m.bare) leaveBare(m.bare);
   const moved = old?.state !== m.state || old.more !== m.more || old.why !== m.why;

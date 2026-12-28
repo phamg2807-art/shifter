@@ -41,7 +41,7 @@ struct Ask {
 }
 impl Ask {
     fn s(&self, k: &str) -> String { self.m[k].as_str().unwrap_or("").to_string() }
-    fn pane(&self) -> Option<Rc<Pane>> { self.a.panes.borrow().get(self.m["id"].as_str().unwrap_or("")).cloned() }
+    fn pane(&self) -> Option<Rc<Pane>> { self.a.panes.borrow().get(self.m["id"].as_str().unwrap_or("")).filter(|p| !p.freed.get()).cloned() }
     fn reply(&self, v: Value) { self.result(Ok(v)) }
     fn result(&self, v: Answer) { tell(self.r.clone(), v) }
     /// A call to the engine answers through its own handler. One that could not even start answers here, so the interface never waits for nothing.
@@ -82,6 +82,7 @@ unsafe fn ready(q: &Ask, url: &str) {
     // A reloaded interface starts from nothing, so pages it no longer knows must go.
     let old: Vec<_> = a.panes.borrow_mut().drain().collect();
     for (id, p) in old { page::shut(a, &id, &p); }
+    crate::alive::ready();
     // What starts Shifter only counts for the first time the interface asks.
     let first = !ASKED.swap(true, Ordering::Relaxed);
     let mut kv = json!({});
@@ -110,6 +111,8 @@ unsafe fn pages(q: &Ask, c: &str) -> bool {
         "nav" => if let Some(p) = q.pane() {
             let _ = p.view.wv.Navigate(&HSTRING::from(q.s("url")));
         },
+        "pong" => crate::alive::answered(m["n"].as_u64().unwrap_or(0) as u32),
+        "free" => page::free(a, m["ids"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(String::from)).collect()),
         "close" => {
             // Taken out in a statement of its own: inside the `if let` the list would stay borrowed, and the check for other private pages below would panic.
             let gone = a.panes.borrow_mut().remove(&q.s("id"));

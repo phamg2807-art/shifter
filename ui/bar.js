@@ -15,12 +15,11 @@ import { tellKeys, special, keyMenu } from './keys.js';
 import { PRIV } from './extra.js';
 import { saveSet } from './board.js';
 import { dlButton } from './down.js';
+import { drawIsle } from './island.js';
 
 export function drawBar() {
-  storeBar();
+  storeBar(); requestAnimationFrame(drawIsle);
   const p = curPane(), l = live.get(p.id) ?? {}, web = isWeb(p.url), host = hostOf(p.url), safe = !info.trusted?.includes(host), bar = $('#bar');
-  let path = '';
-  if (web) try { const u = new URL(p.url); path = decodeURI(u.pathname + u.search).replace(/^\/$/, ''); } catch {}
   document.body.classList.toggle('home', atHome()); tellKeys();
   const has = marked(p), zoom = Math.round((l.zoom ?? 1) * 100), down = dlButton(), old = $('.dlb', bar);
   // Moving between tabs asks for the bar many times over; it is built again only when it would look different.
@@ -28,23 +27,22 @@ export function drawBar() {
   if (bar.sig === sig && !!old === !!down) { if (old && old.outerHTML !== down.outerHTML) old.replaceWith(down); return; }
   bar.sig = sig;
   const b = (n, t, f, off, c = '') => { const e = ib(n, t, f, c); e.disabled = !!off; return e; };
-  // A wide sidebar has room beside Shifter's mark for what is done to a page; otherwise these stay in the bar.
+  // A wide sidebar has room beside Shifter's mark for what is done to a page; otherwise these stand at the left of the bar.
   const go = [b('back', tr('Back (Alt+Left)'), () => act('back'), !l.back), l.fwd ? b('fwd', tr('Forward (Alt+Right)'), () => act('fwd')) : ''];
-  const page = () => [b('star', has ? tr('Remove bookmark (Ctrl+D)') : tr('Bookmark this page (Ctrl+D)'), () => toggleMark(), !web, has ? 'on full' : ''), b(l.load ? 'stop' : 'reload', l.load ? tr('Stop loading (Esc)') : tr('Reload (F5)'), () => act(l.load ? 'stop' : 'reload'), !web)];
+  const star = () => b('star', has ? tr('Remove bookmark (Ctrl+D)') : tr('Bookmark this page (Ctrl+D)'), () => toggleMark(), !web, has ? 'on full' : ''), again = b(l.load ? 'stop' : 'reload', l.load ? tr('Stop loading (Esc)') : tr('Reload (F5)'), () => act(l.load ? 'stop' : 'reload'), !web);
   const beside = sideKind() === 'full';
-  $('#side .pagekeys')?.replaceChildren(...beside ? [...go, ...page().reverse()] : []);
+  $('#side .pagekeys')?.replaceChildren(...beside ? [...go, again, star()] : []);
   const secure = p.url.startsWith('https:') || /^http:\/\/(localhost|127\.)/.test(p.url);
   const addr = h('div', { class: `addr${l.load ? ' busy' : ''}` },
     web ? ib(secure ? 'lock' : 'open', secure ? tr('Secure connection. Click to see details') : tr('Connection not encrypted. Click to see details'), e => sitePanel(e.currentTarget), secure ? '' : 'bad') : h('span', { class: 'ib' }, icon(p.url === 'ship:start' ? 'search' : PAGES[p.url.slice(5)]?.[1] ?? 'search')),
-    h('button', { class: 'txt', title: tr('Search or enter an address (Ctrl+L)'), onclick: () => omni() }, web ? [h('b', {}, host || p.url), path] : p.url === 'ship:start' ? tr('Search or enter an address') : [h('b', {}, title(p))]),
+    h('button', { class: 'txt', title: tr('Search or enter an address (Ctrl+L)'), onclick: () => omni() }, web ? h('b', {}, host || p.url) : p.url === 'ship:start' ? tr('Search or enter an address') : h('b', {}, title(p))),
     web && zoom !== 100 ? h('button', { class: 'chip num', title: tr('Back to 100%'), onclick: () => post('zoom', { id: p.id, z: 1 }) }, `${zoom}%`) : null,
-    web ? [special(p) ? ib('key', tr('Shortcuts for this page (Ctrl+/)'), e => keyMenu(e.currentTarget)) : null, ...beside ? [] : page()] : null,
+    web ? [special(p) ? ib('key', tr('Shortcuts for this page (Ctrl+/)'), e => keyMenu(e.currentTarget)) : null, beside ? null : star()] : null,
     h('span', { class: 'prog' }));
   const wc = (n, t, a, c = '') => h('button', { class: `wc ${c}`, title: t, 'aria-label': t, onclick: () => post('win', { a }) }, icon(n));
   bar.replaceChildren(
-    h('div', { class: 'left' }, sideKind() === 'hide' ? ib('side', tr('Show the sidebar (Ctrl+B)'), toggleRail) : '', ...beside ? [] : go),
-    h('div', { class: 'mid' }, addr),
-    h('div', { class: 'right' }, down, ib('split', tr('Split view (Ctrl+\\)'), e => splitMenu(e.currentTarget)), h('span', { class: 'wcs' }, wc('min', tr('Minimise'), 'min'), wc(win.max ? 'restore' : 'max', win.max ? tr('Restore') : tr('Maximise'), 'max'), wc('x', tr('Close Shifter'), 'close', 'close'))));
+    h('div', { class: 'left' }, sideKind() === 'hide' ? ib('side', tr('Show the sidebar (Ctrl+B)'), toggleRail) : '', ...beside ? [] : [...go, again]),
+    h('div', { class: 'right' }, addr, down, ib('split', tr('Split view (Ctrl+\\)'), e => splitMenu(e.currentTarget)), h('span', { class: 'wcs' }, wc('min', tr('Minimise'), 'min'), wc(win.max ? 'restore' : 'max', win.max ? tr('Restore') : tr('Maximise'), 'max'), wc('x', tr('Close Shifter'), 'close', 'close'))));
   geo.barL = bar.firstChild.offsetWidth + 8; geo.barR = bar.lastChild.offsetWidth + 2;
 }
 export function toggleRail() { setSide(sideKind() !== 'full' ? 'full' : mode() === 'cinema' ? 'hide' : 'rail'); drawSide(); drawBar(); layout(); save(); }

@@ -4,7 +4,7 @@ import { icon } from './icons.js';
 import { isWeb, h, clamp, hostOf, ask } from './base.js';
 import { set, save, curPane, title, has, plain, ENGINES, S, cur, secret, paneOf, closed } from './state.js';
 import { newTab, reopen, splitNew, labBeside, devBeside, openPage, sleepAll, toggleFull, act, focusPage, openTab, go, toUrl, activate } from './tabs.js';
-import { addrBox, over } from './hull.js';
+import { over } from './hull.js';
 import { fav } from './skin.js';
 import { copyUrl, toggleRail, flipTheme } from './bar.js';
 import { closeLayer, float, copied } from './float.js';
@@ -36,11 +36,11 @@ function hint(t, q) {
 export const SITES = { yt: ['YouTube', 'https://www.youtube.com/results?search_query='], gh: ['GitHub', 'https://github.com/search?q='], wiki: ['Wikipedia', `https://${LANG}.wikipedia.org/w/index.php?search=`], map: ['Google Maps', 'https://www.google.com/maps/search/'], img: [tr('Google Images'), 'https://www.google.com/search?udm=2&q='], dich: [tr('Google Translate'), 'https://translate.google.com/?sl=auto&tl=vi&text='], hf: ['Hugging Face', 'https://huggingface.co/models?search='] };
 export function omni(text, only, box) {
   if (!box && !only && text == null && document.body.classList.contains('home')) return focusPage();
-  const p = curPane(), [x, w] = box ? [box.x, box.width] : addrBox();
+  const p = curPane(), [x, w] = box ? [box.x, box.width] : [innerWidth / 2 - 320, 640];
   let rows = [], at = 0, turn = 0;
   const input = h('input', { value: text ?? (isWeb(p.url) ? p.url : ''), placeholder: only ? tr('Type a command, tab name or page') : tr('Search or enter an address'), spellcheck: false, 'aria-label': tr('Address'), role: 'combobox', 'aria-expanded': true });
   const list = h('ul', { role: 'listbox' });
-  const wide = Math.min(box ? w : Math.max(w, 460), innerWidth - 16), e = h('div', { class: `glass omni${box ? ' at' : ''}`, style: `left:${clamp(x + w / 2 - wide / 2, 8, innerWidth - wide - 8)}px;top:${box ? box.y : 4}px;width:${wide}px` }, h('div', { class: 'in' }, icon('search'), input), list);
+  const wide = Math.min(w, innerWidth - 32), e = h('div', { class: `glass omni${box ? ' at' : ''}`, style: `left:${clamp(x + w / 2 - wide / 2, 8, innerWidth - wide - 8)}px;top:${box ? box.y : clamp(innerHeight * .16, 56, 150)}px;width:${wide}px` }, h('div', { class: 'in' }, icon('search'), input), list);
   const pick = (r, beside) => { closeLayer(); r.run ? r.run() : beside ? openTab(r.url, { beside: true }) : go(curPane(), r.url); };
   const draw = () => {
     list.replaceChildren(...rows.map((r, i) => h('li', { class: 'sug', role: 'option', 'aria-selected': i === at, onpointermove: () => { if (at !== i) { at = i; mark(); } }, onclick: v => pick(r, v.ctrlKey) }, r.icon ? icon(r.icon) : fav(r.url), h('span', { class: 'm' }, hint(r.text, input.value), r.sub ? h('small', {}, r.sub) : null), h('span', { class: `k${r.key ? '' : ' go'}` }, r.key ?? 'Enter'))));
