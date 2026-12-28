@@ -14,6 +14,7 @@ export function wear() {
   root.style.setProperty('--blue', t[d ? o ? 4 : 3 : 1]);
   root.style.setProperty('--blue2', t[5][+d]);
   root.classList.toggle('dark', d); root.classList.toggle('oled', o); root.classList.toggle('still', set.motion === 'off'); root.classList.toggle('calm', set.motion === 'calm' || lite()); root.classList.toggle('lite', lite()); root.classList.toggle('secret', v);
+  root.style.setProperty('--tabh', `${set.tabH ?? 36}px`); root.style.setProperty('--deep', t[3]);
   if (k === worn) return;
   worn = k;
   const a = { clear: .7, soft: 1, solid: 1.19 }[set.glass] ?? 1, c = [1, 3, 5].map(i => parseInt(t[3].slice(i, i + 2), 16));

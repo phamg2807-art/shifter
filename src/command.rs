@@ -267,6 +267,7 @@ unsafe fn stored(q: &Ask, c: &str) -> bool {
                 let _ = match q.s("a").as_str() { "cancel" => op.Cancel(), "pause" => op.Pause(), _ => op.Resume() };
             }
         }
+        "carry" => crate::window::carry(a, &q.s("path")),
         "file" => {
             let p = q.s("path");
             q.reply(json!(Path::new(&p).exists()));

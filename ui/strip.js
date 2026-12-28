@@ -44,7 +44,7 @@ function edit(v, m) {
   menu([...m.kids ? [] : [{ text: tr('Open in a new tab'), icon: 'plus', run: () => openTab(m.url) }, { text: tr('Open beside'), icon: 'split', run: () => openTab(m.url, { beside: true }) }, '-'],
     { text: tr('Edit bookmarks'), icon: 'book', run: () => openPage('marks') },
     { text: tr('Delete'), icon: 'x', warn: true, run: () => { const was = store.marks, cut = l => l.filter(x => x !== m).map(x => x.kids ? { ...x, kids: cut(x.kids) } : x); store.marks = cut(was); redo(); toast(tr('Deleted {0}', nameOf(m)), tr('Undo'), () => { store.marks = was; redo(); }); } },
-    '-', { text: tr('Hide the bookmark tabs'), icon: 'x', run: () => { showStrip(false); toast(tr('Bookmark tabs are hidden. Settings, Startup and tabs brings them back.')); } }], v);
+    '-', { text: tr('Hide the bookmark tabs'), icon: 'x', run: () => { showStrip(false); toast(tr('Bookmark tabs are hidden. Settings, Top bar and tabs brings them back.')); } }], v);
 }
 
 let drawn = '';
@@ -66,8 +66,8 @@ export function drawStrip() {
   const box = e.firstChild; let found = false;
   for (const b of box.children) { const is = !found && !!here && b.url === here; found ||= is; b.classList.toggle('open', is); is ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); }
   // With no room for every name the sites are told by their icons; folders and the open one keep theirs.
-  const room = `${now}${here}${e.clientWidth}`;
-  if (room !== e.room) { e.room = room; delete e.dataset.tight; if (box.scrollHeight > box.clientHeight + 4) e.dataset.tight = ''; }
+  const room = `${now}${here}${e.clientWidth}${set.stripLook}`;
+  if (room !== e.room) { e.room = room; delete e.dataset.tight; if (set.stripLook === 'icon' || set.stripLook !== 'name' && box.scrollHeight > box.clientHeight + 4) e.dataset.tight = ''; }
   // What does not fit wraps out of sight and is found under the last button.
   e.lastChild.hidden = box.scrollHeight <= box.clientHeight + 4 && l.length <= MOST;
 }

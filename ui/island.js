@@ -1,6 +1,6 @@
 // The island in the middle of the top bar: what is playing, what is on its way, what the AI does, what a page has to say, and otherwise the time and the sky.
 import { tr, LOCALE } from './words.js';
-import { $, h, ib, icon, post, uid, S, cur, live, exam, intro, has, secret, atHome, pace, over, clamp, findPane, activate, fav, sleepAll, focusPage, toast, curPane, isWeb } from './app.js';
+import { $, h, ib, icon, post, uid, S, cur, live, exam, intro, has, secret, atHome, pace, over, clamp, findPane, activate, fav, sleepAll, focusPage, toast, curPane, isWeb, hostOf, title, set, midX, omni, sitePanel } from './app.js';
 import { PRIV } from './extra.js';
 import { complete, hush, findModels, rich, askPage, addServer } from './lab.js';
 import { running, busy, share, rowsIn, onDown, nameOf } from './down.js';
@@ -8,19 +8,29 @@ import { sky, kind, ahead, town } from './weather.js';
 import { spot, musicFace, musicCard, endCard } from './player.js';
 
 const ROOM = 400;
-let box = null, view = null, drawn = '', open = '', note = null, noteT, hand = null, wait, w0 = 0, since = 0;
+let box = null, hub, seek, view = null, drawn = '', open = '', note = null, noteT, hand = null, wait, w0 = 0, since = 0;
 const log = []; // the last things pages said, newest first; never written down
 const talk = { q: '', text: '', id: '', busy: false, none: false };
 const deg = t => `${Math.round(t)}°`;
 
 /** What the island is about when it is closed. The AI at work comes first: it must always be stoppable. */
-const what = () => hand ? 'hand' : note ? 'note' : talk.busy ? 'think' : spot()[1] ? 'song' : busy().length ? 'file' : 'sky';
+const what = () => hand ? 'hand' : note ? 'note' : talk.busy ? 'think' : spot()[1] && !mutes('song') ? 'song' : busy().length && !mutes('file') ? 'file' : 'sky';
+const mutes = k => set.isleOff?.includes(k);
+/** What the page on screen is: its name, and whether what is sent to it can be read on the way. */
+const here = () => { const { url } = curPane(), web = isWeb(url); return { web, name: web ? hostOf(url) || url : title(curPane()), safe: !web || url.startsWith('https:') || /^http:\/\/(localhost|127\.)/.test(url) }; };
 const clock = () => new Date().toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
 const nowSky = () => { const w = secret() ? null : sky.last(); return w ? [kind(w.current.weather_code, w.current.is_day), deg(w.current.temperature_2m)] : null; };
 const face = (name, ...kids) => h('button', { class: 'isleface', 'aria-label': name, 'aria-expanded': false, onclick: () => show('held') }, kids);
 
 const FACES = {
-  sky: () => { const s = nowSky(); return [clock() + (s ? s[0][0] + s[1] : ''), () => [face(tr('Open the island'), icon(s ? s[0][0] : 'clock'), h('b', { class: 'num' }, clock()), s ? h('span', { class: 'num' }, s[1]) : null)]]; },
+  // At rest: where you are, then the hour and the sky. The home page has a large clock of its own, so there it is the day.
+  sky: () => {
+    const s = nowSky(), p = here(), home = atHome(), site = set.isleRest !== 'air' && !home, air = set.isleRest !== 'site' || home;
+    const day = home ? new Date().toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'numeric' }) : clock();
+    return [[site && p.name, p.web, p.safe, air && day, air && s?.[0][0], air && s?.[1]].join('|'), () => [
+      site && p.web ? h('button', { class: `ib${p.safe ? '' : ' bad'}`, title: p.safe ? tr('Secure connection. Click to see details') : tr('Connection not encrypted. Click to see details'), onclick: e => sitePanel(e.currentTarget) }, icon(p.safe ? 'lock' : 'open')) : null,
+      face(tr('Open the island'), site ? h('b', { class: 'cutoff' }, p.name) : null, site && air ? h('i', { class: 'isleline' }) : null, ...air ? [s ? icon(s[0][0]) : null, h('span', { class: 'num isleday' }, day), s ? h('span', { class: 'num' }, s[1]) : null] : [])]];
+  },
   song: () => musicFace(face),
   file: () => {
     const l = busy(), k = share(l), n = Math.round(k * 100);
@@ -33,8 +43,9 @@ const FACES = {
 };
 
 function make() {
-  box = h('div', { id: 'isle' });
-  $('#layer').before(box);
+  box = h('div', { id: 'isle' }); seek = h('button', { id: 'seek', onclick: () => omni() });
+  hub = h('div', { id: 'hub' }, box, seek);
+  $('#layer').before(hub);
   box.addEventListener('pointerenter', e => {
     clearTimeout(wait); clearTimeout(noteT);
     if (e.pointerType !== 'touch' && !open && ['song', 'file'].includes(what())) wait = setTimeout(() => show('peek'), 180);
@@ -54,19 +65,20 @@ function make() {
 const calm = () => { if (open !== 'peek') return; if (box.querySelector(':active')) return void (wait = setTimeout(calm, 340)); hide(); };
 const grow = new ResizeObserver(() => fit());
 
-/** Between what stands at the left and at the right of the bar: its middle and its width. The middle of the window wins while there is room. */
+/** Between what stands at the left and at the right of the bar: its middle and its width. The middle of the page wins while there is room. */
 function gap() {
-  const L = ($('#bar .left')?.getBoundingClientRect().right ?? 0) + 10, R = ($('#bar .right')?.getBoundingClientRect().left ?? innerWidth) - 10, mid = innerWidth / 2, half = Math.min(mid - L, R - mid);
+  const L = ($('#bar .left')?.getBoundingClientRect().right ?? 0) + 10, R = ($('#bar .right')?.getBoundingClientRect().left ?? innerWidth) - 10, mid = midX(), half = Math.min(mid - L, R - mid);
   return half > 90 ? [mid, half * 2] : [(L + R) / 2, R - L];
 }
 function fit() {
-  if (!view || box.hidden) return;
-  const big = !!open || view.dataset.k === 'note', [mid, all] = gap(), most = big ? Math.min(open ? ROOM : 440, innerWidth - 24) : Math.min(all, 320);
+  if (!hub || hub.hidden) return;
+  if (!view || box.hidden) return void (hub.style.left = `${gap()[0]}px`);
+  const big = !!open || view.dataset.k === 'note', [mid, all] = gap(), most = big ? Math.min(open ? ROOM : 440, innerWidth - 24) : Math.min(all - 42, 380);
   view.style.maxWidth = `${most}px`; view.style.width = open ? `${most}px` : '';
   const w = view.offsetWidth, z = view.offsetHeight;
-  box.style.left = `${big ? clamp(mid, w / 2 + 10, innerWidth - w / 2 - 10) : mid}px`;
+  hub.style.left = `${big ? clamp(mid, w / 2 + 10, innerWidth - w / 2 - 10) : mid}px`;
   box.style.width = `${w}px`; box.style.height = `${z}px`;
-  box.style.visibility = !big && all < 70 ? 'hidden' : '';
+  box.style.visibility = !big && all < 112 ? 'hidden' : '';
   if (big) box.dataset.over = '';
   else if ('over' in box.dataset) { clearTimeout(w0); w0 = setTimeout(() => { if (!open && view.dataset.k !== 'note') { delete box.dataset.over; over(); } }, pace(360)); }
   if (big) { clearTimeout(w0); requestAnimationFrame(over); }
@@ -79,21 +91,33 @@ function put(k, kids) {
   box.append(view);
   const ms = pace(260);
   if (old) { grow.unobserve(old); old.inert = true; if (ms) old.animate({ opacity: 0 }, { duration: ms * .45, fill: 'forwards' }).finished.catch(() => {}).then(() => old.remove()); else old.remove(); }
-  if (ms) view.animate([{ opacity: 0, filter: 'blur(4px)' }, { opacity: 1, filter: 'none' }], { duration: ms, delay: old ? ms * .3 : 0, fill: 'backwards' });
+  if (ms) view.animate([{ opacity: 0, transform: 'scale(.96)' }, { opacity: 1, transform: 'none' }], { duration: ms, delay: old ? ms * .3 : 0, fill: 'backwards' });
   grow.observe(view); fit();
 }
 export function drawIsle() {
   if (!cur()) return;
   if (!box) make();
-  const k = what(), off = exam.on || intro() || atHome() && k === 'sky' && !open;
+  const gone = exam.on || intro(), k = what(), off = gone || set.isleRest === 'none' && k === 'sky' && !open, p = here(), l = live.get(curPane().id);
+  if (hub.hidden !== gone) { hub.hidden = gone; drawn = ''; }
+  if (hub.dataset.look !== (set.isleLook ?? 'ink')) hub.dataset.look = set.isleLook ?? 'ink';
+  drawSeek(p, off, l?.load);
   if (box.hidden !== off) { box.hidden = off; drawn = ''; over(); }
-  if (off) { if (open) hide(); return; }
+  if (off) { if (open) hide(); fit(); return; }
   if (open) return void parts?.();
   const [sig, build] = FACES[k]();
   if (`${k} ${sig}` === drawn) return;
   // The same kind of thing with new numbers changes in place, without an entrance.
   if (drawn.startsWith(`${k} `) && view && k !== 'note') view.replaceChildren(...build().filter(Boolean)); else put(k, build());
   drawn = `${k} ${sig}`;
+}
+
+/** The search is a button beside the island. With the island put away it says where you are. A page that anybody could read along shows it here too. */
+function drawSeek(p, alone, busy) {
+  const bad = p.web && !p.safe, sig = [bad, alone && p.name, !!busy, atHome()].join('|');
+  if (seek.sig === sig) return;
+  seek.sig = sig; seek.dataset.busy = busy ? 'yes' : 'no'; seek.dataset.bad = bad ? 'yes' : 'no';
+  seek.title = tr('Search or enter an address (Ctrl+L)');
+  seek.replaceChildren(icon(bad ? 'open' : 'search'), ...alone ? [h('b', { class: 'cutoff' }, atHome() ? tr('Search or enter an address') : p.name)] : []);
 }
 
 // ---------------------------------------------------------------- open
@@ -127,9 +151,11 @@ function hide() {
 function skyPart(w) {
   const d = new Date(), awake = S.tabs.filter(t => t !== cur() && t.ws !== PRIV && t.panes.some(p => live.has(p.id))).length;
   const c = w && kind(w.current.weather_code, w.current.is_day);
+  const p = here();
   return [h('div', { class: 'islesky' }, h('b', { class: 'num' }, clock()), h('span', {}, d.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' })),
     w ? h('button', { class: 'isleair', onclick: e => town(e) }, icon(c[0]), h('b', { class: 'num' }, deg(w.current.temperature_2m)), h('small', {}, c[1])) : secret() ? null : h('button', { class: 'islebtn', onclick: e => town(e) }, tr('Choose a town'))),
   w ? h('div', { class: 'islehours' }, ahead(w.hourly, w.current.time).map(x => h('span', { class: 'num' }, x.at, icon(kind(x.c, x.day)[0]), h('b', {}, deg(x.t))))) : null,
+  p.web ? h('button', { class: 'islerow', onclick: () => { hide(); sitePanel($('#seek')); } }, icon(p.safe ? 'lock' : 'open'), h('span', { class: 'cutoff' }, tr('About {0}', p.name))) : null,
   awake ? h('button', { class: 'islerow', onclick: () => { hide(); sleepAll(); } }, icon('moon'), h('span', {}, tr('Free the memory of {0} background {0|tab|tabs}', awake))) : null].filter(Boolean);
 }
 /** A quick question. The answer stays until the next one; a longer talk belongs in the Lab. */
@@ -162,7 +188,7 @@ async function question(q) {
 function quiet(redraw = true) { clearTimeout(noteT); if (!note) return; note = null; if (redraw) drawIsle(); }
 /** Shows a short message; false when the island is taken, and whoever called shows it some other way. */
 export function isleNote(n) {
-  if (!cur() || !box || exam.on || intro() || hand || open || note?.act || $('#layer .veil,#greet')) return false;
+  if (!cur() || !box || mutes('note') || exam.on || intro() || hand || open || note?.act || $('#layer .veil,#greet')) return false;
   clearTimeout(noteT);
   note = { ...n, id: uid() }; noteT = setTimeout(quiet, n.act ? 8000 : n.go ? 6000 : 3600);
   drawIsle();

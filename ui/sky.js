@@ -96,7 +96,7 @@ export function sky(canvas, mood = 'day', rest = false) {
   };
   const still = rest || matchMedia('(prefers-reduced-motion: reduce)').matches || set.motion === 'off';
   // The wind drops when nobody has touched Shifter for a while or another window is in front.
-  let ready = false, gone = false, dirty = true, clock = t0, pace = still ? 0 : 1, awake = Date.now(), id = 0, last = 0, mean = 16, slow = weak, stuck = still;
+  let ready = false, gone = false, dirty = true, clock = t0, at0 = t0, pace = still ? 0 : 1, awake = Date.now(), id = 0, last = 0, mean = 16, slow = weak, stuck = still, part = 0, calm = 0;
   Promise.all(PLATES.map(plate)).then(l => { if (gone) return; l.forEach(load); ready = true; wake(); }, () => {});
   const seen = () => !stuck && Date.now() - awake < 300000 && info.front !== false;
   const wake = () => { id ||= requestAnimationFrame(draw); };
@@ -110,20 +110,24 @@ export function sky(canvas, mood = 'day', rest = false) {
     if (document.hidden || !dirty && !on && pace < .01) { last = 0; return; }
     wake();
     // Every frame of a usual screen. A machine that cannot keep up gets an even thirty, and one that cannot do that either a still sky.
-    if (!dirty && now - last < (slow ? 30 : 11)) return;
+    if (!dirty && (now < calm || now - last < (slow ? 15 : 5))) return;
     if (last && now - last < 400) { mean += (now - last - mean) * .02; if (mean > 27 && !slow) slow = true; if (mean > 90) stuck = true; }
     const dt = last ? Math.min(.1, (now - last) / 1000) : 0;
-    last = now; dirty = false;
+    last = now;
     pace += ((on ? 1 : 0) - pace) * Math.min(1, dt * 1.6);
     clock += dt * pace;
+    // The clouds move less than a point between two whole pictures, so a picture may arrive in three bands: no frame ever carries all of it.
+    if (dirty || !part) at0 = clock;
     const [w, h] = fit();
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     gl.useProgram(show); gl.viewport(0, 0, w, h);
-    gl.uniform2f(u.R, w, h); gl.uniform1f(u.T, clock);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.uniform2f(u.R, w, h); gl.uniform1f(u.T, at0);
+    if (!dirty) { gl.enable(gl.SCISSOR_TEST); gl.scissor(0, Math.floor(h * part / 3), w, Math.ceil(h / 3) + 1); }
+    gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.SCISSOR_TEST);
+    part = dirty ? 0 : (part + 1) % 3; dirty = false;
     canvas.classList.add('lit');
   }
-  const eye = new ResizeObserver(() => { if (canvas.clientWidth) { dirty = true; awake = Date.now(); wake(); } });
+  const eye = new ResizeObserver(() => { if (canvas.clientWidth) { const [w, h] = fit(); dirty ||= canvas.width !== w || canvas.height !== h; calm = performance.now() + 500; awake = Date.now(); wake(); } });
   eye.observe(canvas);
   const stop = () => { gone = true; t0 = clock; eye.disconnect(); removeEventListener('pointermove', touch); cancelAnimationFrame(id); gl.getExtension('WEBGL_lose_context')?.loseContext(); };
   /** Moves the light between two moods. */

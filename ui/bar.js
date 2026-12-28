@@ -1,14 +1,14 @@
-// The bar above the page: address, downloads, splitting and the panel about a site.
+// The bar above the page: what is done to a page at the left, tools and window buttons at the right, and the panel about a site.
+// The middle, with the island and the search, is island.js.
 import { tr, LOCALE } from './words.js';
 import { icon } from './icons.js';
 import { isWeb, hostOf, $, h, ib, post, uid, ask } from './base.js';
-import { curPane, live, info, atHome, marked, PAGES, title, win, mode, save, cur, has, S, set, dark, oled, allMarks, store, secret } from './state.js';
+import { curPane, live, info, atHome, marked, title, win, mode, save, cur, has, S, set, dark, oled, allMarks, store, secret } from './state.js';
 import { act, openPage, splitNew, labBeside, openSet, devBeside } from './tabs.js';
-import { sideKind, geo, setSide, layout } from './hull.js';
+import { sideKind, setSide, layout } from './hull.js';
 import { fav } from './skin.js';
 import { drawSide } from './side.js';
 import { menu, toast, closeLayer, float, copied } from './float.js';
-import { omni } from './omni.js';
 import { render, redraw } from './pages.js';
 import { storeBar } from './ext.js';
 import { tellKeys, special, keyMenu } from './keys.js';
@@ -19,11 +19,11 @@ import { drawIsle } from './island.js';
 
 export function drawBar() {
   storeBar(); requestAnimationFrame(drawIsle);
-  const p = curPane(), l = live.get(p.id) ?? {}, web = isWeb(p.url), host = hostOf(p.url), safe = !info.trusted?.includes(host), bar = $('#bar');
+  const p = curPane(), l = live.get(p.id) ?? {}, web = isWeb(p.url), bar = $('#bar'), off = k => set.barOff?.includes(k);
   document.body.classList.toggle('home', atHome()); tellKeys();
   const has = marked(p), zoom = Math.round((l.zoom ?? 1) * 100), down = dlButton(), old = $('.dlb', bar);
   // Moving between tabs asks for the bar many times over; it is built again only when it would look different.
-  const sig = JSON.stringify([p.id, p.url, web || title(p), l.load, zoom, has, l.back, l.fwd, win.max, sideKind(), special(p), secret(), dark()]);
+  const sig = JSON.stringify([p.id, p.url, web, l.load, zoom, has, l.back, l.fwd, win.max, sideKind(), special(p), secret(), dark(), set.barOff]);
   if (bar.sig === sig && !!old === !!down) { if (old && old.outerHTML !== down.outerHTML) old.replaceWith(down); return; }
   bar.sig = sig;
   const b = (n, t, f, off, c = '') => { const e = ib(n, t, f, c); e.disabled = !!off; return e; };
@@ -31,19 +31,12 @@ export function drawBar() {
   const go = [b('back', tr('Back (Alt+Left)'), () => act('back'), !l.back), l.fwd ? b('fwd', tr('Forward (Alt+Right)'), () => act('fwd')) : ''];
   const star = () => b('star', has ? tr('Remove bookmark (Ctrl+D)') : tr('Bookmark this page (Ctrl+D)'), () => toggleMark(), !web, has ? 'on full' : ''), again = b(l.load ? 'stop' : 'reload', l.load ? tr('Stop loading (Esc)') : tr('Reload (F5)'), () => act(l.load ? 'stop' : 'reload'), !web);
   const beside = sideKind() === 'full';
-  $('#side .pagekeys')?.replaceChildren(...beside ? [...go, again, star()] : []);
-  const secure = p.url.startsWith('https:') || /^http:\/\/(localhost|127\.)/.test(p.url);
-  const addr = h('div', { class: `addr${l.load ? ' busy' : ''}` },
-    web ? ib(secure ? 'lock' : 'open', secure ? tr('Secure connection. Click to see details') : tr('Connection not encrypted. Click to see details'), e => sitePanel(e.currentTarget), secure ? '' : 'bad') : h('span', { class: 'ib' }, icon(p.url === 'ship:start' ? 'search' : PAGES[p.url.slice(5)]?.[1] ?? 'search')),
-    h('button', { class: 'txt', title: tr('Search or enter an address (Ctrl+L)'), onclick: () => omni() }, web ? h('b', {}, host || p.url) : p.url === 'ship:start' ? tr('Search or enter an address') : h('b', {}, title(p))),
-    web && zoom !== 100 ? h('button', { class: 'chip num', title: tr('Back to 100%'), onclick: () => post('zoom', { id: p.id, z: 1 }) }, `${zoom}%`) : null,
-    web ? [special(p) ? ib('key', tr('Shortcuts for this page (Ctrl+/)'), e => keyMenu(e.currentTarget)) : null, beside ? null : star()] : null,
-    h('span', { class: 'prog' }));
+  $('#side .pagekeys')?.replaceChildren(...beside ? [...go, again, off('star') ? '' : star()] : []);
   const wc = (n, t, a, c = '') => h('button', { class: `wc ${c}`, title: t, 'aria-label': t, onclick: () => post('win', { a }) }, icon(n));
   bar.replaceChildren(
     h('div', { class: 'left' }, sideKind() === 'hide' ? ib('side', tr('Show the sidebar (Ctrl+B)'), toggleRail) : '', ...beside ? [] : [...go, again]),
-    h('div', { class: 'right' }, addr, down, ib('split', tr('Split view (Ctrl+\\)'), e => splitMenu(e.currentTarget)), h('span', { class: 'wcs' }, wc('min', tr('Minimise'), 'min'), wc(win.max ? 'restore' : 'max', win.max ? tr('Restore') : tr('Maximise'), 'max'), wc('x', tr('Close Shifter'), 'close', 'close'))));
-  geo.barL = bar.firstChild.offsetWidth + 8; geo.barR = bar.lastChild.offsetWidth + 2;
+    h('div', { class: 'right' }, web && zoom !== 100 ? h('button', { class: 'chip num', title: tr('Back to 100%'), onclick: () => post('zoom', { id: p.id, z: 1 }) }, `${zoom}%`) : '',
+      web && special(p) ? ib('key', tr('Shortcuts for this page (Ctrl+/)'), e => keyMenu(e.currentTarget)) : '', beside || !web || off('star') ? '' : star(), down, off('split') ? '' : ib('split', tr('Split view (Ctrl+\\)'), e => splitMenu(e.currentTarget)), h('span', { class: 'wcs' }, wc('min', tr('Minimise'), 'min'), wc(win.max ? 'restore' : 'max', win.max ? tr('Restore') : tr('Maximise'), 'max'), wc('x', tr('Close Shifter'), 'close', 'close'))));
 }
 export function toggleRail() { setSide(sideKind() !== 'full' ? 'full' : mode() === 'cinema' ? 'hide' : 'rail'); drawSide(); drawBar(); layout(); save(); }
 function splitMenu(at) {
@@ -55,7 +48,7 @@ function splitMenu(at) {
 const setMenus = t => [...(set.sets ?? []).map(s => ({ text: s.name, icon: 'folder', run: () => openSet(s) })), t.panes.length > 1 && t.ws !== PRIV && { text: tr('Save this set of panes'), icon: 'star', run: () => saveSet(t) }].filter(Boolean);
 export const copyUrl = () => { const p = curPane(); if (!isWeb(p.url)) return; copied(p.url, tr('Address copied')); };
 
-async function sitePanel(at) {
+export async function sitePanel(at) {
   const p = curPane(), host = hostOf(p.url), on = !info.trusted.includes(host), l = live.get(p.id) ?? {}, z = l.zoom ?? 1;
   const zoom = v => { post('zoom', { id: p.id, z: v }); closeLayer(); }, cookies = h('small');
   float(h('div', { class: 'glass panel' }, h('div', { class: 'row' }, fav(p.url), h('h3', { class: 'grow cutoff' }, host)),

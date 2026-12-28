@@ -2,6 +2,14 @@
 
 Versions before 0.5.0 are described in Vietnamese.
 
+## 0.6.1
+
+- Going to the home page and back is smooth. The top bar stays where it is instead of being swallowed by the sky and pushed out again, and the clouds are drawn in small pieces and hold still while tabs change.
+- The island and the search stand together in the middle of the top bar. At rest the island says which site you are on, with its lock, the time and the weather. The button beside it opens the search, and the island draws in while you type.
+- The island is easier to read: solid ink with clear letters, or the colours of Shifter if you prefer.
+- Drag a finished download out of the list into a folder, another app or a web page. The panel no longer lets the page shine through its text.
+- New in Settings: Top bar and tabs. Choose what the island shows and how it looks, where the search opens, which buttons stand in the bar, how tall tabs are, and whether bookmarks show names or icons.
+
 ## 0.6.0
 
 - A new top bar. The middle belongs to an island: the time and the sky, what is playing, files on their way, messages, notifications of websites, and what the AI is doing. Click it to steer the music, look ahead at the weather, ask the AI a quick question or free memory.

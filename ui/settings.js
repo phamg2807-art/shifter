@@ -1,6 +1,6 @@
 // Settings: one section at a time, with a search across all of them.
 import { tr, LANG, LOCALE } from './words.js';
-import { h, empty, ask, post, save, set, store, info, S, icon, ib, size, ENGINES, SITES, TINTS, hostOf, menu, toast, trust, wear, skin, layout, render, redraw, accent, SIDES, sideKind, setSide, openPage, plain, COMMANDS, float, closeLayer, pressed, copied } from './app.js';
+import { h, empty, ask, post, save, set, store, info, S, icon, ib, size, ENGINES, SITES, TINTS, hostOf, menu, toast, trust, wear, skin, layout, render, redraw, accent, SIDES, sideKind, setSide, openPage, plain, COMMANDS, float, closeLayer, pressed, copied, drawBar } from './app.js';
 import { moveView } from './move.js';
 import { homePanel } from './home.js';
 import { openLab } from './lab.js';
@@ -8,7 +8,7 @@ import { goPrivate, PRIV } from './extra.js';
 import { keySheet } from './keys.js';
 import { strokes } from './peek.js';
 import { peopleView } from './many.js';
-import { showStrip } from './strip.js';
+import { showStrip, drawStrip } from './strip.js';
 import { makeDefault, renew } from './renew.js';
 
 let at = 'look', prefs = null;
@@ -16,6 +16,8 @@ const opt = (t, s, c) => h('div', { class: 'opt' }, h('div', {}, t, s ? h('small
 const seg = (now, opts, act, look = 'seg') => h('div', { class: look, role: 'group' }, opts.map(([v, t]) => h('button', { 'aria-pressed': now === v, onclick: b => { pressed(b); act(v); } }, t)));
 const mine = (k, opts, then = () => {}) => seg(set[k], opts, v => { set[k] = v; save('settings'); then(v); });
 const sw = (on, act, name) => h('input', { type: 'checkbox', class: 'sw', checked: on, 'aria-label': name, onchange: v => act(v.target.checked) });
+/** A piece that is there until it is put on the list of those left out. */
+const without = (k, x, name) => sw(!set[k]?.includes(x), v => { set[k] = [...(set[k] ?? []).filter(y => y !== x), ...v ? [] : [x]]; save('settings'); drawBar(); }, name);
 const btn = (t, act, cls = '') => h('button', { class: `btn ${cls}`, onclick: act }, t);
 const pref = async o => { prefs = await ask('prefs', { set: o }); return prefs; };
 const PERM = { 1: tr('Microphone'), 2: 'Camera', 3: tr('Location'), 4: tr('Notifications'), 5: tr('Sensors'), 6: tr('Read the clipboard'), 7: tr('Download several files'), 8: tr('Read and write files'), 9: tr('Autoplay'), 10: tr('Fonts on this computer'), 11: 'MIDI', 12: tr('Window management') };
@@ -47,6 +49,20 @@ const SECTIONS = {
     opt(tr('Default page zoom'), tr('Applies to pages opened from now on'), seg(prefs.set.zoom ?? 1, [[.9, '90%'], [1, '100%'], [1.1, '110%'], [1.25, '125%']], v => pref({ zoom: v }))),
     opt(tr('Set up again'), tr('Go through colour, uses and motion once more'), btn(tr('Open'), () => openPage('hello'))),
   ]],
+  bar: [tr('Top bar and tabs'), 'max', () => [
+    opt(tr('Island at rest'), tr('What it shows while nothing plays and nothing downloads'), mine('isleRest', [[undefined, tr('Site and time')], ['site', tr('Site')], ['air', tr('Time and weather')], ['none', tr('Nothing')]], drawBar)),
+    opt(tr('Look of the island'), '', mine('isleLook', [[undefined, tr('Ink')], ['pane', tr('Same as Shifter')]], drawBar)),
+    opt(tr('Music in the island'), tr('What plays in another tab, with its buttons'), without('isleOff', 'song', tr('Music in the island'))),
+    opt(tr('Downloads in the island'), '', without('isleOff', 'file', tr('Downloads in the island'))),
+    opt(tr('Messages in the island'), tr('Off: they appear at the bottom of the window'), without('isleOff', 'note', tr('Messages in the island'))),
+    opt(tr('Search opens'), '', mine('seekAt', [[undefined, tr('In the top bar')], ['mid', tr('In the middle of the window')]])),
+    opt(tr('Bookmark button'), '', without('barOff', 'star', tr('Bookmark button'))),
+    opt(tr('Split view button'), tr('Ctrl+\\ works either way'), without('barOff', 'split', tr('Split view button'))),
+    opt(tr('Always show the downloads button'), tr('Off: only for a day after a download'), sw(!!set.dlStay, v => { set.dlStay = v; save('settings'); drawBar(); }, tr('Always show the downloads button'))),
+    opt(tr('Height of tabs'), '', mine('tabH', [[30, tr('Low')], [undefined, tr('Medium')], [42, tr('Tall')]], () => { wear(); render(); })),
+    opt(tr('Bookmark tabs'), tr('Your bookmarks as tabs along the bottom edge'), sw(set.strip !== false, v => { showStrip(v); show(); }, tr('Bookmark tabs'))),
+    set.strip !== false ? opt(tr('Names of bookmarks'), '', mine('stripLook', [[undefined, tr('While there is room')], ['name', tr('Always#names')], ['icon', tr('Icons only')]], drawStrip)) : '',
+  ]],
   home: [tr('Personalize'), 'home', () => [
     opt(tr('Your home page and themes'), tr('Make themes of your own, use a picture or a video as the background, drag the parts of the page where you want them, add songs.'), btn(tr('Open'), homePanel, 'go')),
     opt(tr('Reset shortcuts'), tr('Go back to the sites you open most'), btn(tr('Reset'), () => { set.tiles = null; save('settings'); toast(tr('Shortcuts follow your history again')); })),
@@ -55,7 +71,6 @@ const SECTIONS = {
   start: [tr('Startup and tabs'), 'bolt', () => [
     opt(tr('When Shifter opens'), '', mine('boot', [['last', tr('Reopen my tabs')], ['new', tr('Also open home')]])),
     opt(tr('Preview when pointing at a tab'), tr('Previews stay in memory only and are gone when Shifter closes'), sw(set.card, v => { set.card = v; save('settings'); }, tr('Previews'))),
-    opt(tr('Bookmark tabs'), tr('Your bookmarks as tabs along the bottom edge'), sw(set.strip !== false, v => showStrip(v), tr('Bookmark tabs'))),
     opt(tr('Put background tabs to sleep after'), tr('Sleeping tabs use no CPU'), mine('sleep', [[5, tr('5 min')], [10, tr('10 min')], [30, tr('30 min')], [0, tr('Never sleep')]])),
     opt(tr('Free all RAM of sleeping tabs after'), tr('The tab reloads when you come back, at the same place. Tabs with unsent text or sound are kept.'), mine('drop', [[5, tr('5 min')], [15, tr('15 min')], [30, tr('30 min')], [60, tr('1 hour')], [240, tr('4 hours')], [0, tr('Never')]])),
     opt(tr('Mouse gestures'), tr('Hold the right button and draw a stroke on the page. Turn this off if you often drag with the right button in maps or games.'), sw(!!set.strokes, v => { set.strokes = v; save('settings'); post('strokes', { on: v }); show(); }, tr('Mouse gestures'))),
@@ -88,7 +103,7 @@ const SECTIONS = {
       opt(tr('Save passwords'), '', sw(prefs.set.passwords !== false, v => pref({ passwords: v }), tr('Save passwords'))),
       opt(tr('Save addresses and forms'), '', sw(prefs.set.forms !== false, v => pref({ forms: v }), tr('Save forms'))),
       h('h2', {}, tr('Sites where ads are allowed')),
-      info.trusted.length ? info.trusted.map(t => h('div', { class: 'li' }, icon('globe'), h('span', { class: 'm' }, t), ib('x', tr('Block ads again on {0}', t), () => { trust(t, false); show(); }))) : h('p', { class: 's' }, tr('None yet. Click the lock in the address bar to add one.')),
+      info.trusted.length ? info.trusted.map(t => h('div', { class: 'li' }, icon('globe'), h('span', { class: 'm' }, t), ib('x', tr('Block ads again on {0}', t), () => { trust(t, false); show(); }))) : h('p', { class: 's' }, tr('None yet. Click the lock in the island to add one.')),
       h('h2', {}, tr('Clear browsing data')),
       opt(tr('Time range'), '', seg(span, [[3600, tr('1 hour')], [86400, tr('1 day')], [604800, tr('7 days')], [0, tr('All time')]], v => { span = v; })),
       ...Object.entries(kinds).map(([k, [n]]) => h('label', { class: 'li' }, h('input', { type: 'checkbox', class: 'tick', checked: on.has(k), onchange: v => v.target.checked ? on.add(k) : on.delete(k) }), h('span', { class: 'm' }, n))),

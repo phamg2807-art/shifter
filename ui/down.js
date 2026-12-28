@@ -43,10 +43,16 @@ const drop = d => { send(d, 'cancel'); if (d.state || d.tube) { dls.delete(d.key
 const again = d => { if (d.key) dls.delete(d.key); d.tube ? tubeGet({ ...d.tube, priv: d.priv }) : openTab(d.url); changed(); };
 const forget = async d => { if (d.key) dls.delete(d.key); await ask('dlsdel', { path: d.path }); await past(); changed(); };
 
+/** A finished file goes with the pointer into a folder, another app or the page. The host carries it, as only Windows can hand a file over. */
+function pull(v, path) {
+  const ends = ['pointerup', 'pointercancel'], end = () => { removeEventListener('pointermove', go); ends.forEach(k => removeEventListener(k, end)); };
+  const go = m => { if (Math.hypot(m.clientX - v.clientX, m.clientY - v.clientY) < 6) return; end(); closeLayer(); post('carry', { path }); };
+  addEventListener('pointermove', go); ends.forEach(k => addEventListener(k, end));
+}
 /** One file. `tell` brings the numbers up to date without building the row anew. */
 export function fileRow(d) {
   const k = stage(d), line = h('small', { class: `num cutoff${k === 'cut' ? ' bad' : ''}` }), fill = h('i'), done = k === 'done';
-  const e = h('div', { class: `dl ${k}` }, sheet(d.path),
+  const e = h('div', { class: `dl ${k}`, onpointerdown: v => done && !v.button && !v.target.closest('.ib') && pull(v, d.path) }, sheet(d.path),
     done ? h('button', { class: 'm', title: d.path, onclick: () => { closeLayer(); openFile(d.path); } }, h('b', { class: 'cutoff' }, nameOf(d.path)), line) : h('div', { class: 'm' }, h('b', { class: 'cutoff', title: d.path }, nameOf(d.path)), line, h('span', { class: 'barx' }, fill)),
     k === 'on' && d.tube ? null : k === 'on' ? ib('pause', tr('Pause'), () => send(d, 'pause')) : done ? ib('folder', tr('Show in folder'), () => { closeLayer(); openFile(d.path, true); }) : d.more ? ib('play', tr('Resume'), () => send(d, 'resume')) : ib('reload', tr('Download again'), () => again(d)),
     done ? ib('x', tr('Take off the list'), () => forget(d), 'late') : ib('x', tr('Cancel download'), () => drop(d)));
@@ -89,7 +95,7 @@ const turn = b => { const l = busy(), k = share(l), v = $('.loop .v', b); if (!v
 /** There while a file is on its way, and for a day after the last one. */
 export function dlButton() {
   const n = busy().length;
-  if (!dls.size && !(kept[0]?.at > Date.now() / 1000 - 86400)) return '';
+  if (!dls.size && !set.dlStay && !(kept[0]?.at > Date.now() / 1000 - 86400)) return '';
   const b = ib('down', n ? tr('Downloading {0} {0|file|files} (Ctrl+J)', n) : tr('Downloads (Ctrl+J)'), e => downPanel(e.currentTarget), `dlb${n ? ' on' : fresh ? ' fresh' : ''}`);
   b.setAttribute('aria-haspopup', 'dialog');
   if (n) { b.append(shape('svg', { class: 'loop', viewBox: '0 0 32 32', 'aria-hidden': true }, shape('circle', { cx: 16, cy: 16, r: 13.5 }), shape('circle', { class: 'v', cx: 16, cy: 16, r: 13.5, pathLength: 1 }))); turn(b); }
