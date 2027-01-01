@@ -54,6 +54,20 @@ pub fn place(a: &App, id: &str, p: &Pane, r: RECT, ms: i64) -> Result<()> {
 /// Whether the page is playing sound.
 pub fn loud(p: &Pane) -> bool { p.view.wv.cast::<ICoreWebView2_8>().is_ok_and(|w| flag(|b| unsafe { w.IsDocumentPlayingAudio(b) })) }
 
+/// Whether a page may sit at low memory usage: off-screen (or minimised) and silent, not loading or freed.
+fn should_low_memory(shown: bool, minimised: bool, loud: bool, busy: bool, freed: bool) -> bool {
+    !freed && !loud && !busy && (!shown || minimised)
+}
+
+/// Switches a page's WebView2 memory target level when it differs from the last applied level.
+pub fn set_memory(p: &Pane, low: bool) {
+    if p.low.get() == low { return; }
+    let level = if low { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW } else { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL };
+    if p.view.wv.cast::<ICoreWebView2_19>().and_then(|m| unsafe { m.SetMemoryUsageTargetLevel(level) }).is_ok() {
+        p.low.set(low);
+    }
+}
+
 /// How long a page stays drawn after it left the screen. Going back and forth between tabs then finds it whole, not blank.
 const WARM: u64 = 12_000;
 
@@ -67,13 +81,10 @@ fn show(a: &'static App, id: &str, p: &Rc<Pane>, on: bool, dir: f32, covered: bo
     p.typed.set(false);
     let epoch = p.epoch.get() + 1;
     p.epoch.set(epoch);
-    let memory = p.view.wv.cast::<ICoreWebView2_19>();
     unsafe {
         if on {
             p.view.base.SetIsVisible(true)?;
-            if let Ok(m) = memory {
-                let _ = m.SetMemoryUsageTargetLevel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL);
-            }
+            set_memory(p, false);
             p.holder.SetIsVisible(true)?;
             let kids = a.comp.pages.Children()?;
             kids.Remove(&p.holder)?;
@@ -90,10 +101,8 @@ fn show(a: &'static App, id: &str, p: &Rc<Pane>, on: bool, dir: f32, covered: bo
             later(gone + if light(a) { 0 } else { WARM }, move |app| {
                 let Some(p) = same(app, &id) else { return };
                 let _ = p.view.base.SetIsVisible(false);
-                if !loud(&p) {
-                    if let Ok(m) = p.view.wv.cast::<ICoreWebView2_19>() {
-                        let _ = m.SetMemoryUsageTargetLevel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW);
-                    }
+                if should_low_memory(p.shown.get(), SMALL.get(), loud(&p), p.busy.get(), p.freed.get()) {
+                    set_memory(&p, true);
                 }
             });
         }
@@ -105,13 +114,32 @@ thread_local!(static SMALL: Cell<bool> = const { Cell::new(false) });
 /// With the window minimised, the open pages rest like any hidden tab; one that plays sound goes on.
 pub fn minimised(a: &'static App, on: bool) {
     if SMALL.replace(on) == on { return; }
-    let rest = |a: &App, on: bool| for p in a.panes.borrow().values().filter(|p| p.shown.get() && !(on && loud(p))) {
-        unsafe {
-            let _ = p.view.base.SetIsVisible(!on);
-            if let Ok(m) = p.view.wv.cast::<ICoreWebView2_19>() { let _ = m.SetMemoryUsageTargetLevel(if on { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW } else { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL }); }
-        }
+    let rest = |a: &App, on: bool| for p in a.panes.borrow().values().filter(|p| p.shown.get() && !p.freed.get() && !(on && loud(p))) {
+        unsafe { let _ = p.view.base.SetIsVisible(!on); }
+        set_memory(p, on);
     };
     if on { later(WARM, move |a| if SMALL.get() { rest(a, true) }) } else { rest(a, false) }
+}
+
+/// Adjusts memory mode when background or minimised audio starts or stops.
+fn audio_changed(id: &str, p: &Rc<Pane>, on: bool) {
+    if p.freed.get() { return; }
+    p.seen.set(std::time::Instant::now());
+    if on {
+        p.asleep.set(false);
+        set_memory(p, false);
+    } else if !p.shown.get() || SMALL.get() {
+        let epoch = p.epoch.get();
+        let id = id.to_string();
+        // Wait WARM before lowering so short gaps between tracks never thrash memory mode.
+        later(WARM, move |app| {
+            let Some(p) = app.panes.borrow().get(&id).filter(|p| p.epoch.get() == epoch).cloned() else { return };
+            if should_low_memory(p.shown.get(), SMALL.get(), loud(&p), p.busy.get(), p.freed.get()) {
+                unsafe { let _ = p.view.base.SetIsVisible(false); }
+                set_memory(&p, true);
+            }
+        });
+    }
 }
 
 /// Gives back the memory of pages nobody looks at. A process that also draws something else stays, so such a page is closed instead.
@@ -138,6 +166,8 @@ pub fn free(a: &'static App, ids: Vec<String>) {
 /// A page whose process was ended starts again where it was.
 fn wake(p: &Pane, url: &str) {
     p.freed.set(false);
+    p.asleep.set(false);
+    set_memory(p, false);
     p.seen.set(std::time::Instant::now());
     unsafe { let _ = if read(|x| p.view.wv.Source(x)) == url { p.view.wv.Reload() } else { p.view.wv.Navigate(&HSTRING::from(url)) }; }
 }
@@ -168,6 +198,7 @@ pub fn open(a: &'static App, id: String, url: String, private: bool, then: Optio
             seen: Cell::new(std::time::Instant::now()),
             busy: Cell::new(false),
             asleep: Cell::new(false),
+            low: Cell::new(false),
             typed: Cell::new(false),
             freed: Cell::new(false),
             press: Default::default(),
@@ -525,6 +556,9 @@ fn arrived(a: &'static App, id: &str, p: &Rc<Pane>) -> Result<()> {
             if let Some(p) = w.upgrade() {
                 p.busy.set(false);
                 p.seen.set(std::time::Instant::now());
+                if should_low_memory(p.shown.get(), SMALL.get(), loud(&p), false, p.freed.get()) {
+                    set_memory(&p, true);
+                }
                 if p.raised.replace(false) && !ok {
                     emit(json!({"t": "nohttps", "id": i, "url": *p.nav.borrow()}));
                 }
@@ -634,10 +668,14 @@ fn state(_: &'static App, id: &str, p: &Rc<Pane>) -> Result<()> {
     unsafe {
         let t = &mut 0i64;
         let wv = &p.view.wv;
-        let i = id.to_string();
+        let (w, i) = (Rc::downgrade(p), id.to_string());
         wv.cast::<ICoreWebView2_8>()?.add_IsDocumentPlayingAudioChanged(&IsDocumentPlayingAudioChangedEventHandler::create(Box::new(move |wv, _| {
-            if let Some(w) = wv.and_then(|w| w.cast::<ICoreWebView2_8>().ok()) {
-                emit(json!({"t": "audio", "id": i, "on": flag(|b| w.IsDocumentPlayingAudio(b))}));
+            if let Some(w_audio) = wv.and_then(|w| w.cast::<ICoreWebView2_8>().ok()) {
+                let on = flag(|b| w_audio.IsDocumentPlayingAudio(b));
+                emit(json!({"t": "audio", "id": i, "on": on}));
+                if let Some(p) = w.upgrade() {
+                    audio_changed(&i, &p, on);
+                }
             }
             Ok(())
         })), t)?;
@@ -892,4 +930,20 @@ fn asks(a: &'static App, id: &str, p: &Rc<Pane>) -> Result<()> {
 fn knows_youtube() {
     assert!(["youtube.com", "m.youtube.com", "www.youtube-nocookie.com"].iter().all(|h| is_tube(h)));
     assert!(!["notyoutube.com", "youtube.com.vn", "google.com"].iter().any(|h| is_tube(h)));
+}
+
+#[test]
+fn lowers_memory_only_for_quiet_offscreen_pages() {
+    // Hidden and loaded, silent: lowers memory (including background-opened tabs and post-audio tabs).
+    assert!(should_low_memory(false, false, false, false, false));
+    // Active tab on a minimised window that is silent: lowers memory.
+    assert!(should_low_memory(true, true, false, false, false));
+    // Active visible tab stays at normal memory.
+    assert!(!should_low_memory(true, false, false, false, false));
+    // Playing audio stays at normal memory, whether hidden or minimised.
+    assert!(!should_low_memory(false, false, true, false, false));
+    assert!(!should_low_memory(true, true, true, false, false));
+    // Still loading or already freed: do not touch memory target.
+    assert!(!should_low_memory(false, false, false, true, false));
+    assert!(!should_low_memory(false, false, false, false, true));
 }

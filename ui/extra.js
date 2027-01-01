@@ -96,7 +96,10 @@ export async function pageMenu(m) {
   // What is left comes from extensions and pages: kept, one step away when there is a lot of it.
   const rest = [...all.values()].flatMap(x => x.kids?.length || x.name === 'moreTools' ? x.kids.filter(k => !k.sep && k.on && !SKIP.has(k.name)) : [x]).filter(x => x.label).map(x => row([NAMES[x.name]?.[1] ?? (x.check ? 'check' : 'chev'), NAMES[x.name]?.[0] ?? x.label, native(x), x.key]));
   if (rest.length) out.push(rest.length <= 4 ? rest : [h('details', { ontoggle: over }, h('summary', {}, icon('chev'), tr('Add')), rest)]);
-  group(code);
+  group(has('dev') && !priv ? ['code', tr('Inspect element'), done(async () => {
+    const { inspectAt } = await import('./dev.js');
+    await inspectAt(p.id, m.x / z, m.y / z);
+  })] : code);
   ctx.open = false; // the menu opened now belongs to a new request
   const s = devicePixelRatio, e = h('div', { class: 'glass menu ctx', role: 'menu' }, head, bar, out.map(g => [h('hr'), g]));
   arrows(e);

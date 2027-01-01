@@ -10,6 +10,15 @@ const KEY: &[u8] = include_bytes!("renew.der");
 const MOST: u64 = 200 << 20;
 const HERE: &str = env!("CARGO_PKG_VERSION");
 
+#[test]
+fn compares_release_numbers_numerically() {
+    for old in ["0.6.4", "0.6.12", "0.6.17"] {
+        assert!(ext::later("0.6.18", old));
+        assert!(!ext::later(old, "0.6.18"));
+    }
+    assert!(!ext::later("0.6.18", "0.6.18"));
+}
+
 /// Tests serve releases of their own; those need the maker's signature like any other.
 fn from() -> String { std::env::var("SHIP_UPDATE").unwrap_or(FROM.into()) }
 

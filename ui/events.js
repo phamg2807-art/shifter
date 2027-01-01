@@ -15,7 +15,7 @@ import { redraw, render, drawPages } from './pages.js';
 import { downTold } from './down.js';
 import { meld } from './tree.js';
 import { newWindow } from './many.js';
-import { find, findNext, overview, snapSoon, found } from './quick.js';
+import { find, findNext, overview, refreshOverview, snapSoon, found } from './quick.js';
 import { read } from './read.js';
 import { toggleDock, dock } from './dock.js';
 import { goPrivate, pageMenu, leavePrivate } from './extra.js';
@@ -55,11 +55,11 @@ const EV = {
   done(m, t, p, l) { if (m.title && !p.title) { p.title = m.title; save(); } snapSoon(p); l.load = false; l.blocked = m.n; info.blocked = m.all; },
   blocked(m, t, p, l) { l.blocked = m.n; info.blocked = m.all; },
   zoom(m, t, p, l) { l.zoom = m.z; },
-  audio(m, t, p, l) { l.audio = m.on; },
+  audio(m, t, p, l) { l.audio = m.on; refreshOverview(); },
   icon(m) { iconRev.set(m.host, Date.now()); tones.delete(m.host); },
   edge(m, t, p, l) { const now = performance.now(); l.flow = now - (l.edgeAt ?? 0) < 400; l.edgeAt = now; l.edge = m.v; if (m.f) l.foot = m.f; },
   // Nobody looked at it for a while: it sleeps, and much later it gives all its memory back.
-  rest(m, t, p, l) { if (m.gone) { gone(p); render(); } else l.asleep = true; },
+  rest(m, t, p, l) { if (m.gone) { gone(p); render(); } else l.asleep = true; refreshOverview(); },
 };
 const paneWaits = new Map();
 /** Resolves when a page opened outside any tab has finished loading. */

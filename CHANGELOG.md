@@ -2,6 +2,15 @@
 
 Versions before 0.5.0 are described in Vietnamese.
 
+## 0.6.18
+
+- Find audible and sleeping tabs in the tab overview. Light mode skips preview captures.
+- Inspect elements and review connection details in Shifter Dev Tools.
+- Local commands are off by default and require Windows confirmation each time. Scheduled workflows cannot run shell commands unattended.
+- WebView2 can use Microsoft SmartScreen again. Addresses and download information may be sent to Microsoft.
+- Restored windows redraw the full sky. The onboarding sun stays in position during transitions.
+- Network errors now offer recovery steps and diagnostic details in English and Vietnamese.
+
 ## 0.6.12
 
 - The home page keeps its search and its widgets when it stands beside another page.

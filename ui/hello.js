@@ -1,6 +1,6 @@
 // First run: a small Shifter hangs in the sky as a window frame. Every choice shapes it, and at the end it grows into the real one.
 import { tr, LOCALE } from './words.js';
-import { h, set, save, info, S, cur, icon, mark, wear, render, post, TINTS, MODES, go, closeTab, uid, accent, dark, size, lite, shape, pressed } from './app.js';
+import { h, set, save, info, S, cur, icon, mark, wear, render, post, TINTS, MODES, go, closeTab, uid, accent, dark, size, lite, shape, pressed, pace } from './app.js';
 import { langs } from './settings.js';
 import { sky } from './sky.js';
 import { moveView, restart } from './move.js';
@@ -83,26 +83,38 @@ export function helloPage(e, p) {
     const path = shape('svg', { class: 'arc', viewBox: '0 0 600 100', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, shape('path', { d: 'M0 100C150 -30 450 -30 600 100' }));
     const stops = h('div', { class: 'stops', role: 'group' }, LOOKS.map(([, n, x]) => h('button', { onclick: () => slide(x) }, n)));
     const day = h('div', { class: 'sunway' }, path, sun);
-    const put = () => {
+    let turn = 0; // the newest movement of the sun; an older one stops
+    /** Puts the sun where `v` says. `pick`: the hour under it becomes the theme. */
+    const put = (pick = true) => {
       const t = v, u = 1 - t, x = 450 * u * u * t + 1350 * u * t * t + 600 * t ** 3, y = 100 * (u ** 3 + t ** 3) - 90 * u * t, k = Math.min(1, Math.max(0, (v - .3) / .25));
       sun.style.left = `${x / 6}%`; sun.style.top = `${y}%`;
       bite.setAttribute('cx', 100 - 48 * k); body.style.fill = `color-mix(in srgb,#eef2ff ${k * 100}%,#ffd23f)`;
       const n = v < .33 ? 0 : v < .7 ? 1 : 2;
       [...stops.children].forEach((b, i) => b.setAttribute('aria-pressed', i === n)); sun.setAttribute('aria-valuenow', n); sun.setAttribute('aria-valuetext', LOOKS[n][1]);
       light();
-      if (set.theme !== LOOKS[n][0]) { set.theme = LOOKS[n][0]; save('settings'); render(); dye(); }
+      if (pick && set.theme !== LOOKS[n][0]) { set.theme = LOOKS[n][0]; save('settings'); render(); dye(); }
     };
-    const slide = to => { const from = v, t0 = performance.now(), f = now => { const x = Math.min(1, (now - t0) / 700), q = 1 - (1 - x) ** 3; v = from + (to - from) * q; put(); if (x < 1 && day.isConnected) requestAnimationFrame(f); }; requestAnimationFrame(f); };
+    const slide = (to, pick) => {
+      const from = v, t0 = performance.now(), ms = pace(700), own = ++turn;
+      const f = now => {
+        if (own !== turn) return;
+        const x = ms && day.isConnected ? Math.min(1, Math.max(0, (now - t0) / ms)) : 1; // leaving the step early still lands on the choice
+        v = from + (to - from) * (1 - (1 - x) ** 3); put(pick);
+        if (x < 1) requestAnimationFrame(f);
+      };
+      requestAnimationFrame(f);
+    };
     sun.onpointerdown = d => {
-      sun.setPointerCapture(d.pointerId); sun.classList.add('held');
-      sun.onpointermove = m => { const r = day.getBoundingClientRect(); v = Math.min(.98, Math.max(.02, (m.clientX - r.x) / r.width)); put(); };
+      const at = m => { const r = day.getBoundingClientRect(); return (m.clientX - r.x) / r.width; }, off = v - at(d); // held where it was caught
+      turn++; sun.setPointerCapture(d.pointerId); sun.classList.add('held');
+      sun.onpointermove = m => { v = Math.min(.98, Math.max(.02, at(m) + off)); put(); };
       sun.onpointerup = sun.onpointercancel = () => { sun.onpointermove = null; sun.classList.remove('held'); };
     };
     sun.onkeydown = k => { const d = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[k.key]; if (!d) return; k.preventDefault(); const n = LOOKS.findIndex(l => l[0] === set.theme); slide(LOOKS[Math.min(2, Math.max(0, (n < 0 ? 0 : n) + d))][2]); };
     const w = S.ws.find(x => x.id === S.cur), dots = h('div', { class: 'dots big' });
     const dye = () => dots.replaceChildren(...Object.entries(TINTS).map(([k, t]) => h('button', { title: t[0], 'aria-label': tr('{0} colour', t[0]), style: `--c:${accent(k)}`, 'aria-pressed': w.tint === k, onclick: () => { w.tint = k; set.oneTint = ''; save(); save('settings'); render(); dye(); mini.paint(); } })));
-    dye(); setTimeout(put);
-    return [day, h('h1', {}, tr('Drag the sun to the hour you like')), h('p', {}, tr('Light by day, dark by evening, pure black at night for OLED screens.')), h('div', { class: 'under' }, stops, h('button', { class: 'btn', onclick: () => { set.theme = 'auto'; save('settings'); v = dark() ? .5 : .12; light(); render(); draw(); } }, tr('Follow Windows'))), h('p', {}, tr('Your colour')), dots];
+    dye(); put(false);
+    return [day, h('h1', {}, tr('Drag the sun to the hour you like')), h('p', {}, tr('Light by day, dark by evening, pure black at night for OLED screens.')), h('div', { class: 'under' }, stops, h('button', { class: 'btn', onclick: () => { set.theme = 'auto'; save('settings'); render(); dye(); slide(dark() ? .5 : .12, false); } }, tr('Follow Windows'))), h('p', {}, tr('Your colour')), dots];
   };
 
   // ---------------------------------------------------------------- what it is for

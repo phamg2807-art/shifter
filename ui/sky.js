@@ -117,9 +117,13 @@ export function sky(canvas, mood = 'day', rest = false) {
     pace += ((on ? 1 : 0) - pace) * Math.min(1, dt * 1.6);
     clock += dt * pace;
     // The clouds move less than a point between two whole pictures, so a picture may arrive in three bands: no frame ever carries all of it.
-    if (dirty || !part) at0 = clock;
     const [w, h] = fit();
-    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    // A frame can run before ResizeObserver. Resizing clears every band.
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w; canvas.height = h;
+      dirty = true;
+    }
+    if (dirty || !part) at0 = clock;
     gl.useProgram(show); gl.viewport(0, 0, w, h);
     gl.uniform2f(u.R, w, h); gl.uniform1f(u.T, at0);
     if (!dirty) { gl.enable(gl.SCISSOR_TEST); gl.scissor(0, Math.floor(h * part / 3), w, Math.ceil(h / 3) + 1); }
@@ -129,7 +133,9 @@ export function sky(canvas, mood = 'day', rest = false) {
   }
   const eye = new ResizeObserver(() => { if (canvas.clientWidth) { const [w, h] = fit(); dirty ||= canvas.width !== w || canvas.height !== h; calm = performance.now() + 650; awake = Date.now(); wake(); } });
   eye.observe(canvas);
-  const stop = () => { gone = true; t0 = clock; eye.disconnect(); removeEventListener('pointermove', touch); cancelAnimationFrame(id); gl.getExtension('WEBGL_lose_context')?.loseContext(); };
+  const resume = () => { if (!document.hidden) { dirty = true; last = 0; wake(); } };
+  document.addEventListener('visibilitychange', resume);
+  const stop = () => { gone = true; t0 = clock; eye.disconnect(); document.removeEventListener('visibilitychange', resume); removeEventListener('pointermove', touch); cancelAnimationFrame(id); gl.getExtension('WEBGL_lose_context')?.loseContext(); };
   /** Moves the light between two moods. */
   stop.turn = (a, b, x) => { paint(a, b, x); dirty = true; wake(); };
   return stop;

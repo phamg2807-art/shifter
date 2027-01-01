@@ -501,6 +501,10 @@ html:not(.dark) .fav.glare img{background:#28324a;box-shadow:0 0 0 2px #28324a}.
 .allbar{flex:none;display:grid;grid-template-columns:32px minmax(0,1fr) minmax(0,440px) minmax(0,1fr) 32px;align-items:center;gap:12px;height:60px;padding:6px 150px 0 20px;margin-right:-118px;color:var(--dim);app-region:drag}.allbar>*{app-region:no-drag}.allbar .find{height:42px;border-radius:21px;box-shadow:none;background:var(--wash)}
 /* The window can always be moved aside, sized and closed, whatever lies over the rest. */
 body:has(#layer .veil) #bar{z-index:21;pointer-events:none}body:has(#layer .veil) .wcs{pointer-events:auto}body:has(#layer :is(.sheet-all,.cropper)) #bar>:is(.left,.mid),body:has(#layer :is(.sheet-all,.cropper)) #bar .right>:not(.wcs){visibility:hidden}
+.sheet-all .tabfilters{align-self:center;margin:4px 0 0;gap:2px}
+.tabfilters button{display:flex;align-items:center;gap:7px;padding:6px 12px;border-radius:12px}
+.tabfilters button[aria-pressed=true]{color:var(--blue)}
+.tabfilters .num{font-size:12px}.tabfilters button:focus-visible{outline:2px solid var(--blue)}
 .all{flex:1;overflow:auto;padding:4px 28px 32px}.all h2{display:flex;align-items:center;gap:9px;font-size:14px;font-weight:500;margin:18px 0 12px;color:var(--ink)}.all h2 svg{color:var(--c)}
 .allgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:18px}
 .tcard{min-width:0;display:grid;align-content:start;grid-template-columns:minmax(0,1fr);gap:4px;padding:6px 6px 4px;border-radius:19px;cursor:pointer;transition:background .2s,box-shadow .2s,transform .4s var(--spring)}
@@ -756,3 +760,16 @@ body:has(#layer .omni:not([data-top],.at)) #hub{opacity:0;pointer-events:none}
 .isleask{display:flex;align-items:center;gap:9px;height:40px;padding:0 4px 0 12px;border-radius:20px;background:var(--wash)}.isleask>svg.i{color:var(--dim);width:16px;height:16px}.isleask input{flex:1;min-width:0;height:100%}.isleask input::placeholder{color:var(--faint)}
 .isleout{max-height:min(280px,40vh);overflow:auto;padding:0 6px 8px;line-height:1.55;display:grid;gap:7px;justify-items:start;user-select:text;overflow-wrap:anywhere}.isleout>*{max-width:100%;min-width:0}.isleout>small{color:var(--dim)}.isleout ul,.isleout ol{padding-left:18px}
 .sings{position:absolute;right:5px;top:5px;width:6px;height:6px;border-radius:50%;background:var(--blue)}.space[data-into]{background:var(--lift);box-shadow:0 0 0 2px var(--blue);color:var(--c)}
+
+/* Shifter inspector */
+.dt header .seg{flex-wrap:wrap;max-width:100%}
+.dt .devfacts{display:grid;grid-template-columns:minmax(90px,36%) minmax(0,1fr);margin:12px 0 20px;background:var(--wash);border-radius:14px;padding:6px 12px}
+.dt .devfacts>*{padding:7px 0;overflow-wrap:anywhere;margin:0;user-select:text}
+.dt .devfacts dt{color:var(--dim);padding-right:9px}
+.dt .devfacts dd,.dt .nodepick{font:12px/1.55 Consolas,monospace}
+.dt .nodepick{display:block;text-align:left;padding:5px 9px;max-width:100%;overflow-wrap:anywhere;border-radius:8px;color:var(--blue)}
+.dt .nodepick:hover,.dt .nodepick:focus-visible{background:var(--wash)}
+.dt .v-dom input{flex:1;min-width:0;padding:9px 12px;background:var(--wash);border-radius:12px}
+.dt .v-dom nav{display:flex;flex-wrap:wrap;margin-top:12px}
+.dt .v-dom nav button:last-child{background:var(--wash);font-weight:600}
+.dt :is(.v-dom,.v-security) h3{margin:16px 0 8px;overflow-wrap:anywhere}

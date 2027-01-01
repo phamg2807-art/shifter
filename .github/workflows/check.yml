@@ -19,6 +19,9 @@ jobs:
         with: { node-version: 24 }
       - run: node tests/wires.test.mjs
       - run: node tests/home.test.mjs
+      - run: node tests/math.test.mjs
+      - run: node tests/overview.test.mjs
+      - run: node tests/sky.test.mjs
       - run: node tests/talk.test.mjs
       - run: node tests/tree.test.mjs
       - run: node tests/youtube.test.mjs

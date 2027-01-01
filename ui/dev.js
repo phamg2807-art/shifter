@@ -1,22 +1,23 @@
 // Dev Tools: what every open website is doing right now, read from its process and over the DevTools protocol.
 import { tr, LOCALE } from './words.js';
+import { PRIV } from './extra.js';
 import { h, empty, ask, post, S, live, cur, title, hostOf, isWeb, fav, icon, ib, size, toast, activate, act, doze, render, wipeSite, menu, spark, pressed, copied } from './app.js';
 
-const TABS = [['sum', tr('Overview'), 'pulse'], ['net', tr('Network'), 'net'], ['log', 'Console', 'term'], ['store', tr('Storage'), 'db'], ['proc', tr('Processes'), 'chip']];
+const TABS = [['sum', tr('Overview'), 'pulse'], ['dom', tr('Elements'), 'code'], ['security', tr('Security'), 'shield'], ['net', tr('Network'), 'net'], ['log', 'Console', 'term'], ['store', tr('Storage'), 'db'], ['proc', tr('Processes'), 'chip']];
 let tab = 'sum', pick = null, root = null;
 const seen = new Map(); // pane id -> { net: Map, log: [], hist: {}, t0 }
 const data = id => seen.get(id) ?? seen.set(id, { net: new Map(), log: [], hist: { cpu: [], mem: [], heap: [], fps: [] } }).get(id);
 const cdp = (m, p = {}, id = pick) => ask('cdp', { id, m, p });
 /** Runs an expression in the page and returns its plain value. */
 const run = async (expression, more = {}) => (await cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true, ...more })).result?.value;
-const pages = () => S.tabs.flatMap(t => t.panes.filter(p => isWeb(p.url)).map(p => [t, p]));
+const pages = () => S.tabs.filter(t => (t.ws === PRIV) === (S.cur === PRIV)).flatMap(t => t.panes.filter(p => isWeb(p.url)).map(p => [t, p]));
 const ms = v => v == null || !isFinite(v) ? '–' : v >= 1000 ? `${(v / 1000).toFixed(2)} s` : `${Math.round(v)} ms`;
 const num = v => v == null ? '–' : Math.round(v).toLocaleString(LOCALE);
 
 export function devPage(e) {
   root = e;
   const beside = cur().panes.find(p => isWeb(p.url));
-  if (beside) pick = beside.id;
+  if (beside) pick = target?.id ?? beside.id;
   if (!pages().some(([, p]) => p.id === pick)) pick = pages().find(([, p]) => live.has(p.id))?.[1].id ?? null;
   const list = h('div', { class: 'sites' }), total = h('p', { class: 'soft num' }), head = h('header'), body = h('section');
   e.append(h('div', { class: 'dt' }, h('aside', {}, h('h1', {}, 'Dev Tools'), total, list), h('div', { class: 'main' }, head, body)));
@@ -68,7 +69,94 @@ export function devPage(e) {
 }
 const push = (l, v) => { l.push(v); if (l.length > 60) l.shift(); };
 
+// Read only the selected branch, in a world isolated from the site's scripts.
+let target;
+async function inspectWorld(id, fn, arg) {
+  const { frameTree } = await cdp('Page.getFrameTree', {}, id);
+  const { executionContextId } = await cdp('Page.createIsolatedWorld', { frameId: frameTree.frame.id, worldName: 'shifter-inspect' }, id);
+  const r = await cdp('Runtime.evaluate', { contextId: executionContextId, expression: '(' + fn + ')(' + JSON.stringify(arg) + ')', returnByValue: true }, id);
+  if (r.exceptionDetails) throw Error('DOM');
+  return r.result.value;
+}
+function branch({ path, selector, point }) {
+  let el = document.documentElement;
+  if (point) el = document.elementFromPoint(...point);
+  else if (selector) el = document.querySelector(selector);
+  else for (const i of path) el = el?.children[i];
+  if (!el) return null;
+  const label = n => (n.localName + (n.id ? '#' + n.id : '') + [...n.classList].slice(0, 3).map(x => '.' + x).join('')).slice(0, 160);
+  const trail = [], route = [];
+  for (let n = el; n; n = n.parentElement) {
+    trail.unshift(label(n));
+    if (n.parentElement) route.unshift(Array.prototype.indexOf.call(n.parentElement.children, n));
+  }
+  if (point) return route;
+  const r = el.getBoundingClientRect(), css = getComputedStyle(el);
+  const styles = ['display','position','box-sizing','margin','padding','border','color','background-color','font','opacity','overflow','z-index'].map(k => [k, css.getPropertyValue(k)]);
+  if (route.length) el.animate([{ outline: '3px solid #498aff' }, { outline: '3px solid transparent' }], 1100);
+  return { trail, route, children: Array.from(el.children).slice(0, 150).map(label), count: el.childElementCount,
+    box: Math.round(r.width) + ' × ' + Math.round(r.height) + ' px', styles,
+    attrs: Array.from(el.attributes).filter(a => /^(id|class|role|type|lang|dir|aria-label|tabindex|alt)$/.test(a.name)).map(a => [a.name, a.value.slice(0, 300)]) };
+}
+export async function inspectAt(id, x, y) {
+  const page = cur();
+  const path = await inspectWorld(id, branch, { point: [x, y] }).catch(() => null);
+  if (!path || cur() !== page) return toast(tr('Reload'));
+  pick = id; tab = 'dom'; target = { id, path };
+  if (root?.isConnected && page.panes.some(p => p.url === 'ship:dev')) root.redraw();
+  else (await import('./tabs.js')).devBeside();
+}
+const facts = rows => h('dl', { class: 'devfacts' }, rows.map(([k, v]) => [h('dt', {}, k), h('dd', {}, String(v ?? '—'))]));
+function elements(body) {
+  const id = pick, input = h('input', { placeholder: 'CSS · #id, .class, main > h1', 'aria-label': 'CSS selector' }), out = h('div');
+  let seq = 0;
+  async function draw(arg) {
+    const token = ++seq;
+    const b = await inspectWorld(id, branch, arg).catch(() => null);
+    if (token !== seq) return;
+    if (!b) return out.replaceChildren(tr('No match. Check the selector or refresh.'));
+    const link = (name, path) => h('button', { class: 'nodepick', onclick: () => draw({ path }) }, name);
+    out.replaceChildren(h('nav', {}, b.trail.map((n, i) => link(n, b.route.slice(0, i)))),
+      facts([['Box', b.box], ...b.attrs]), h('h3', {}, tr('Children') + ' · ' + b.count),
+      b.children.map((n, i) => link('↳ ' + n, [...b.route, i])),
+      b.count > 150 ? h('small', {}, tr('First 150 shown')) : '',
+      h('h3', {}, 'Computed CSS'), facts(b.styles));
+  }
+  body.replaceChildren(h('form', { class: 'row', onsubmit: e => { e.preventDefault(); draw({ selector: input.value.trim(), path: [] }); } }, input, h('button', { class: 'btn' }, tr('Search'))), out);
+  draw({ path: target?.id === id ? target.path : [] });
+  target = null;
+  return () => { seq++; };
+}
+function securityPanel(body) {
+  const id = pick, out = h('div');
+  let dead = false;
+  async function draw() {
+    const { frameTree } = await cdp('Page.getFrameTree', {}, id);
+    const f = frameTree.frame;
+    const rows = [...data(id).net.values()];
+    const doc = rows.reverse().find(r => r.type === 'Document' && r.frame === f.id && r.loader === f.loaderId && r.url.split('#')[0] === f.url.split('#')[0]);
+    const tls = doc?.tls, headers = new Map(Object.entries(doc?.res ?? {}).map(([k,v]) => [k.toLowerCase(), v]));
+    const cookies = (await cdp('Network.getCookies', { urls: [f.url] }, id)).cookies;
+    if (dead) return;
+    const count = fn => rows.filter(fn).length;
+    out.replaceChildren(h('h3', {}, f.securityOrigin), facts([
+      ['Secure context', f.secureContextType], ['Cross-origin isolation', f.crossOriginIsolatedContextType],
+      ['HTTP', doc?.protocol], ['TLS', tls?.protocol], ['Cipher', tls?.cipher], ['Issuer', tls?.issuer],
+      ['Subject', tls?.subjectName], ['Expiry', tls?.validTo ? new Date(tls.validTo * 1000).toLocaleString(LOCALE) : null],
+      ['Cookies', cookies.length], ['Secure / HttpOnly', cookies.filter(c => c.secure).length + ' / ' + cookies.filter(c => c.httpOnly).length]
+    ]), h('h3', {}, tr('Observed requests') + ' · ' + rows.length),
+    facts([['4xx / 5xx', count(r => r.status >= 400 && r.status < 500) + ' / ' + count(r => r.status >= 500)],
+      ['Failed', count(r => r.fail)], ['Cache / SW', count(r => r.cache)], ['Transfer', size(rows.reduce((s,r) => s + (r.size || 0), 0))]]),
+    h('h3', {}, 'Response headers'), doc?.res ? facts(['Content-Security-Policy','Strict-Transport-Security','X-Content-Type-Options','X-Frame-Options','Referrer-Policy','Permissions-Policy','Cross-Origin-Opener-Policy','Cross-Origin-Embedder-Policy','Cross-Origin-Resource-Policy'].map(k => [k, headers.get(k.toLowerCase()) ?? tr('Not observed')])) :
+      tr('Reload the website while Dev Tools is open, then refresh this panel.'));
+  }
+  const refresh = () => draw().catch(() => { if (!dead) out.textContent = tr('Page unavailable'); });
+  body.replaceChildren(h('button', { class: 'btn', onclick: refresh }, tr('Refresh snapshot')), out);
+  refresh();
+  return () => { dead = true; };
+}
 const VIEW = {
+  dom: elements, security: securityPanel,
   sum(s, mine) {
     const names = { cpu: tr('Page CPU'), mem: tr('Page RAM'), heap: tr('JavaScript memory'), fps: tr('Frames per second') }, box = Object.fromEntries(Object.keys(names).map(k => [k, h('div', { class: 'meter' })]));
     const load = h('div', { class: 'card' }), run_ = h('div', { class: 'card' }), about = h('div', { class: 'card w12' }), frames = h('div', { class: 'card w12' }), d = data(pick), id = pick;
@@ -202,10 +290,10 @@ export function devEvent({ id, m, p }) {
   if (m.startsWith('Network.')) {
     const r = d.net.get(p.requestId);
     if (m === 'Network.requestWillBeSent') {
-      d.net.set(p.requestId, { id: p.requestId, url: p.request.url, method: p.request.method, type: p.type ?? 'Other', at: p.timestamp, req: p.request.headers });
+      d.net.set(p.requestId, { id: p.requestId, loader: p.loaderId, url: p.request.url, method: p.request.method, type: p.type ?? 'Other', at: p.timestamp, req: p.request.headers });
       if (d.net.size > 1500) d.net.delete(d.net.keys().next().value);
     } else if (!r) return;
-    else if (m === 'Network.responseReceived') Object.assign(r, { status: p.response.status, res: p.response.headers, type: p.type ?? r.type, cache: p.response.fromDiskCache || p.response.fromServiceWorker, cut: p.response.status === 403 && p.response.statusText === 'Blocked' });
+    else if (m === 'Network.responseReceived') Object.assign(r, { frame: p.frameId, tls: p.response.securityDetails, protocol: p.response.protocol, status: p.response.status, res: p.response.headers, type: p.type ?? r.type, cache: p.response.fromDiskCache || p.response.fromServiceWorker, cut: p.response.status === 403 && p.response.statusText === 'Blocked' });
     else if (m === 'Network.loadingFinished') Object.assign(r, { end: p.timestamp, size: p.encodedDataLength });
     else Object.assign(r, { end: p.timestamp, fail: p.errorText });
     if (here) root.onnet?.();

@@ -65,6 +65,44 @@ const first = await start();
 try {
   await check('mở lần đầu gặp phần chào, bỏ qua thì vào trang chủ', async () => { await until(`return !!$('.hi footer .btn')`); await run(`$('.hi footer .btn').click()`); await until(`return !!$('.start .find')&&!$('.hi')`); });
   await check('mở trang, có tiêu đề và địa chỉ', async () => { await run(`A.openTab('${web}/mot')`); await until(`return cur().panes[0].title==='Trang mot'`); });
+  await check('Inspect chọn DOM, đọc CSS và thống kê kết nối', async () => {
+    const packs = await run(`return A.set.packs ?? null`);
+    try {
+      await run(`if (!A.has('dev')) A.set.packs = [...A.set.packs, 'dev']; await (await import('https://ship.local/dev.js')).inspectAt(cur().panes[0].id, 12, 30)`);
+      await until(`return !!$('.v-dom .devfacts')`);
+      await run(`$('.v-dom input').value='article > h1'; $('.v-dom form').requestSubmit()`);
+      await until(`return $('.v-dom nav button:last-child')?.textContent==='h1' && $('.v-dom').textContent.includes('font')`);
+      await run(`$$('.dt header [role=tab]')[2].click()`);
+      await until(`return $('.v-security .devfacts')?.textContent.includes('HttpOnly')`);
+      await run(`$('.dt header [role=tab]').click()`);
+    } finally { await run(`if(cur().panes.some(p=>p.url==='ship:dev')) A.devBeside(); A.set.packs = ${JSON.stringify(packs)} ?? undefined`); }
+  });
+  await check('trang lỗi kết nối của Shifter', async () => {
+    const listener = http.createServer();
+    await new Promise(ok => listener.listen(0, '127.0.0.1', ok));
+    const unused = listener.address().port;
+    await new Promise(ok => listener.close(ok));
+    await run(`A.openTab('http://127.0.0.1:${unused}/')`);
+    try {
+      await until(`return (await ask('cdp',{id:cur().panes[0].id,m:'Runtime.evaluate',p:{expression:"document.querySelector('#shifter-error-host')?.shadowRoot.textContent.includes('ERR_CONNECTION_REFUSED')"}})).result.value`, undefined, 'ERR_CONNECTION_REFUSED');
+    } finally { await run(`A.closeTab(cur())`); }
+  });
+  await check('lọc tab ở chế độ nhẹ, không tạo ảnh xem trước', async () => {
+    await same(`
+      const { overview } = await import('https://ship.local/quick.js'), before = A.set.perf;
+      try {
+        A.set.perf = 'lite';
+        overview();
+        const input = $('.sheet-all input'), buttons = $$('.tabfilters button');
+        input.value = 'Trang mot';
+        input.dispatchEvent(new Event('input'));
+        buttons[1].click();
+        const silent = $$('.tcard').length;
+        buttons[0].click();
+        return [silent, $$('.tcard').length, $$('.tcard .pics').length, document.activeElement === input];
+      } finally { A.set.perf = before; A.closeLayer(); }
+    `, [0, 1, 0, true]);
+  });
   await check('đóng tab và mở lại', async () => { await run(`A.openTab('${web}/hai')`); await until(`return cur().panes[0].title==='Trang hai'`); const n = await run(`return S.tabs.length`); await run(`A.closeTab(cur())`); await same(`return S.tabs.length`, n - 1); await run(`A.reopen()`); await until(`return cur().panes[0].url.endsWith('/hai')`); });
   await check('hai trang cạnh nhau', async () => { await run(`A.openTab('${web}/ba',{beside:true})`); await until(`return cur().panes.length===2&&cur().panes[1].title==='Trang ba'`); await run(`A.closePane(cur(),cur().panes[1])`); await same(`return cur().panes.length`, 1); });
   await check('hai lần chuyển trang sát nhau', async () => { await run(`post('nav',{id:cur().panes[0].id,url:'${web}/bon'});post('nav',{id:cur().panes[0].id,url:'${web}/nam'})`); await until(`return cur().panes[0].title==='Trang nam'`); });
@@ -171,6 +209,15 @@ try {
   await check('khối nhạc: rê chuột mở bảng, tua, dừng, rời chuột thì đóng', async () => {
     await run(`A.openTab('${web}/nhac')`); await until(`return cur().panes[0].title==='Nhạc thử'`);
     await until(`return A.live.get(cur().panes[0].id).audio`); await run(`window.song=cur().panes[0].id;A.openTab('${web}/mot')`);
+    await same(`
+      const { overview } = await import('https://ship.local/quick.js');
+      try {
+        overview();
+        const sound = $$('.tabfilters button')[1];
+        sound.click();
+        return [sound.querySelector('.num').textContent, $$('.tcard').map(c => c.dataset.id).includes(S.tabs.find(t => t.panes.some(p => p.id === window.song)).id)];
+      } finally { A.closeLayer(); }
+    `, ['1', true]);
     await until(`return !!$('#isle .eq')`); await run(`$('#isle').dispatchEvent(new PointerEvent('pointerenter'))`);
     await until(`return $('.nowcard .who b')?.textContent==='Khúc thử'`); await rest(600);
     // The host, not the page below, must get the mouse over the card.
@@ -210,7 +257,34 @@ try {
   });
   await check('mọi câu hỏi tới Rust đều có trả lời', async () => { for (const c of ['prefs', 'perms', 'exts', 'procs', 'stats', 'gpu', 'dls', 'hist', 'disk', 'people', 'windows', 'running', 'report', 'pics']) assert(await run(`return Promise.race([ask('${c}').then(()=>true),rest(9000).then(()=>false)])`), c); });
   await check('câu hỏi hỏng thì báo lỗi, không treo', async () => { for (const [c, o] of [['cdp', `{id:'khong',m:'Page.enable'}`], ['extadd', `{id:'x',dir:'Z:/khong'}`], ['http', `{url:'khong phai dia chi'}`], ['write', `{path:'x',text:''}`]]) assert.equal(await run(`return Promise.race([ask('${c}',${o}).then(()=>'ok',()=>'loi'),rest(9000).then(()=>'treo')])`), 'loi', c); });
-  await check('chạy một lệnh rồi dừng', async () => { await run(`await ask('run',{id:'t1',cmd:'ping -n 30 127.0.0.1',cwd:''})`); await same(`return ask('running')`, ['t1']); await run(`post('kill',{id:'t1'})`); await until(`return (await ask('running')).length===0`); });
+  await check('mặc định không chạy lệnh cục bộ', async () => {
+    await same(`return ask('run',{id:'t1',cmd:'echo hello',cwd:''}).then(()=>false,e=>String(e).includes('đang tắt'))`, true);
+    await same(`return ask('running')`, []);
+  });
+  await check('Windows xác nhận từng lệnh, từ chối rồi cho phép và dừng', async () => {
+    // This helper only searches the disposable desktop created above.
+    const answer = async choice => {
+      const result = run(`return ask('run',{id:'t1',cmd:'ping -n 30 127.0.0.1',cwd:''}).then(()=>true,()=>false)`);
+      for (let i = 0; i < 40; i++) {
+        await rest(100);
+        try {
+          execFileSync(desk, ['send', name, '#32770', '273', String(choice)], { timeout: 3000, stdio: 'ignore' });
+          return result;
+        } catch {}
+      }
+      throw Error('No confirmation dialog');
+    };
+    await run(`A.set.localCommands=true; A.save('settings')`); await rest(500);
+    try {
+      assert.equal(await answer(7), false);
+      await same(`return ask('running')`, []);
+      assert.equal(await answer(6), true);
+      await same(`return ask('running')`, ['t1']);
+    } finally {
+      await run(`post('kill',{id:'t1'}); A.set.localCommands=false; A.save('settings')`);
+    }
+    await until(`return (await ask('running')).length===0`);
+  });
   await check('trang lừa đảo bị chặn, vẫn mở được khi muốn', async () => { await run(`A.openTab('http://www.lua-dao.localhost:${site.address().port}/x')`); await until(`return !!$('.danger')`); await run(`$('.danger .btn:not(.go)').click()`); await until(`return cur().panes[0].title==='Trang x'`); await run(`A.closeTab(cur())`); });
   await check('gỡ mã theo dõi khỏi liên kết', async () => { await run(`A.openTab('${web}/sach?utm_source=x&id=7&fbclid=z')`); await until(`return cur().panes[0].url.endsWith('/sach?id=7')`); assert.equal(await run(`navigator.globalPrivacyControl`, '/sach'), true); });
   await check('nhập từ Firefox: dấu trang, lịch sử, cookie', async () => {

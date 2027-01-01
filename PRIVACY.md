@@ -21,7 +21,7 @@ This table covers what Shifter opens, apart from the pages you visit.
 | GitHub (`yt-dlp`, `FFmpeg-Builds`, `deno`) and YouTube | Nothing about you to GitHub, only the request for the tools. YouTube sees a request for the video from your network, without your sign-in | Only when you download a YouTube video or its sound. The tools are fetched once, and yt-dlp renews itself after a download failed | Do not download videos |
 | YouTube (`i.ytimg.com`) | The video id, to fetch its thumbnail | When you open the tab overview or the Cinema home page | Remove the Cinema pack |
 | The Chrome and Edge stores | The ids of the extensions you installed | Once a day, if you have extensions from a store | Remove the extensions |
-| GitHub (`github.com`) | Nothing about you. It asks for the newest Shifter version, and downloads it when you choose Update | At every start, then every three hours. **On by default** | Settings, About, Check for new versions |
+| GitHub (`github.com`) | Shifter requests the latest signed release information and downloads the installer when you choose Update. GitHub receives your network address. | At startup and roughly every 50 minutes, with retries after network errors. **On by default** | Settings, About, Check for new versions |
 | AI servers you add | Your questions, and the page text or pictures you let the AI read | When you chat or run a workflow | Do not add a server, or remove the Lab pack |
 | `127.0.0.1` | Asks whether LM Studio or Ollama is running | When you open the models page | Remove the Lab pack |
 
@@ -31,7 +31,7 @@ These servers always see your IP address, as any website you open does.
 
 ## Microsoft's part
 
-Pages run on Microsoft's WebView2 Runtime. It updates itself and may send diagnostic data according to your Windows settings. Shifter cannot control that. Microsoft SmartScreen is off, so the addresses you visit are not sent to Microsoft for checking. In return, harmful downloads are not flagged yet, see [SECURITY.md](SECURITY.md).
+Pages run on Microsoft's WebView2 Runtime. It updates itself and may send diagnostic data according to your Windows settings. From 0.6.18 Shifter leaves SmartScreen at the WebView2 default. Microsoft may receive addresses and download information to check their reputation.
 
 ## Private tabs
 

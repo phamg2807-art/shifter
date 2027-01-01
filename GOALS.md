@@ -46,11 +46,11 @@ Chỉ sang mốc sau khi mọi mục "Xong khi" của mốc trước đã đạt
 
 **Phải sửa, đã thấy trong code:**
 
-- [ ] **Bật lại SmartScreen.** WebView2 bật sẵn, nhưng `src/web.rs:81` đang tắt lớp cảnh báo trang lừa đảo và file độc hại của Microsoft. Với người dùng phổ thông, đây là lỗ hổng lớn nhất. Bật mặc định, và nói rõ trong phần riêng tư rằng địa chỉ trang có thể được gửi tới Microsoft để kiểm tra. Từ 23/12/2026 Shifter tự chặn trang lừa đảo bằng danh sách trên máy (`src/danger.rs`); file tải xuống độc hại thì chưa.
+- [x] **Khôi phục mặc định SmartScreen của WebView2.** Bỏ cờ tắt trong `src/web.rs`, cập nhật cài đặt riêng tư và tài liệu song ngữ. Cần kiểm tra hành vi thực tế theo chính sách Windows trên máy đích.
 - [x] (23/12/2026) **Thêm CSP cho giao diện Shifter.** Giao diện có quyền chạy lệnh trên máy, đọc file và nhập dữ liệu, nhưng chưa có chính sách nội dung. Nếu một trang web chèn được mã vào giao diện, nó có thể chạy lệnh.
 - [ ] **Chia nhỏ quyền của giao diện.** Lệnh chạy chương trình (`run`), điều khiển trang (`cdp`) và gọi mạng (`http`) cần được phần Rust kiểm tra riêng, không chỉ tin giao diện.
-- [ ] **Hộp thoại xác nhận do Rust vẽ** cho việc chạy lệnh trên máy, để giao diện bị lợi dụng cũng không tự bấm đồng ý được.
-- [ ] **Tắt sẵn phần chạy lệnh.** Tiến trình và bước chạy lệnh trong Workflow chỉ bật khi người dùng tự mở và đã đọc cảnh báo.
+- [x] **Xác nhận lệnh bằng Windows.** Rust yêu cầu xác nhận từng lệnh và mặc định chọn Không.
+- [x] **Tắt sẵn phần chạy lệnh.** Cài đặt AI và tiện ích có cảnh báo và lựa chọn bật lệnh cục bộ. Quy trình có lệnh cần người xác nhận.
 
 **Phải rà soát:**
 

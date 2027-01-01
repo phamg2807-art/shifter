@@ -29,6 +29,40 @@ use windows::{
 };
 
 type Answer = std::result::Result<Value, String>;
+fn readable_command(cmd: &str, cwd: &str) -> bool {
+    !cmd.trim().is_empty() && cmd.len() + cwd.len() <= 600 &&
+        !cmd.chars().chain(cwd.chars()).any(|c| c.is_control() ||
+            matches!(c, '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{200e}' | '\u{200f}'))
+}
+
+fn confirm_command(a: &App, cmd: &str, cwd: &str, input: Option<&str>) -> std::result::Result<(), String> {
+    static PROMPT: AtomicBool = AtomicBool::new(false);
+    if !a.db.get("settings").is_some_and(|s| s["localCommands"] == true) {
+        return Err(tr("Local commands are off in Settings > AI and extensions.", "Lệnh cục bộ đang tắt trong Cài đặt > AI và tiện ích.").into());
+    }
+    if !readable_command(cmd, cwd) {
+        return Err(tr("Use a short, single-line command and folder.", "Hãy dùng lệnh và đường dẫn ngắn, trên một dòng.").into());
+    }
+    if a.hidden.get() || unsafe { IsIconic(a.hwnd).as_bool() } || PROMPT.swap(true, Ordering::AcqRel) {
+        return Err(tr("Open Shifter and finish any pending confirmation.", "Mở Shifter và hoàn tất xác nhận đang chờ.").into());
+    }
+    let folder = if cwd.is_empty() { std::env::current_dir().unwrap_or_default().display().to_string() } else { cwd.to_owned() };
+    let warning = tr("Run this command once? It can change files or send data.", "Chạy lệnh này một lần? Lệnh có thể thay đổi tệp hoặc gửi dữ liệu.");
+    let bytes = input.map_or(0, str::len);
+    let text = format!("{warning}\n\ncmd.exe /S /C\n{cmd}\n\n{}\n{folder}\n\nstdin: {bytes} bytes", tr("Folder", "Thư mục"));
+    let choice = unsafe { MessageBoxW(Some(a.hwnd), &HSTRING::from(text), w!("Shifter · Lab"), MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING) };
+    PROMPT.store(false, Ordering::Release);
+    if choice == IDYES { Ok(()) } else { Err(tr("Command cancelled", "Đã hủy lệnh").into()) }
+}
+
+#[test]
+fn command_prompt_rejects_ambiguous_text() {
+    assert!(readable_command("echo hello", "D:\\My Files"));
+    for cmd in ["", "   ", "a\nb", "a\0b", "a\u{202e}b", &"x".repeat(601)] {
+        assert!(!readable_command(cmd, ""));
+    }
+    assert!(!readable_command("echo hello", "a\rb"));
+}
 static ASKED: AtomicBool = AtomicBool::new(false);
 /// Whether the interface has started before in this run.
 pub fn asked() -> bool { ASKED.load(Ordering::Relaxed) }
@@ -519,7 +553,16 @@ unsafe fn lab(q: &Ask, c: &str) -> bool {
         "keyhas" => q.reply(json!(lab::key_for(&a.db, &q.s("srv"), &q.s("base")).is_some())),
         "http" => { let m = m.clone(); outcome(r, move || lab::http(&m)) }
         "write" => q.result(lab::write(&q.s("path"), &q.s("text"), m["append"] == true).map(|_| json!(true))),
-        "run" => q.result(a.lab.start(&q.s("id"), &q.s("cmd"), &q.s("cwd"), m["input"].as_str().map(String::from)).map(|_| Value::Null)),
+        "run" => {
+            let (id, cmd, cwd) = (q.s("id"), q.s("cmd"), q.s("cwd"));
+            let input = m["input"].as_str().map(String::from);
+            // Leave the WebView callback before opening a modal Windows dialog.
+            on_ui(move |app| {
+                let result = confirm_command(app, &cmd, &cwd, input.as_deref())
+                    .and_then(|_| app.lab.start(&id, &cmd, &cwd, input)).map(|_| Value::Null);
+                tell(r, result);
+            });
+        }
         "kill" => a.lab.stop(&q.s("id")),
         "running" => q.reply(json!(a.lab.running())),
         _ => return false,

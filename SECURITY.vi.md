@@ -16,8 +16,7 @@ Chỉ bản mới nhất trên nhánh `main`. Chưa có bản phát hành ổn �
 
 Danh sách này để bạn tự quyết định có nên dùng Shifter lúc này không.
 
-- **SmartScreen đang tắt.** Trang lừa đảo vẫn bị chặn bằng danh sách trên máy, nhưng file tải xuống độc hại thì không được cảnh báo.
-- **Giao diện có quyền lớn.** Lab và Workflow chạy được lệnh trên máy. Các quyền này chưa được phần Rust kiểm tra riêng từng cái, và hộp xác nhận do giao diện vẽ.
+- **Giao diện có quyền lớn.** Lệnh cục bộ mặc định tắt và cần xác nhận riêng từng lần qua Windows. Quyền gọi mạng và điều khiển DevTools vẫn cần rà soát riêng.
 - **Lịch sử, ghi chú và trò chuyện chưa mã hoá** trên ổ đĩa. Người đọc được thư mục dữ liệu sẽ đọc được chúng. Khoá API thì có mã hoá.
 - **File exe chưa có chữ ký số của Windows**, nên Windows có thể cảnh báo khi bạn mở bộ cài lần đầu.
 - **Chưa có ai bên ngoài rà soát mã.**

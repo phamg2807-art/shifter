@@ -1,9 +1,9 @@
 //! What happens by the clock: pages nobody looks at fall asleep, and workflows start on time. It runs here so the
 //! interface itself can rest.
-use crate::{emit, on_ui, page, web, App};
+use crate::{emit, on_ui, page, web::{self, Pane}, App};
 use serde_json::{json, Value};
-use std::time::{Duration, Instant};
-use webview2_com::Microsoft::Web::WebView2::Win32::*;
+use std::{rc::Rc, time::{Duration, Instant}};
+use webview2_com::{Microsoft::Web::WebView2::Win32::*, TrySuspendCompletedHandler};
 use windows::{core::Interface, Win32::{Foundation::{FILETIME, SYSTEMTIME}, System::SystemInformation::*}};
 
 /// Percent of the computer's memory in use.
@@ -32,28 +32,107 @@ fn limits(set: &Value, light: bool) -> (u64, u64) {
     if light { (least(s, 3), least(d, 10)) } else { (s, d) }
 }
 
+/// Snapshot of one page for a rest pass.
+struct Tab {
+    shown: bool,
+    private: bool,
+    busy: bool,
+    auto: bool,
+    loud: bool,
+    freed: bool,
+    typed: bool,
+    downloading: bool,
+    asleep: bool,
+    idle_min: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Rest {
+    /// Active on screen or playing media: refresh idle timer so pausing media does not drop it right away.
+    Touch,
+    /// Leave alone this round.
+    Keep,
+    /// Quiet background tab past `sleep`: lower memory target and suspend renderer (preserves DOM, forms and private session).
+    Sleep,
+    /// Quiet background tab past `drop` without typed text, private session or downloads: free renderer process.
+    Drop,
+}
+
+/// Decides what to do with one page, and whether it can be freed early if Windows runs short of memory.
+fn plan(t: &Tab, sleep: u64, drop: u64) -> (Rest, bool) {
+    if t.shown || t.loud {
+        return (Rest::Touch, false);
+    }
+    if t.private || t.freed || t.busy || t.auto || t.downloading {
+        return (Rest::Keep, false);
+    }
+    // Sleeping preserves unsent text. Dropping the renderer would lose it.
+    let keep_data = t.typed;
+    if drop > 0 && t.idle_min >= drop && !keep_data {
+        return (Rest::Drop, false);
+    }
+    let pressure_drop = drop > 0 && t.idle_min >= 3 && !keep_data;
+    if sleep > 0 && t.idle_min >= sleep && !t.asleep {
+        return (Rest::Sleep, pressure_drop);
+    }
+    (Rest::Keep, pressure_drop)
+}
+
+/// Suspends a quiet hidden renderer and records it asleep only once WebView2 confirms suspension.
+fn suspend(id: String, p: Rc<Pane>) {
+    unsafe { let _ = p.view.base.SetIsVisible(false); }
+    page::set_memory(&p, true);
+    let Ok(wv) = p.view.wv.cast::<ICoreWebView2_3>() else { return };
+    let w = Rc::downgrade(&p);
+    let done = TrySuspendCompletedHandler::create(Box::new(move |res, ok| {
+        let Some(p) = w.upgrade() else { return Ok(()) };
+        if res.is_ok() && ok {
+            if p.shown.get() || page::loud(&p) {
+                if let Ok(wv) = p.view.wv.cast::<ICoreWebView2_3>() {
+                    unsafe { let _ = wv.Resume(); }
+                }
+            } else if !p.freed.get() && !p.asleep.replace(true) {
+                emit(json!({"t": "rest", "id": id}));
+            }
+        }
+        Ok(())
+    }));
+    unsafe { let _ = wv.TrySuspend(&done); }
+}
+
 fn rest(a: &'static App, set: &Value) {
     let (sleep, drop) = limits(set, web::light(a));
-    let (mut due, mut oldest) = (vec![], None);
+    let (mut due, mut to_sleep, mut oldest) = (vec![], vec![], None);
     let panes: Vec<_> = a.panes.borrow().iter().map(|(k, p)| (k.clone(), p.clone())).collect();
     for (id, p) in panes {
-        // A workflow's own page has no tab and closes by itself. Private pages stay as they are.
-        if p.shown.get() { p.seen.set(Instant::now()); continue; }
-        if p.private || p.busy.get() || id.starts_with("auto-") || page::loud(&p) { continue; }
-        let idle = p.seen.get().elapsed().as_secs() / 60;
-        // Words the user typed would be lost, and so would a download the page itself makes.
-        let keep = p.freed.get() || p.typed.get() || a.downloads.borrow().values().any(|d| d.pane == id);
-        if drop > 0 && idle >= drop && !keep {
-            due.push(id);
-        } else if sleep > 0 && idle >= sleep && !p.asleep.replace(true) {
-            unsafe { let _ = p.view.wv.cast::<ICoreWebView2_3>().and_then(|w| w.TrySuspend(None)); }
-            emit(json!({"t": "rest", "id": id}));
-        } else if drop > 0 && idle >= 3 && !keep && oldest.as_ref().is_none_or(|(_, t)| p.seen.get() < *t) {
+        let tab = Tab {
+            shown: p.shown.get(),
+            private: p.private,
+            busy: p.busy.get(),
+            auto: id.starts_with("auto-"),
+            loud: page::loud(&p),
+            freed: p.freed.get(),
+            typed: p.typed.get(),
+            downloading: a.downloads.borrow().values().any(|d| d.pane == id),
+            asleep: p.asleep.get(),
+            idle_min: p.seen.get().elapsed().as_secs() / 60,
+        };
+        let (act, pressure_drop) = plan(&tab, sleep, drop);
+        match act {
+            Rest::Touch => p.seen.set(Instant::now()),
+            Rest::Drop => due.push(id.clone()),
+            Rest::Sleep => to_sleep.push((id.clone(), p.clone())),
+            Rest::Keep => {}
+        }
+        if pressure_drop && oldest.as_ref().is_none_or(|(_, t)| p.seen.get() < *t) {
             oldest = Some((id, p.seen.get()));
         }
     }
     // Before Windows runs out of memory, the page left alone the longest gives its own back, one at each round.
     if let (true, Some((id, _))) = (due.is_empty() && crate::lab::memory_load() >= TIGHT, oldest) { due.push(id); }
+    for (id, p) in to_sleep {
+        if !due.contains(&id) { suspend(id, p); }
+    }
     if !due.is_empty() { page::free(a, due); }
 }
 
@@ -132,4 +211,31 @@ fn keeps_time() {
     let real = now();
     assert!((real.ms / 1000 - crate::db::now()).abs() <= 1 && (0..DAY).contains(&(real.ms - real.day)));
     assert_eq!((limits(&json!({}), false), limits(&json!({"sleep": 0, "drop": 0}), false), limits(&json!({"sleep": 0, "drop": 60}), true)), ((10, 15), (0, 0), (3, 10)));
+}
+
+#[test]
+fn rests_background_tabs_without_losing_data_or_media() {
+    let base = || Tab { shown: false, private: false, busy: false, auto: false, loud: false, freed: false, typed: false, downloading: false, asleep: false, idle_min: 0 };
+    // Shown and audio-playing tabs refresh idle time and are never slept or dropped.
+    assert_eq!(plan(&Tab { shown: true, idle_min: 60, ..base() }, 10, 15), (Rest::Touch, false));
+    assert_eq!(plan(&Tab { loud: true, idle_min: 60, ..base() }, 10, 15), (Rest::Touch, false));
+    // Loading, workflow, freed and downloading tabs are left alone (never slept or dropped).
+    assert_eq!(plan(&Tab { busy: true, idle_min: 60, ..base() }, 10, 15), (Rest::Keep, false));
+    assert_eq!(plan(&Tab { auto: true, idle_min: 60, ..base() }, 10, 15), (Rest::Keep, false));
+    assert_eq!(plan(&Tab { freed: true, idle_min: 60, ..base() }, 10, 15), (Rest::Keep, false));
+    assert_eq!(plan(&Tab { downloading: true, idle_min: 60, ..base() }, 10, 15), (Rest::Keep, false));
+    // Ordinary idle tab progresses from keep -> pressure-eligible -> sleep (still pressure-eligible) -> drop.
+    assert_eq!(plan(&Tab { idle_min: 2, ..base() }, 10, 15), (Rest::Keep, false));
+    assert_eq!(plan(&Tab { idle_min: 3, ..base() }, 10, 15), (Rest::Keep, true));
+    assert_eq!(plan(&Tab { idle_min: 10, ..base() }, 10, 15), (Rest::Sleep, true));
+    assert_eq!(plan(&Tab { idle_min: 10, asleep: true, ..base() }, 10, 15), (Rest::Keep, true));
+    assert_eq!(plan(&Tab { idle_min: 15, asleep: true, ..base() }, 10, 15), (Rest::Drop, false));
+    // Preserve unsent forms and leave private sessions alone, even under memory pressure.
+    assert_eq!(plan(&Tab { typed: true, idle_min: 30, ..base() }, 10, 15), (Rest::Sleep, false));
+    assert_eq!(plan(&Tab { typed: true, asleep: true, idle_min: 30, ..base() }, 10, 15), (Rest::Keep, false));
+    assert_eq!(plan(&Tab { private: true, idle_min: 30, ..base() }, 10, 15), (Rest::Keep, false));
+    assert_eq!(plan(&Tab { private: true, asleep: true, idle_min: 30, ..base() }, 10, 15), (Rest::Keep, false));
+    // Zero disables sleep or drop independently.
+    assert_eq!(plan(&Tab { idle_min: 10, ..base() }, 0, 15), (Rest::Keep, true));
+    assert_eq!(plan(&Tab { idle_min: 30, ..base() }, 10, 0), (Rest::Sleep, false));
 }

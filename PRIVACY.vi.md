@@ -21,7 +21,7 @@ Bảng này là phần do Shifter mở, ngoài các trang bạn vào.
 | GitHub (`yt-dlp`, `FFmpeg-Builds`, `deno`) và YouTube | Không gửi gì về bạn cho GitHub, chỉ yêu cầu tải công cụ. YouTube thấy yêu cầu lấy video từ mạng của bạn, không kèm đăng nhập | Chỉ khi bạn tải video hoặc âm thanh YouTube. Công cụ chỉ tải một lần, yt-dlp tự cập nhật sau khi một lượt tải lỗi | Đừng tải video |
 | YouTube (`i.ytimg.com`) | Mã video, để lấy ảnh xem trước | Khi mở toàn cảnh tab hoặc trang chủ Xem phim | Gỡ gói Xem phim |
 | Cửa hàng Chrome và Edge | Mã các tiện ích bạn đã cài | Mỗi ngày một lần nếu có tiện ích từ cửa hàng | Gỡ tiện ích |
-| GitHub (`github.com`) | Không gửi gì về bạn, chỉ hỏi bản Shifter mới nhất và tải nó khi bạn bấm Cập nhật | Mỗi lần mở, rồi ba giờ một lần. **Bật sẵn** | Cài đặt, Giới thiệu, Tự tìm bản mới |
+| GitHub (`github.com`) | Shifter hỏi thông tin bản mới nhất đã ký và tải bộ cài khi bạn chọn Cập nhật. GitHub nhận địa chỉ mạng của bạn. | Khi mở và khoảng 50 phút một lần, có thử lại nếu lỗi mạng. **Bật sẵn** | Cài đặt, Giới thiệu, Tự tìm bản mới |
 | Máy chủ AI do bạn thêm | Câu hỏi, và phần trang hay ảnh bạn cho AI đọc | Khi bạn chat hoặc chạy workflow | Không thêm máy chủ, hoặc gỡ gói Lab |
 | `127.0.0.1` | Hỏi xem LM Studio hay Ollama có đang chạy | Khi mở phần model | Gỡ gói Lab |
 
@@ -31,7 +31,7 @@ Máy chủ của các bên trên luôn thấy địa chỉ IP của bạn, như 
 
 ## Phần của Microsoft
 
-Trang web chạy trên WebView2 Runtime của Microsoft. Thành phần này tự cập nhật và có thể gửi dữ liệu chẩn đoán theo cài đặt của Windows. Shifter không điều khiển được phần đó. SmartScreen của Microsoft đang tắt, nên địa chỉ bạn vào không được gửi tới Microsoft để kiểm tra. Đổi lại, file tải xuống độc hại chưa được cảnh báo, xem [SECURITY.vi.md](SECURITY.vi.md).
+Trang web chạy trên WebView2 Runtime của Microsoft. Thành phần này tự cập nhật và có thể gửi dữ liệu chẩn đoán theo cài đặt Windows. Từ bản 0.6.18, Shifter dùng thiết lập SmartScreen mặc định của WebView2. Microsoft có thể nhận địa chỉ và thông tin tải xuống để kiểm tra độ tin cậy.
 
 ## Ẩn danh
 

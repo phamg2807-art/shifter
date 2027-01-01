@@ -16,8 +16,7 @@ Only the newest version on the `main` branch. There is no stable release yet.
 
 This list is here so that you can decide whether to use Shifter now.
 
-- **SmartScreen is off.** Phishing sites are still blocked with a list on your computer, but harmful downloads are not flagged.
-- **The interface has broad powers.** The Lab and workflows can run commands on your computer. The Rust side does not check each of these permissions separately yet, and the confirmation box is drawn by the interface.
+- **The interface has broad powers.** Local commands are off by default and require native confirmation each time. Network and DevTools permissions still need a separate review.
 - **History, notes and chats are not encrypted** on disk. Anyone who can read the data folder can read them. API keys are encrypted.
 - **The program has no Windows code signature**, so Windows may warn you when you first open the installer.
 - **Nobody outside the project has reviewed the code.**

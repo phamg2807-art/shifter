@@ -6,6 +6,7 @@ import { homePanel } from './home.js';
 import { openLab } from './lab.js';
 import { goPrivate, PRIV } from './extra.js';
 import { keySheet } from './keys.js';
+import { clearPreviews } from './quick.js';
 import { strokes } from './peek.js';
 import { peopleView } from './many.js';
 import { showStrip, drawStrip } from './strip.js';
@@ -43,7 +44,7 @@ const SECTIONS = {
     opt(tr('Colour of the website'), tr('The open tab and the edge beside the page take on the colour of the website'), sw(set.hue !== false, v => { set.hue = v; save('settings'); skin(); layout(false); }, tr('Colour of the website'))),
     opt(tr('Corners'), '', mine('round', [[11, tr('Tight')], [18, tr('Medium')], [26, tr('Round')]], render)),
     opt(tr('Motion'), '', mine('motion', [['full', tr('Fluid')], ['calm', tr('Quick')], ['off', tr('Off')]], wear)),
-    opt(tr('Performance'), tr('{0}The light mode drops frosted glass and the moving sky, and puts tabs to sleep early.', info.weak ? tr('This computer has {0} threads and {1} of RAM. #set', info.weak[0], size(info.weak[1])) : ''), mine('perf', [[undefined, tr('Choose for me')], ['full', tr('Best looking')], ['lite', tr('Lightest')]], () => { redraw(); toast(tr('The number of web processes changes after you reopen Shifter')); })),
+    opt(tr('Performance'), tr('{0}Light mode skips tab previews, frosted glass and moving skies, and puts tabs to sleep early.', info.weak ? tr('This computer has {0} threads and {1} of RAM. #set', info.weak[0], size(info.weak[1])) : ''), mine('perf', [[undefined, tr('Choose for me')], ['full', tr('Best looking')], ['lite', tr('Lightest')]], () => { clearPreviews(); redraw(); toast(tr('The number of web processes changes after you reopen Shifter')); })),
     opt(tr('Sidebar'), tr('Auto-hide: move the mouse to the left edge to show it. Drag its edge to change the width.'), seg(sideKind(), Object.entries(SIDES), v => { setSide(v); render(); })),
     opt(tr('Look of websites'), tr('Sites with a dark mode will follow this choice'), seg(prefs.set.scheme ?? 'ship', [['ship', tr('Follow Shifter')], ['light', tr('Light')], ['dark', tr('Dark')], ['auto', tr('Follow Windows')]], v => pref({ scheme: v }))),
     opt(tr('Default page zoom'), tr('Applies to pages opened from now on'), seg(prefs.set.zoom ?? 1, [[.9, '90%'], [1, '100%'], [1.1, '110%'], [1.25, '125%']], v => pref({ zoom: v }))),
@@ -97,7 +98,7 @@ const SECTIONS = {
     return [
       opt(tr('Private browsing'), tr('A separate profile, erased when the last private tab closes. Ctrl+Shift+N'), btn(tr('Open'), () => goPrivate())),
       opt(tr('Ad filters'), info.filters ? tr('EasyList, EasyPrivacy, uBlock and ABPVN. {0} blocked so far.', (info.blocked ?? 0).toLocaleString(LOCALE)) : tr('Loading filters'), btn(tr('Update now'), () => { post('filters'); toast(tr('Updating filters')); })),
-      opt(tr('Phishing and malware sites'), tr('Always blocked, using a list kept on this computer. The addresses you visit are not sent anywhere.')),
+      opt(tr('Phishing and malware sites'), tr('Shifter checks a local list. WebView2 may also send addresses and download information to Microsoft SmartScreen.')),
       opt(tr('Remove trackers from links'), tr('Strips parts such as fbclid and utm. Uses encrypted connections where a site has them, and tells every site not to sell your data. Applies to tabs opened afterwards.'), sw(prefs.set.clean !== false, v => pref({ clean: v }), tr('Remove trackers'))),
       opt(tr('Chromium tracking prevention'), tr('Strict may break signing in on some sites'), seg(prefs.set.track ?? 'balanced', [['none', tr('Off')], ['balanced', tr('Balanced')], ['strict', tr('Strict')]], v => pref({ track: v }))),
       opt(tr('Save passwords'), '', sw(prefs.set.passwords !== false, v => pref({ passwords: v }), tr('Save passwords'))),
@@ -116,6 +117,7 @@ const SECTIONS = {
     return [box];
   }],
   ai: [tr('AI and extensions'), 'chip', () => [opt(tr('Servers and models'), tr('{0} {0|server|servers} added by you. LM Studio and Ollama are found automatically.', set.servers.length), btn(tr('Open'), () => openLab('models'))), opt(tr('In use'), set.model?.id ?? tr('No model selected')),
+    opt(tr('Local commands'), tr('Lab and workflows can change files or send data. Windows asks before each command. Unattended commands are unavailable.'), sw(!!set.localCommands, v => { set.localCommands = v; save('settings'); }, tr('Local commands'))),
     opt(tr('Chat'), tr('Ctrl+Shift+A opens Lab beside the page you are reading'), btn(tr('Open'), () => openLab('chat'))), opt(tr('Workflows'), tr('{0} turned on', store.flows.filter(f => f.on).length), btn(tr('Open'), () => openLab('flows'))),
     opt(tr('Extensions'), tr("Shifter's own features and extensions from the Chrome Web Store are in the library"), btn(tr('Open'), () => openPage('exts')))]],
   move: [tr('Import data'), 'down', () => [moveView()]],
